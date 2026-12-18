@@ -1,0 +1,593 @@
+name: Build Selected EMIS Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: "الفرع الذي سيتم إنشاء الملفات من مصدره"
+        required: true
+        type: choice
+        options:
+          - update
+          - ios-app
+          - main
+        default: update
+      build_apk:
+        description: "إنشاء ملف Android APK"
+        required: false
+        type: boolean
+        default: false
+      build_aab:
+        description: "إنشاء ملف Android AAB"
+        required: false
+        type: boolean
+        default: false
+      build_ipa:
+        description: "إنشاء ملف iOS IPA (غير موقّع)"
+        required: false
+        type: boolean
+        default: false
+      build_exe:
+        description: "إنشاء حزمة Windows EXE"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate selected outputs
+    runs-on: ubuntu-latest
+    outputs:
+      android_commit: ${{ steps.pin_android.outputs.sha }}
+    steps:
+      - name: Require at least one artifact
+        env:
+          BUILD_APK: ${{ inputs.build_apk }}
+          BUILD_AAB: ${{ inputs.build_aab }}
+          BUILD_IPA: ${{ inputs.build_ipa }}
+          BUILD_EXE: ${{ inputs.build_exe }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$BUILD_APK" != "true" && "$BUILD_AAB" != "true" && "$BUILD_IPA" != "true" && "$BUILD_EXE" != "true" ]]; then
+            echo "ERROR: اختر ملفاً واحداً على الأقل قبل بدء البناء."
+            exit 1
+          fi
+          if [[ "$BUILD_EXE" == "true" && "$SOURCE_BRANCH" != "ios-app" ]]; then
+            echo "ERROR: Windows installers may only be built from ios-app."
+            exit 1
+          fi
+          echo "Selected outputs: APK=$BUILD_APK AAB=$BUILD_AAB IPA=$BUILD_IPA EXE=$BUILD_EXE"
+
+      # Resolve the selected branch once so both Android jobs build exactly
+      # the same source, even if the branch advances while jobs are queued.
+      - name: Checkout Android source for commit pinning
+        if: ${{ inputs.build_apk || inputs.build_aab }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+
+      - name: Pin Android source commit
+        id: pin_android
+        if: ${{ inputs.build_apk || inputs.build_aab }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Build Android ${{ matrix.artifact }}
+    needs: validate
+    if: ${{ inputs.build_apk || inputs.build_aab }}
+    strategy:
+      fail-fast: false
+      matrix:
+        artifact: ${{ fromJSON(inputs.build_apk && inputs.build_aab && '["APK","AAB"]' || inputs.build_apk && '["APK"]' || '["AAB"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Free disk space for Android build
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          # These preinstalled toolchains are unused by Android/Flutter.
+          # Do not remove Android SDK, Java, Flutter, signing files or source.
+          for dir in /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost; do
+            if [[ -d "$dir" ]]; then sudo rm -rf -- "$dir"; fi
+          done
+          df -h "$RUNNER_TEMP"
+
+      - name: Checkout selected branch and commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.android_commit }}
+
+      - name: Verify selected source commit and Android identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Source branch: ${{ inputs.source_branch }}"
+          echo "Source commit: $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "${{ needs.validate.outputs.android_commit }}"
+          python3 scripts/verify_android_package.py
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "17"
+          # Avoid restoring a large Gradle cache on the disk-limited runner.
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: stable
+          cache: true
+
+      - name: Install required Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK_ROOT"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          df -h "$SDK_ROOT" "$RUNNER_TEMP"
+
+          # Reuse complete packages already supplied by the hosted runner.
+          # Install separately so a damaged NDK archive cannot force a repeat
+          # of all the other downloads.
+          package_ready() {
+            local dir="$1" probe="$2" revision="$3"
+            [[ -s "$dir/source.properties" && -s "$dir/$probe" ]] || return 1
+            if [[ -n "$revision" ]]; then
+              local actual
+              actual="$(awk -F= '/^[[:space:]]*Pkg.Revision[[:space:]]*=/{gsub(/[[:space:]\r]/,"",$2); print $2; exit}' "$dir/source.properties")"
+              [[ "$actual" == "$revision" ]] || return 1
+            fi
+          }
+
+          ensure_package() {
+            local package="$1" relative="$2" probe="$3" revision="$4"
+            local dir="$SDK_ROOT/$relative" attempt rc
+            if package_ready "$dir" "$probe" "$revision"; then
+              echo "Already installed: $package"
+              return 0
+            fi
+            for attempt in 1 2 3; do
+              echo "::group::Install $package (attempt $attempt/3)"
+              # Remove only the incomplete directory belonging to this exact
+              # package, never the SDK as a whole or a working installation.
+              if [[ -e "$dir" ]] && ! package_ready "$dir" "$probe" "$revision"; then
+                rm -rf -- "$dir"
+              fi
+              rc=0
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "$package" || rc=$?
+              if package_ready "$dir" "$probe" "$revision"; then
+                echo "Verified: $package"
+                echo "::endgroup::"
+                return 0
+              fi
+              echo "::warning::Package $package incomplete (sdkmanager exit $rc)."
+              echo "::endgroup::"
+              # sdkmanager is no longer running. Discard only its temporary
+              # package-operation directories on this ephemeral hosted runner.
+              if [[ -d "$SDK_ROOT/.temp" ]]; then
+                find "$SDK_ROOT/.temp" -mindepth 1 -maxdepth 1 -type d -name 'PackageOperation*' -exec rm -rf -- {} +
+              fi
+              if [[ "$attempt" -lt 3 ]]; then sleep "$((attempt * 5))"; fi
+            done
+            echo "::error::Unable to install and verify $package after 3 attempts."
+            df -h "$SDK_ROOT" "$RUNNER_TEMP"
+            return 1
+          }
+
+          ensure_package "platforms;android-36" "platforms/android-36" "android.jar" ""
+          ensure_package "build-tools;36.0.0" "build-tools/36.0.0" "apksigner" "36.0.0"
+          ensure_package "ndk;28.2.13676358" "ndk/28.2.13676358" "toolchains/llvm/prebuilt/linux-x86_64/bin/clang" "28.2.13676358"
+          ensure_package "cmake;3.18.1" "cmake/3.18.1" "bin/cmake" "3.18.1"
+          ensure_package "cmake;3.22.1" "cmake/3.22.1" "bin/cmake" "3.22.1"
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Patch file_picker Android compileSdk
+        run: python3 scripts/patch_file_picker_android.py
+
+      - name: Decode and verify Android release keystore
+        if: ${{ inputs.build_apk || inputs.build_aab }}
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "Missing ANDROID_KEY_PASSWORD"; exit 1; }
+          KEYSTORE_PATH="$RUNNER_TEMP/emis-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias emis-release >/dev/null
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Check disk space before release build
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          available_kb="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          if (( available_kb < 8 * 1024 * 1024 )); then
+            echo "::error::Less than 8 GiB available before Android release build."
+            exit 1
+          fi
+
+      - name: Build APK
+        if: ${{ matrix.artifact == 'APK' }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G"
+        run: |
+          flutter build apk --release --flavor secure --target-platform android-arm,android-arm64
+
+      - name: Verify APK signature and package
+        if: ${{ matrix.artifact == 'APK' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-secure-release.apk"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$SDK_ROOT/build-tools/36.0.0/apksigner"
+          AAPT="$SDK_ROOT/build-tools/36.0.0/aapt"
+          test -s "$APK"
+          "$APKSIGNER" verify --verbose "$APK"
+          ACTUAL_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          test "$ACTUAL_ID" = "iq.moedu.emis.emis_app"
+
+      - name: Upload APK
+        if: ${{ matrix.artifact == 'APK' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: emis-secure-apk
+          path: build/app/outputs/flutter-apk/app-secure-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build AAB
+        if: ${{ matrix.artifact == 'AAB' }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.caching=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G"
+        run: flutter build appbundle --release --flavor secure
+
+      - name: Verify AAB signature
+        if: ${{ matrix.artifact == 'AAB' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="build/app/outputs/bundle/secureRelease/app-secure-release.aab"
+          test -s "$AAB"
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+
+      - name: Report final disk usage
+        if: ${{ always() }}
+        run: df -h "$RUNNER_TEMP"
+
+      - name: Upload AAB
+        if: ${{ matrix.artifact == 'AAB' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: emis-secure-aab
+          path: build/app/outputs/bundle/secureRelease/app-secure-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: Build iOS IPA (unsigned)
+    needs: validate
+    if: ${{ inputs.build_ipa }}
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout selected branch and commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+
+      - name: Verify selected source commit
+        run: |
+          set -euo pipefail
+          echo "Source branch: ${{ inputs.source_branch }}"
+          echo "Source commit: $(git rev-parse HEAD)"
+          grep -q "PRODUCT_BUNDLE_IDENTIFIER = iq.moedu.emis.emisapp;" ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: stable
+          cache: true
+
+      - name: Generate and configure iOS platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prepare_ios.sh
+          test -f ios/Runner/Info.plist
+          test -f ios/Runner.xcodeproj/project.pbxproj
+          grep -q "PRODUCT_BUNDLE_IDENTIFIER = iq.moedu.emis.emisapp;" ios/Runner.xcodeproj/project.pbxproj
+          grep -q "IPHONEOS_DEPLOYMENT_TARGET = 15.5" ios/Runner.xcodeproj/project.pbxproj
+          plutil -lint ios/Runner/Info.plist
+          ruby -c ios/Podfile
+
+      - name: Install Flutter dependencies
+        shell: bash
+        run: flutter pub get
+
+      - name: Install CocoaPods dependencies
+        shell: bash
+        working-directory: ios
+        run: pod install --repo-update
+
+      - name: Build unsigned iOS app
+        shell: bash
+        run: flutter build ios --release --no-codesign
+
+      - name: Add ML Kit SwiftPM model resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          BUNDLE_DIR="$RUNNER_TEMP/mlkit-bundles"
+          bash scripts/download_mlkit_bundles.sh "$BUNDLE_DIR"
+          for bundle in \
+            MLKitSegmentationSelfieResources.bundle \
+            MLKitSegmentationCommonResources.bundle \
+            MLKitXenoResources.bundle; do
+            test -d "$BUNDLE_DIR/$bundle"
+            rm -rf "$APP/$bundle"
+            /usr/bin/ditto "$BUNDLE_DIR/$bundle" "$APP/$bundle"
+            test -d "$APP/$bundle"
+          done
+          /usr/bin/plutil -lint "$APP/Info.plist"
+
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          IPA_DIR="build/ios/ipa"
+          VERIFY_DIR="$RUNNER_TEMP/ipa-verify"
+          test -d "$APP"
+          test -s "$APP/Info.plist"
+          /usr/bin/plutil -lint "$APP/Info.plist"
+          rm -rf "$IPA_DIR" "$VERIFY_DIR"
+          mkdir -p "$IPA_DIR/Payload" "$VERIFY_DIR"
+          /usr/bin/ditto "$APP" "$IPA_DIR/Payload/Runner.app"
+          (cd "$IPA_DIR" && /usr/bin/zip -qry -X EMIS-unsigned.ipa Payload)
+          test -s "$IPA_DIR/EMIS-unsigned.ipa"
+          /usr/bin/unzip -tq "$IPA_DIR/EMIS-unsigned.ipa"
+          /usr/bin/unzip -q "$IPA_DIR/EMIS-unsigned.ipa" -d "$VERIFY_DIR"
+          test -d "$VERIFY_DIR/Payload/Runner.app"
+          test -s "$VERIFY_DIR/Payload/Runner.app/Info.plist"
+          for bundle in MLKitSegmentationSelfieResources.bundle MLKitSegmentationCommonResources.bundle MLKitXenoResources.bundle; do
+            test -d "$VERIFY_DIR/Payload/Runner.app/$bundle"
+          done
+          /usr/bin/plutil -lint "$VERIFY_DIR/Payload/Runner.app/Info.plist"
+          /usr/bin/stat -f "%N (%z bytes)" "$IPA_DIR/EMIS-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: emis-ios-ipa-unsigned
+          path: build/ios/ipa/EMIS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Build Windows ${{ matrix.arch }} installer
+    needs: validate
+    if: ${{ inputs.build_exe }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout ios-app only
+        uses: actions/checkout@v4
+        with:
+          ref: ios-app
+
+      # The Flutter setup action does not publish a Windows ARM64 SDK mapping
+      # for this pinned Flutter release. Bootstrap the tagged Flutter source on
+      # the native ARM64 runner instead; Flutter then downloads its native Dart SDK.
+      - name: Set up Flutter on Windows ARM64
+        if: ${{ matrix.arch == 'arm64' }}
+        shell: pwsh
+        run: |
+          $flutterRoot = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch 3.47.6 https://github.com/flutter/flutter.git $flutterRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Could not clone Flutter 3.47.6.' }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $flutterRoot 'bin')
+          & (Join-Path $flutterRoot 'bin\flutter.bat') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter could not bootstrap its native ARM64 Dart SDK.' }
+          $dartInfo = (& (Join-Path $flutterRoot 'bin\dart.bat') --version 2>&1 | Out-String)
+          Write-Host $dartInfo
+          if ($dartInfo -notmatch 'windows_arm64') {
+            throw 'Flutter did not install the native Windows ARM64 Dart SDK.'
+          }
+
+      - name: Set up Flutter on Windows x64
+        if: ${{ matrix.arch == 'x64' }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Prepare Windows desktop toolchain
+        shell: pwsh
+        run: |
+          flutter config --enable-windows-desktop
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enable Windows desktop support.' }
+          $expectedRunnerArch = if ('${{ matrix.arch }}' -eq 'arm64') { 'ARM64' } else { 'AMD64' }
+          if ($env:PROCESSOR_ARCHITECTURE -ne $expectedRunnerArch) {
+            throw "Expected native $expectedRunnerArch runner, got $env:PROCESSOR_ARCHITECTURE."
+          }
+
+          if ('${{ matrix.arch }}' -eq 'arm64') {
+            # Revalidate the SDK host architecture before downloading build artifacts.
+            # Force Flutter to download its native ARM64 Dart SDK before precaching/building.
+            $flutterBat = (Get-Command flutter).Source
+            $sdkRoot = Split-Path (Split-Path $flutterBat -Parent) -Parent
+            $dartStamp = Join-Path $sdkRoot 'bin\cache\engine-dart-sdk.stamp'
+            Remove-Item $dartStamp -Force -ErrorAction SilentlyContinue
+            & (Join-Path $sdkRoot 'bin\internal\update_dart_sdk.ps1')
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install the native Windows ARM64 Dart SDK.' }
+            $dartInfo = (& (Join-Path $sdkRoot 'bin\dart.bat') --version 2>&1 | Out-String)
+            Write-Host $dartInfo
+            if ($dartInfo -notmatch 'windows_arm64') {
+              throw 'Flutter is still using an x64 Dart SDK on the ARM64 runner.'
+            }
+          }
+
+          flutter precache --windows
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download native Windows build artifacts.' }
+          flutter doctor -v
+
+      - name: Resolve Flutter dependencies
+        shell: pwsh
+        run: |
+          flutter clean
+          if ($LASTEXITCODE -ne 0) { throw 'flutter clean failed.' }
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
+
+      - name: Build Windows application
+        shell: pwsh
+        run: |
+          # webview_windows 0.4.0 still includes the deprecated MSVC
+          # experimental coroutine header. Keep this compatibility macro
+          # scoped to the Windows build until the plugin is upgraded.
+          $env:CXXFLAGS = '-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
+          Write-Host "Using CXXFLAGS=$env:CXXFLAGS"
+          flutter build windows --release --verbose
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows build failed.' }
+
+      - name: Verify architecture and runtime files
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          $releaseDir = "build\windows\$arch\runner\Release"
+          if (-not (Test-Path $releaseDir)) { throw "Release directory missing: $releaseDir" }
+          $exe = Join-Path $releaseDir 'iraq_emis.exe'
+          if (-not (Test-Path $exe)) { throw "Application executable missing: $exe" }
+
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          $expected = if ($arch -eq 'arm64') { 0xAA64 } else { 0x8664 }
+          if ($machine -ne $expected) {
+            throw ("Wrong PE architecture. Expected 0x{0:X4}, got 0x{1:X4}." -f $expected, $machine)
+          }
+
+          foreach ($required in @('flutter_windows.dll', 'data\flutter_assets')) {
+            if (-not (Test-Path (Join-Path $releaseDir $required))) {
+              throw "Required Flutter runtime item is missing: $required"
+            }
+          }
+          $pluginDlls = Get-ChildItem $releaseDir -Filter '*.dll' -File
+          if (-not ($pluginDlls | Where-Object { $_.Name -match 'webview' })) {
+            throw 'The Windows WebView plugin DLL was not packaged.'
+          }
+          Write-Host "Verified $arch executable and $($pluginDlls.Count) DLL files."
+
+      - name: Download and verify Microsoft prerequisites
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path 'installer\redist' | Out-Null
+          $arch = '${{ matrix.arch }}'
+          $vcName = "vc_redist.$arch.exe"
+          $vcUrl = "https://aka.ms/vc14/$vcName"
+          $vcPath = Join-Path 'installer\redist' $vcName
+          Invoke-WebRequest -Uri $vcUrl -OutFile $vcPath
+          if (-not (Test-Path $vcPath) -or (Get-Item $vcPath).Length -lt 1000000) {
+            throw "Failed to download the Microsoft Visual C++ Redistributable for $arch."
+          }
+
+          $webviewPath = 'installer\redist\MicrosoftEdgeWebView2Setup.exe'
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $webviewPath
+          if (-not (Test-Path $webviewPath) -or (Get-Item $webviewPath).Length -lt 500000) {
+            throw 'Failed to download the WebView2 Evergreen Bootstrapper.'
+          }
+
+          foreach ($file in @($vcPath, $webviewPath)) {
+            $signature = Get-AuthenticodeSignature -FilePath $file
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft') {
+              throw "Microsoft signature verification failed for $file"
+            }
+          }
+          Write-Host "Verified Microsoft-signed Visual C++ and WebView2 installers for $arch."
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $candidates = @(
+            (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ChocolateyInstall 'bin\ISCC.exe')
+          )
+          $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          $iscc = if ($command) { $command.Source } else { $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+          if (-not $iscc) { throw 'Inno Setup compiler was not found.' }
+          Write-Host "Using $iscc"
+
+      - name: Build architecture-specific installer
+        shell: pwsh
+        run: |
+          $candidates = @(
+            (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ChocolateyInstall 'bin\ISCC.exe')
+          )
+          $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          $iscc = if ($command) { $command.Source } else { $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+          if (-not $iscc) { throw 'Inno Setup compiler was not found.' }
+          New-Item -ItemType Directory -Force -Path 'installer-output' | Out-Null
+          & $iscc '/DAppArch=${{ matrix.arch }}' 'installer\EMIS-Setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+
+          $installer = "installer-output\EMIS-Setup-${{ matrix.arch }}.exe"
+          if (-not (Test-Path $installer)) { throw "Installer not created: $installer" }
+          if ((Get-Item $installer).Length -lt 1000000) { throw 'Installer is unexpectedly small.' }
+          Write-Host "Created $installer"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMIS-Windows-Installer-${{ matrix.arch }}
+          path: installer-output/EMIS-Setup-${{ matrix.arch }}.exe
+          if-no-files-found: error
+          retention-days: 30

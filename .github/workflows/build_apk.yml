@@ -1,0 +1,300 @@
+name: Build Secure Flutter Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout selected workflow branch
+        uses: actions/checkout@v4
+
+      - name: Verify selected source and Android package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Requested ref: $GITHUB_REF"
+          echo "Requested commit: $GITHUB_SHA"
+          echo "Checked out commit: $(git rev-parse HEAD)"
+          echo "Latest commit:"
+          git log -1 --oneline
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # This runs before SDK installation, dependency downloads and Gradle.
+          # A package mismatch therefore stops the job before expensive build work.
+          python3 scripts/verify_android_package.py
+
+      - name: Free GitHub runner disk space
+        shell: bash
+        run: bash scripts/free_github_runner_disk.sh
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: "stable"
+          cache: true
+
+      - name: Verify Flutter environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter --version
+          dart --version
+          echo "PUB_CACHE=${PUB_CACHE:-$HOME/.pub-cache}"
+          df -h /
+
+      - name: Verify Android configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Gradle wrapper ==="
+          cat android/gradle/wrapper/gradle-wrapper.properties
+          echo "=== Android settings ==="
+          cat android/settings.gradle.kts
+          echo "=== Android app Gradle ==="
+          cat android/app/build.gradle.kts
+          echo "=== Internet permission ==="
+          grep -n 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+
+      - name: Verify Android Embedding
+        shell: bash
+        run: |
+          set -euo pipefail
+          find android/app/src/main -type f \
+            \( -name "MainActivity.kt" -o -name "MainActivity.java" \) \
+            -print -exec cat {} \;
+          grep -Rni "flutterEmbedding" android/app/src/main/AndroidManifest.xml || true
+
+      - name: Install Android SDK 36, NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "ERROR: ANDROID_SDK_ROOT/ANDROID_HOME is not set."
+            exit 1
+          fi
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found at $SDKMANAGER"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          installed=0
+          for attempt in 1 2 3; do
+            echo "Android SDK 36 installation attempt $attempt/3"
+            if "$SDKMANAGER" --install \
+              "platforms;android-36" \
+              "build-tools;36.0.0" \
+              "ndk;28.2.13676358" \
+              "cmake;3.18.1" \
+              "cmake;3.22.1"; then
+              if [ -f "$SDK_ROOT/platforms/android-36/android.jar" ] \
+                && [ -f "$SDK_ROOT/ndk/28.2.13676358/source.properties" ] \
+                && [ -x "$SDK_ROOT/cmake/3.18.1/bin/cmake" ] \
+                && [ -x "$SDK_ROOT/cmake/3.22.1/bin/cmake" ]; then
+                installed=1
+                break
+              fi
+            fi
+            echo "Android SDK installation incomplete; retrying..."
+            sleep 8
+          done
+
+          if [ "$installed" -ne 1 ]; then
+            echo "ERROR: Required Android SDK/NDK/CMake packages were not installed."
+            exit 1
+          fi
+
+          cat "$SDK_ROOT/ndk/28.2.13676358/source.properties"
+          "$SDK_ROOT/cmake/3.18.1/bin/cmake" --version
+          "$SDK_ROOT/cmake/3.22.1/bin/cmake" --version
+          df -h /
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      # Patch file_picker in the Pub cache before Gradle configures the plugin.
+      - name: Patch file_picker Android compileSdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/patch_file_picker_android.py
+
+      - name: Upload resolved dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: emis-resolved-pubspec-lock
+          path: pubspec.lock
+          if-no-files-found: error
+
+      - name: Decode release keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 is empty."
+            exit 1
+          fi
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ERROR: One or both keystore password secrets are empty."
+            exit 1
+          fi
+
+          KEYSTORE_PATH="$RUNNER_TEMP/emis-release.jks"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" \
+            | tr -d '[:space:]' \
+            | base64 --decode > "$KEYSTORE_PATH"; then
+            rm -f "$KEYSTORE_PATH"
+            echo "ERROR: Invalid Base64 in ANDROID_KEYSTORE_BASE64."
+            exit 1
+          fi
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "ERROR: Decoded keystore is empty."
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_PATH"
+          if ! keytool -list -keystore "$KEYSTORE_PATH" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "emis-release" >/dev/null 2>&1; then
+            rm -f "$KEYSTORE_PATH"
+            echo "ERROR: Keystore password or alias emis-release is invalid."
+            exit 1
+          fi
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Print current signing certificate SHA256
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "=== SHA-256 fingerprint for alias emis-release ==="
+          keytool -list -v \
+            -keystore "$ANDROID_KEYSTORE_PATH" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "emis-release" \
+            | grep -i "SHA256:"
+
+      - name: Build Secure APK
+        timeout-minutes: 35
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G"
+        run: |
+          flutter build apk --release --flavor secure \
+            --target-platform android-arm,android-arm64
+
+      - name: Verify Secure APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-secure-release.apk"
+          EXPECTED_ID="iq.moedu.emis.emis_app"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          APKSIGNER="$SDK_ROOT/build-tools/36.0.0/apksigner"
+          AAPT="$SDK_ROOT/build-tools/36.0.0/aapt"
+          if [ ! -x "$APKSIGNER" ]; then APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner -perm -u+x | sort -V | tail -n 1)"; fi
+          if [ ! -x "$AAPT" ]; then AAPT="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name aapt -perm -u+x | sort -V | tail -n 1)"; fi
+          "$APKSIGNER" verify --verbose "$APK"
+          ACTUAL_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          EXPECTED_ID_HEX="$(printf '%s' "$EXPECTED_ID" | od -An -tx1 | tr -d ' \n')"
+          ACTUAL_ID_HEX="$(printf '%s' "$ACTUAL_ID" | od -An -tx1 | tr -d ' \n')"
+          echo "APK application ID: $ACTUAL_ID"
+          echo "APK application ID ASCII hex: $ACTUAL_ID_HEX"
+          echo "Expected application ID ASCII hex: $EXPECTED_ID_HEX"
+          if [ "$ACTUAL_ID" != "$EXPECTED_ID" ] || [ "$ACTUAL_ID_HEX" != "$EXPECTED_ID_HEX" ]; then
+            echo "ERROR: APK application ID mismatch. Expected $EXPECTED_ID"
+            exit 1
+          fi
+
+      - name: Upload Secure APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: emis-secure-apk
+          path: build/app/outputs/flutter-apk/app-secure-release.apk
+          if-no-files-found: error
+
+      - name: Build Secure Android App Bundle
+        timeout-minutes: 35
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G"
+        run: flutter build appbundle --release --flavor secure
+
+      - name: Verify Secure AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="build/app/outputs/bundle/secureRelease/app-secure-release.aab"
+          EXPECTED_ID="iq.moedu.emis.emis_app"
+          BUNDLETOOL_VERSION="1.18.3"
+          BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          MANIFEST_XML="$RUNNER_TEMP/aab-base-manifest.xml"
+
+          test -s "$AAB"
+
+          # Verify the bundle signature before inspecting its manifest.
+          jarsigner -verify -verbose -certs "$AAB" >/dev/null
+
+          # Use the official Google bundletool to read the packaged AAB manifest.
+          curl --fail --location --retry 3 --retry-delay 3 \
+            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar" \
+            --output "$BUNDLETOOL_JAR"
+          test -s "$BUNDLETOOL_JAR"
+          java -jar "$BUNDLETOOL_JAR" dump manifest \
+            --bundle="$AAB" \
+            --module=base > "$MANIFEST_XML"
+
+          ACTUAL_ID="$(python3 - "$MANIFEST_XML" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          print(root.attrib.get("package", ""))
+          PY
+          )"
+          EXPECTED_ID_HEX="$(printf '%s' "$EXPECTED_ID" | od -An -tx1 | tr -d ' \n')"
+          ACTUAL_ID_HEX="$(printf '%s' "$ACTUAL_ID" | od -An -tx1 | tr -d ' \n')"
+          echo "AAB application ID: $ACTUAL_ID"
+          echo "AAB application ID ASCII hex: $ACTUAL_ID_HEX"
+          echo "Expected application ID ASCII hex: $EXPECTED_ID_HEX"
+          if [ "$ACTUAL_ID" != "$EXPECTED_ID" ] || [ "$ACTUAL_ID_HEX" != "$EXPECTED_ID_HEX" ]; then
+            echo "ERROR: AAB application ID mismatch. Expected $EXPECTED_ID, got ${ACTUAL_ID:-<empty>}."
+            exit 1
+          fi
+
+          echo "PASS: AAB manifest package matches Google Play package ID: $EXPECTED_ID."
+
+      - name: Upload Secure AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: emis-secure-aab
+          path: build/app/outputs/bundle/secureRelease/app-secure-release.aab
+          if-no-files-found: error
+
+      - name: Disk diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== Disk usage ==="
+          df -h /
+          echo "=== Largest build/cache directories ==="
+          du -sh "$HOME/.pub-cache" "$HOME/.gradle" "$ANDROID_SDK_ROOT" build 2>/dev/null || true

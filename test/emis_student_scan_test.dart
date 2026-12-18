@@ -1,0 +1,195 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import '../lib/emis_student_scan.dart';
+import '../lib/emis_options.dart';
+
+void main() {
+  test('surname missing condition detects null and placeholders', () {
+    for (final value in [null, '', '  ', 'NULL', '-', '0']) {
+      expect(missingStudentSurname(value), isTrue);
+    }
+    expect(missingStudentSurname('التميمي'), isFalse);
+  });
+  test('default geographic path resolves only within configured ancestors', () {
+    final tree = [{'id': 1, 'name': 'العراق', 'children': [
+      {'id': 2, 'name': 'محافظة', 'children': [
+        {'id': 3, 'name': 'قضاء', 'children': [{'id': 4, 'name': 'ناحية'}]},
+      ]},
+    ]}];
+    expect(geoOptionId(resolveDefaultStudentGeo(tree, ['العراق','محافظة','قضاء','ناحية']).last), '4');
+    expect(geoOptionId(resolveDefaultStudentGeo(tree, ['العراق','محافظة','قضاء','']).last), '3');
+    expect(resolveDefaultStudentGeo(tree, ['العراق','محافظة','قضاء','خطأ']), isEmpty);
+    expect(findStudentGeoPath(tree, '4').map(geoOptionId), ['1','2','3','4']);
+    expect(studentGeoId({'address': {'countryStructureId': 4}}), '4');
+  });
+
+  group('selective geographic updates', () {
+    final tree = [
+      {'id': 1, 'name': 'Iraq', 'children': [
+        {'id': 2, 'name': 'Governorate A', 'children': [
+          {'id': 3, 'name': 'District A', 'children': [
+            {'id': 4, 'name': 'Town A'},
+            {'id': 5, 'name': 'Town B'},
+          ]},
+          {'id': 6, 'name': 'District B'},
+        ]},
+        {'id': 7, 'name': 'Governorate B', 'children': [
+          {'id': 8, 'name': 'District C', 'children': [
+            {'id': 9, 'name': 'Town A'},
+          ]},
+        ]},
+      ]},
+    ];
+    final townB = findStudentGeoPath(tree, '5');
+    final districtB = findStudentGeoPath(tree, '6');
+    final otherGovernorate = findStudentGeoPath(tree, '9');
+    test('town-only update preserves exact ancestor IDs', () {
+      final result = planStudentGeoUpdate(tree, '4', townB, {3});
+      expect(result!.map(geoOptionId), ['1', '2', '3', '5']);
+      expect(studentGeoFieldsDiffer(tree, '4', townB, {3}), isTrue);
+      expect(studentGeoFieldsDiffer(tree, '4', townB, {0, 1, 2}), isFalse);
+    });
+    test('district-only update preserves an absent optional town', () {
+      final result = planStudentGeoUpdate(tree, '3', districtB, {2});
+      expect(result!.map(geoOptionId), ['1', '2', '6']);
+    });
+    test('does not discard an unselected town under another district', () {
+      expect(planStudentGeoUpdate(tree, '4', districtB, {2}), isNull);
+      expect(planStudentGeoUpdate(tree, '4', districtB, {2, 3})!.map(geoOptionId),
+          ['1', '2', '6']);
+    });
+    test('does not silently change unselected geographic IDs', () {
+      expect(planStudentGeoUpdate(tree, '4', otherGovernorate, {1}), isNull);
+      expect(planStudentGeoUpdate(tree, '4', otherGovernorate, {1, 2}), isNull);
+      expect(planStudentGeoUpdate(tree, '4', otherGovernorate, {1, 2, 3})!.map(geoOptionId),
+          ['1', '7', '8', '9']);
+    });
+    test('explicitly selected optional town can be cleared', () {
+      final district = findStudentGeoPath(tree, '3');
+      expect(planStudentGeoUpdate(tree, '4', district, {3})!.map(geoOptionId),
+          ['1', '2', '3']);
+    });
+    test('all fields can replace an unknown location, partial fields cannot', () {
+      expect(planStudentGeoUpdate(tree, '999', townB, {3}), isNull);
+      expect(planStudentGeoUpdate(tree, '999', townB, {0, 1, 2, 3})!.map(geoOptionId),
+          ['1', '2', '3', '5']);
+      expect(studentGeoFieldsDiffer(tree, '999', townB, {3}), isTrue);
+    });
+    test('no fields selected never produces an update', () {
+      expect(planStudentGeoUpdate(tree, '4', townB, <int>{}), isNull);
+      expect(studentGeoFieldsDiffer(tree, '4', townB, <int>{}), isFalse);
+    });
+  });
+
+  group('geographic catalog with nonnumeric group values', () {
+    final tree = EmisOptions.parseGeographicTree([
+      {'value': '0', 'label': 'دولة أخرى'},
+      {'value': '0', 'label': 'العراق', 'children': [
+        {'value': 'IQ-G', 'label': 'القادسية', 'items': [
+          {'id': 312, 'name': 'الديوانية', 'children': [
+            {'id': 313, 'name': 'المركز'},
+          ]},
+        ]},
+      ]},
+      {'value': 'JO', 'label': 'الأردن'},
+    ]);
+    test('retains all countries even with shared or nonnumeric group values', () {
+      expect(tree.map(geoOptionLabel), ['دولة أخرى', 'العراق', 'الأردن']);
+      expect(tree.map(geoOptionKey).toSet().length, 3);
+      final path = resolveDefaultStudentGeo(
+          tree, ['العراق', 'القادسية', 'الديوانية', 'المركز']);
+      expect(path.map(geoOptionId), ['0', 'IQ-G', '312', '313']);
+      expect(validStudentGeoTarget(path), isTrue);
+      expect(planStudentGeoUpdate(tree, '312', path, {3})!.map(geoOptionId),
+          ['0', 'IQ-G', '312', '313']);
+    });
+    test('preserves a valid country when a deeper default is missing', () {
+      expect(resolveStudentGeoPrefix(tree, ['العراق', 'غير موجود', '', ''])
+          .map(geoOptionLabel), ['العراق']);
+      expect(resolveDefaultStudentGeo(tree, ['العراق', 'غير موجود', '', '']),
+          isEmpty);
+      expect(resolveDefaultStudentGeo(
+          tree, ['العراق', 'القادسية', 'الديوانية', 'غير موجود']), isEmpty);
+    });
+    test('normalizes Arabic labels and English Iraq alias', () {
+      expect(resolveDefaultStudentGeo(
+          tree, ['Iraq', 'القادسيّة', 'الديوانيه', '']).map(geoOptionId),
+          ['0', 'IQ-G', '312']);
+      expect(validStudentGeoTarget([tree.last]), isFalse);
+    });
+  });
+
+  group('quick address academic scope', () {
+    test('all school and stage-only filters', () {
+      expect(const StudentScanScope().includesDetail({}), isTrue);
+      const stage = StudentScanScope(stageId: '20');
+      expect(stage.includesDetail({'stageId':20, 'classRoomId':null}), isTrue);
+      expect(stage.includesDetail({'stageId':21, 'classRoomId':3}), isFalse);
+      expect(stage.includesDetail({'stageName':'same name'}), isNull);
+    });
+
+    test('room filter verifies both IDs and does not trust names', () {
+      const scope = StudentScanScope(stageId: '20', roomId: '3');
+      expect(scope.includesDetail({'stageId':20,'classRoomId':3}), isTrue);
+      expect(scope.includesDetail({'stageId':21,'classRoomId':3}), isFalse);
+      expect(scope.includesDetail({'stageId':20,'classRoomId':4}), isFalse);
+      expect(scope.includesDetail({'stageId':20,'classRoomId':null}), isFalse);
+      expect(scope.includesDetail({'stageId':20,'classRoomName':'أ'}), isNull);
+      expect(scope.mayIncludeSummary({'studentStage':'صف','classRoomName':'أ'}), isTrue);
+    });
+
+    test('scoped scan filters summaries and verifies fetched detail records', () async {
+      final fetched = <String>[];
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/getstudents')) {
+          final rows = request.url.queryParameters['page'] == '1' ? [
+            {'id':1,'stageId':20,'classRoomId':3},
+            {'id':2,'stageId':21,'classRoomId':3},
+            {'id':3,'studentStage':'صف','classRoomName':'أ'},
+            {'id':4,'stageId':20,'classRoomId':3},
+            {'id':5,'stageId':20,'classRoomId':4},
+          ] : [];
+          return http.Response(jsonEncode(rows), 200);
+        }
+        final id = request.url.pathSegments.last;
+        fetched.add(id);
+        return http.Response(jsonEncode({
+          'id':int.parse(id), 'stageId':20,
+          'classRoomId': id == '4' ? 4 : 3,
+          'address': {'countryStructureId':313},
+        }),200);
+      });
+      final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
+      final rows = await service.scan(scope:const StudentScanScope(stageId:'20',roomId:'3'),
+        onProgress:(_, __){},cancelled:()=>false);
+      expect(rows.map((s)=>s['id']),[1,3]);
+      expect(fetched.toSet(),{'1','3','4'});
+      client.close();
+    });
+
+    test('save refuses a student transferred after scanning', () async {
+      final client = MockClient((request) async {
+        expect(request.method,'GET');
+        return http.Response(jsonEncode({'id':1,'stageId':20,
+          'classRoomId':4,'address':{'countryStructureId':313}}),200);
+      });
+      final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
+      await expectLater(service.updateGeo(id:'1',originalId:'313',targetId:'314',
+        scope:const StudentScanScope(stageId:'20',roomId:'3')),throwsStateError);
+      client.close();
+    });
+
+    test('room catalog uses the selected stage in the documented request', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path,'/api/selectoption/getClassRooms');
+        expect(request.url.queryParameters,{'schoolId':'12','stageId':'20'});
+        return http.Response(jsonEncode([{'id':3,'name':'أ'},{'id':4,'name':'ب'}]),200);
+      });
+      final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
+      expect((await service.academicRooms('20')).map(geoOptionId),['3','4']);
+      client.close();
+    });
+  });
+}

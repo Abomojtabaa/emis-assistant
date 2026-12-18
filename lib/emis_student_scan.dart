@@ -1,0 +1,375 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+import 'package:http/http.dart' as http;
+import 'emis_options.dart';
+
+bool missingStudentSurname(dynamic value) {
+  final text = value?.toString().trim().toLowerCase() ?? '';
+  return text.isEmpty || const {'null', '-', '0'}.contains(text);
+}
+
+String studentGeoId(Map<String, dynamic> student) {
+  final address = student['address'] ?? student['Address'];
+  if (address is! Map) return '';
+  return (address['countryStructureId'] ?? address['CountryStructureId'] ?? '').toString().trim();
+}
+
+String geoOptionId(dynamic node) => node is Map
+    ? (node['value'] ?? node['id'] ?? node['code'] ?? '').toString().trim() : '';
+String geoOptionLabel(dynamic node) => node is Map
+    ? (node['displayName'] ?? node['label'] ?? node['name'] ?? node['text'] ?? geoOptionId(node)).toString().trim() : '';
+
+/// A picker key, not an ID sent to the server. A country or governorate may
+/// have a nonnumeric grouping value; two labels can also share such a value.
+String geoOptionKey(dynamic node) => jsonEncode([
+  geoOptionId(node), EmisOptions.norm(geoOptionLabel(node)),
+]);
+
+List<dynamic> geoChildren(dynamic node) {
+  if (node is! Map) return [];
+  for (final key in ['children', 'items', 'subItems', 'childs']) {
+    final children = node[key];
+    if (children is List && children.isNotEmpty) return children;
+  }
+  return [];
+}
+
+bool validStudentGeoTarget(List<dynamic> path) =>
+    path.length >= 3 && path.length <= 4 &&
+    (int.tryParse(geoOptionId(path.last)) ?? 0) > 0;
+
+/// Keep the valid prefix when a stored default at a deeper level is missing.
+/// Never select a similarly named place under a different ancestor.
+List<dynamic> resolveStudentGeoPrefix(List<dynamic> tree, List<String> defaults) {
+  var options = tree;
+  final path = <dynamic>[];
+  for (var i = 0; i < defaults.length && i < 4; i++) {
+    final wanted = EmisOptions.norm(defaults[i]);
+    if (wanted.isEmpty) break;
+    final labels = options.where((node) {
+      final label = EmisOptions.norm(geoOptionLabel(node));
+      return label == wanted ||
+          (i == 0 && ((wanted == 'العراق' && label == 'iraq') ||
+                      (wanted == 'iraq' && label == 'العراق')));
+    }).toList();
+    final matches = labels.isNotEmpty ? labels : options.where(
+        (node) => EmisOptions.norm(geoOptionId(node)) == wanted).toList();
+    final unique = {for (final node in matches) geoOptionKey(node): node};
+    if (unique.length != 1) break;
+    path.add(unique.values.single);
+    options = geoChildren(path.last);
+  }
+  return path;
+}
+
+/// Resolve only complete configured addresses; an invalid configured town
+/// is not silently cleared.
+List<dynamic> resolveDefaultStudentGeo(List<dynamic> tree, List<String> defaults) {
+  final path = resolveStudentGeoPrefix(tree, defaults);
+  if (!validStudentGeoTarget(path)) return [];
+  if (defaults.length > 3 && defaults[3].trim().isNotEmpty && path.length != 4) {
+    return [];
+  }
+  return path;
+}
+
+List<dynamic> findStudentGeoPath(List<dynamic> tree, String id) {
+  if ((int.tryParse(id) ?? 0) <= 0) return [];
+  final matches = <List<dynamic>>[];
+  void visit(List<dynamic> options, List<dynamic> prefix) {
+    if (prefix.length >= 4) return;
+    for (final node in options) {
+      final path = [...prefix, node];
+      // Only district/town IDs are saved by the existing student form.
+      if (path.length >= 3 && geoOptionId(node) == id) matches.add(path);
+      visit(geoChildren(node), path);
+    }
+  }
+  visit(tree, []);
+  return matches.length == 1 ? matches.single : [];
+}
+
+/// A geographic address is stored as one leaf ID. Build a valid path using
+/// the selected target levels and the student's exact unselected level IDs.
+/// Null means the requested combination cannot be saved without changing
+/// an unselected level (or the existing path is unknown).
+List<dynamic>? planStudentGeoUpdate(
+  List<dynamic> tree,
+  String currentId,
+  List<dynamic> target,
+  Set<int> selectedLevels,
+) {
+  if (!validStudentGeoTarget(target) ||
+      selectedLevels.isEmpty ||
+      selectedLevels.any((level) => level < 0 || level > 3)) {
+    return null;
+  }
+  final current = findStudentGeoPath(tree, currentId);
+  if (selectedLevels.length != 4 &&
+      (current.length < 3 || current.length > 4)) {
+    return null;
+  }
+  String keyAt(List<dynamic> path, int level) =>
+      level < path.length ? geoOptionKey(path[level]) : '';
+  final result = <dynamic>[];
+  var options = tree;
+  for (var level = 0; level < 4; level++) {
+    final wanted = keyAt(
+      selectedLevels.contains(level) ? target : current, level,
+    );
+    if (wanted.isEmpty) {
+      // Town is the only optional level.
+      return level == 3 && validStudentGeoTarget(result) ? result : null;
+    }
+    final matches = options.where((node) => geoOptionKey(node) == wanted).toList();
+    if (matches.length != 1) return null;
+    result.add(matches.single);
+    options = geoChildren(matches.single);
+  }
+  return validStudentGeoTarget(result) ? result : null;
+}
+
+/// Compare just the chosen fields. Unknown addresses need review rather
+/// than being treated as already matching.
+bool studentGeoFieldsDiffer(
+  List<dynamic> tree,
+  String currentId,
+  List<dynamic> target,
+  Set<int> selectedLevels,
+) {
+  if (selectedLevels.isEmpty) return false;
+  final current = findStudentGeoPath(tree, currentId);
+  if (current.length < 3 || current.length > 4) return true;
+  String keyAt(List<dynamic> path, int level) =>
+      level < path.length ? geoOptionKey(path[level]) : '';
+  return selectedLevels.any(
+    (level) => keyAt(current, level) != keyAt(target, level),
+  );
+}
+
+/// Academic scope is identified by server IDs, never by repeated room names.
+/// Null stage means the whole school; null room means every room in the stage.
+class StudentScanScope {
+  const StudentScanScope({this.stageId, this.roomId})
+      : assert(stageId != null || roomId == null);
+
+  final String? stageId, roomId;
+
+  static String? _id(Map<dynamic, dynamic> record, List<String> keys) {
+    for (final key in keys) {
+      final value = record[key]?.toString().trim() ?? '';
+      if ((int.tryParse(value) ?? 0) > 0) return value;
+    }
+    return null;
+  }
+
+  static const _stageKeys = ['stageId', 'studentStageId'];
+  static const _roomKeys = ['classRoomId', 'classroomId'];
+
+  /// A summary can omit IDs. Such a row must be fetched, not dropped.
+  bool mayIncludeSummary(Map<dynamic, dynamic> row) {
+    if (stageId == null) return true;
+    final stage = _id(row, _stageKeys);
+    if (stage != null && stage != stageId) return false;
+    final room = _id(row, _roomKeys);
+    return roomId == null || room == null || room == roomId;
+  }
+
+  /// Detailed records are authoritative. Null means membership cannot be
+  /// verified. An explicit unassigned classroom is outside a room filter.
+  bool? includesDetail(Map<dynamic, dynamic> row) {
+    if (stageId == null) return roomId == null;
+    final stage = _id(row, _stageKeys);
+    if (stage == null) return null;
+    if (stage != stageId) return false;
+    if (roomId == null) return true;
+    final room = _id(row, _roomKeys);
+    if (room != null) return room == roomId;
+    if (_roomKeys.any((key) => row.containsKey(key) &&
+        (row[key] == null || row[key].toString().trim() == '0'))) return false;
+    return null;
+  }
+}
+
+/// Only publishes a complete scan. Every requested student is fetched once
+/// successfully, or the whole operation is reported as incomplete.
+class EmisStudentScan {
+  final String schoolId;
+  final Map<String, String> headers;
+  final http.Client? client;
+  EmisStudentScan({required this.schoolId, required String token, this.client})
+      : headers = {
+          'Authorization': token.toLowerCase().startsWith('bearer ') ? token : 'Bearer $token',
+          'Accept': 'application/json, text/plain, */*',
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-cache, no-store',
+          'Pragma': 'no-cache',
+        };
+
+  Future<T> _retry<T>(Future<T> Function() action) async {
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        return await action();
+      } catch (_) {
+        if (attempt == 3) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 350 * (attempt + 1)));
+      }
+    }
+    throw StateError('تعذر تحميل البيانات');
+  }
+
+  Future<http.Response> _read(Uri uri) =>
+      (client?.get(uri, headers: headers) ?? http.get(uri, headers: headers))
+          .timeout(const Duration(seconds: 20));
+
+  Future<dynamic> _get(Uri uri) => _retry(() async {
+    final res = await _read(uri);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    return EmisOptions.unwrap(jsonDecode(utf8.decode(res.bodyBytes)));
+  });
+
+  Future<Map<String, dynamic>> fetchStudent(String id) => _retry(() async {
+    final uri = Uri.https('emis.moedu.gov.iq', '/api/student/getstudent/$id');
+    final res = await _read(uri);
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final data = EmisOptions.unwrap(jsonDecode(utf8.decode(res.bodyBytes)));
+    if (data is! Map || data['id']?.toString() != id) {
+      throw Exception('استجابة سجل غير مطابقة');
+    }
+    return Map<String, dynamic>.from(data);
+  });
+
+  Future<List<Map<String, dynamic>>> academicStages() async =>
+      _academicOptions(await _get(Uri.https('emis.moedu.gov.iq',
+        '/api/selectoption/getAvailableStagesForStudent', {'schoolId': schoolId})));
+
+  Future<List<Map<String, dynamic>>> academicRooms(String stageId) async =>
+      _academicOptions(await _get(Uri.https('emis.moedu.gov.iq',
+        '/api/selectoption/getClassRooms',
+        {'schoolId': schoolId, 'stageId': stageId})));
+
+  static List<Map<String, dynamic>> _academicOptions(dynamic raw) {
+    if (raw is! List) throw const FormatException('تعذر قراءة قائمة الصفوف أو الشعب');
+    final result = <String, Map<String, dynamic>>{};
+    for (final item in EmisOptions.parseList(raw)) {
+      final id = geoOptionId(item);
+      if ((int.tryParse(id) ?? 0) > 0 && !EmisOptions.isPlaceholderOption(item)) {
+        result[id] = item;
+      }
+    }
+    if (raw.isNotEmpty && result.isEmpty) {
+      throw const FormatException('قائمة الصفوف أو الشعب غير صالحة');
+    }
+    return result.values.toList();
+  }
+
+  Future<List<Map<String, dynamic>>> scan({
+    StudentScanScope scope = const StudentScanScope(),
+    required void Function(int completed, int total) onProgress,
+    required bool Function() cancelled,
+  }) async {
+    final summaries = <String, Map<String, dynamic>>{};
+    const pageSize = 500;
+    for (var page = 1; ; page++) {
+      if (cancelled()) throw StateError('تم إلغاء الفحص');
+      final uri = Uri.https('emis.moedu.gov.iq', '/api/student/getstudents', {
+        'page': '$page', 'rowsPerPage': '$pageSize', 'sortBy': 'id',
+        'sortOrder': 'desc', 'entityId': schoolId,
+      });
+      final data = await _get(uri);
+      if (data is! List) throw Exception('تعذر قراءة قائمة الطلاب');
+      if (data.isEmpty) break;
+      var added = 0;
+      for (final row in data) {
+        if (row is! Map || (row['id']?.toString().trim() ?? '').isEmpty) {
+          throw Exception('قائمة الطلاب تحتوي على سجل غير صالح');
+        }
+        final id = row['id'].toString();
+        if (!summaries.containsKey(id)) {
+          summaries[id] = Map<String, dynamic>.from(row);
+          added++;
+        }
+      }
+      if (added == 0) throw Exception('تعذر متابعة صفحات قائمة الطلاب');
+      // Continue until the server returns an empty page, even if it caps page size.
+      if (page >= 100) throw Exception('تعذر إكمال جميع صفحات القائمة');
+    }
+
+    final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
+      final ai = int.tryParse(a), bi = int.tryParse(b);
+      if (ai != null && bi != null) return ai.compareTo(bi);
+      return a.compareTo(b);
+    });
+    final result = List<Map<String, dynamic>?>.filled(ids.length, null);
+    final failed = <int>[];
+    var next = 0;
+    var completed = 0;
+    onProgress(0, ids.length);
+    Future<void> load(int index) async {
+      final id = ids[index];
+      final detail = await fetchStudent(id);
+      final inScope = scope.includesDetail(detail);
+      if (inScope == null) throw StateError('تعذر التحقق من صف أو شعبة الطالب');
+      if (!inScope) return;
+      final summary = summaries[id]!;
+      detail['_stageName'] = (summary['studentStage'] ?? summary['stageName'] ??
+          detail['studentStage'] ?? detail['stageName'] ?? '').toString();
+      detail['_classRoomName'] = (summary['classRoomName'] ?? summary['classRoom'] ??
+          detail['classRoomName'] ?? detail['classRoom'] ?? '').toString();
+      result[index] = detail;
+    }
+    Future<void> worker() async {
+      while (!cancelled()) {
+        final index = next++;
+        if (index >= ids.length) return;
+        try { await load(index); } catch (_) { failed.add(index); }
+        onProgress(++completed, ids.length);
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+      }
+    }
+    await Future.wait(List.generate(math.min(3, ids.length), (_) => worker()));
+    // A final serial recovery pass avoids dropping students under server load.
+    final remaining = <int>[];
+    for (final index in failed..sort()) {
+      if (cancelled()) break;
+      try { await load(index); } catch (_) { remaining.add(index); }
+    }
+    if (cancelled()) throw StateError('تم إلغاء الفحص');
+    if (remaining.isNotEmpty) {
+      throw Exception('الفحص غير مكتمل: تعذر تحميل أو التحقق من نطاق ${remaining.length} من ${ids.length} سجل. أعد الفحص.');
+    }
+    return result.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<void> updateGeo({required String id, required String originalId, required String targetId,
+    StudentScanScope scope = const StudentScanScope(),
+  }) async {
+    final student = await fetchStudent(id);
+    if (scope.includesDetail(student) != true) {
+      throw StateError('تغير صف أو شعبة الطالب بعد الفحص. أعد الفحص.');
+    }
+    final current = studentGeoId(student);
+    if (current == targetId) return;
+    if (current != originalId) throw Exception('تغير عنوان الطالب بعد الفحص. أعد الفحص.');
+    final rawAddress = student['address'] ?? student['Address'];
+    if (rawAddress is! Map) throw Exception('لا يوجد سجل عنوان كامل للطالب');
+    final address = Map<String, dynamic>.from(rawAddress);
+    address.remove('CountryStructureId');
+    address['countryStructureId'] = int.parse(targetId);
+    student.remove('Address');
+    student['address'] = address;
+    final response = await http.post(
+      Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent'),
+      headers: headers, body: jsonEncode(student),
+    ).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('HTTP ${response.statusCode}');
+    }
+    await _retry(() async {
+      if (studentGeoId(await fetchStudent(id)) != targetId) {
+        throw Exception('لم يؤكد الخادم حفظ الموقع الجغرافي');
+      }
+    });
+  }
+}

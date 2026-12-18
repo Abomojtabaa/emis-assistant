@@ -1,0 +1,245 @@
+name: Export Branch to Markdown
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: "اسم الفرع المراد تصديره بالكامل"
+        required: true
+        type: string
+        default: "update"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: export-markdown-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Export every tracked file from selected branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout selected branch including Git LFS files
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+          fetch-depth: 1
+          lfs: true
+          submodules: recursive
+
+      - name: Split tracked files into Markdown chunks, then merge and verify
+        env:
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+        run: |
+          python3 <<'PY'
+          import base64
+          import hashlib
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          branch = os.environ["SOURCE_BRANCH"].strip()
+          if not branch:
+              raise SystemExit("SOURCE_BRANCH is empty")
+
+          commit = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True
+          ).strip()
+
+          raw = subprocess.check_output(["git", "ls-files", "-z"])
+          paths = sorted(
+              item.decode("utf-8", "surrogateescape")
+              for item in raw.split(b"\0") if item
+          )
+          if not paths:
+              raise SystemExit("The selected branch contains no tracked files.")
+
+          chunk_dir = Path("markdown_chunks")
+          chunk_dir.mkdir(exist_ok=True)
+          chunk_size = 20
+          chunk_paths = []
+
+          def render_file(index, name):
+              lines = [
+                  f"## File {index}: `{name}`",
+                  "",
+                  f"- Repository path: `{name}`",
+              ]
+              path = Path(name)
+
+              if path.is_symlink():
+                  target = os.readlink(path)
+                  lines.extend([
+                      "- Type: symbolic link",
+                      "",
+                      "Link target:",
+                      "",
+                      "~~~text",
+                      target,
+                      "~~~",
+                      "",
+                      "---",
+                      ""
+                  ])
+                  return lines
+
+              if not path.is_file():
+                  entry = subprocess.run(
+                      ["git", "ls-files", "--stage", "--", name],
+                      check=True, capture_output=True, text=True
+                  ).stdout.strip()
+                  lines.extend([
+                      "- Type: Git entry without a regular checked-out file",
+                      "",
+                      "~~~text",
+                      entry or "No regular file content is available in this checkout.",
+                      "~~~",
+                      "",
+                      "---",
+                      ""
+                  ])
+                  return lines
+
+              data = path.read_bytes()
+              digest = hashlib.sha256(data).hexdigest()
+              lines.append(f"- Size: **{len(data)} bytes**")
+              lines.append(f"- SHA-256: `{digest}`")
+
+              try:
+                  decoded = data.decode("utf-8")
+                  is_text = b"\0" not in data
+              except UnicodeDecodeError:
+                  decoded = ""
+                  is_text = False
+
+              if is_text:
+                  longest = max(
+                      (len(match) for match in re.findall(r"`+", decoded)),
+                      default=0
+                  )
+                  fence = "`" * max(3, longest + 1)
+                  lines.extend([
+                      "- Encoding: UTF-8",
+                      "- Representation: original text",
+                      "",
+                      f"{fence}text",
+                      decoded.rstrip("\n"),
+                      fence,
+                      "",
+                      "---",
+                      ""
+                  ])
+              else:
+                  encoded = base64.b64encode(data).decode("ascii")
+                  lines.extend([
+                      "- Representation: complete Base64 encoding of original bytes",
+                      "- Decoding: Base64-decode this section to recover the exact file bytes",
+                      "",
+                      "~~~base64",
+                      encoded,
+                      "~~~",
+                      "",
+                      "---",
+                      ""
+                  ])
+              return lines
+
+          # Build independent, numbered chunks first.
+          for chunk_number, start in enumerate(range(0, len(paths), chunk_size), 1):
+              batch = paths[start:start + chunk_size]
+              chunk_lines = [
+                  f"# Export chunk {chunk_number}",
+                  "",
+                  f"- Branch: `{branch}`",
+                  f"- Commit: `{commit}`",
+                  f"- File range: {start + 1}-{start + len(batch)} of {len(paths)}",
+                  ""
+              ]
+              for offset, name in enumerate(batch, start + 1):
+                  chunk_lines.extend(render_file(offset, name))
+
+              chunk_file = chunk_dir / f"chunk-{chunk_number:03d}.md"
+              chunk_file.write_text("\n".join(chunk_lines), encoding="utf-8")
+              chunk_paths.append(chunk_file)
+
+          # Merge all chunks in their original order into ONE final Markdown file.
+          safe_branch = "".join(
+              ch if ch.isalnum() or ch in "-_." else "_"
+              for ch in branch
+          )
+          output = Path(f"project-{safe_branch}.md")
+          merged = [
+              "# Complete Branch Export",
+              "",
+              f"- Branch: `{branch}`",
+              f"- Commit: `{commit}`",
+              f"- Tracked paths discovered: **{len(paths)}**",
+              f"- Chunk count: **{len(chunk_paths)}** (temporary chunks merged below)",
+              "- Export policy: **Every tracked path is represented. No tracked file is intentionally excluded.**",
+              "- Text files are embedded as UTF-8 text; binary files are embedded in full as Base64.",
+              "- Each file section includes its exact repository path, byte size where applicable, and SHA-256.",
+              "",
+              "## Complete file index",
+              ""
+          ]
+          for index, name in enumerate(paths, 1):
+              merged.append(f"{index}. `{name}`")
+          merged.extend(["", "---", ""])
+
+          for chunk_file in chunk_paths:
+              chunk_text = chunk_file.read_text(encoding="utf-8")
+              # Remove only the temporary chunk header; preserve every file section.
+              body_start = chunk_text.find("## File ")
+              if body_start < 0:
+                  raise SystemExit(f"Chunk has no file sections: {chunk_file}")
+              body = chunk_text[body_start:]
+              merged.extend([body, ""])
+
+          final_text = "\n".join(merged)
+          output.write_text(final_text, encoding="utf-8")
+
+          # Verify every tracked path has exactly one numbered file heading.
+          headings = re.findall(r"^## File \d+: `(.+)`$", final_text, re.MULTILINE)
+          if len(headings) != len(paths):
+              raise SystemExit(
+                  f"Verification failed: {len(headings)} file sections for {len(paths)} tracked paths."
+              )
+          if headings != paths:
+              raise SystemExit("Verification failed: exported paths/order do not exactly match git ls-files.")
+
+          for required in ("pubspec.yaml", "lib/", "ios/", "windows/"):
+              if required.endswith("/"):
+                  if not any(p.startswith(required) for p in paths):
+                      raise SystemExit(f"Verification failed: expected directory missing: {required}")
+              elif required not in paths:
+                  raise SystemExit(f"Verification failed: expected file missing: {required}")
+
+          print(f"Branch: {branch}")
+          print(f"Commit: {commit}")
+          print(f"Tracked paths discovered: {len(paths)}")
+          print(f"Temporary Markdown chunks created: {len(chunk_paths)}")
+          print(f"Final Markdown file: {output}")
+          print(f"Final Markdown size: {output.stat().st_size} bytes")
+          print(f"Verified file sections: {len(headings)}/{len(paths)}")
+          print("Verified: exact path order, pubspec.yaml, lib/, ios/, windows/")
+          PY
+
+      - name: Upload the single merged Markdown document
+        uses: actions/upload-artifact@v4
+        with:
+          name: complete-project-markdown-${{ inputs.source_branch }}
+          path: project-*.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the individual Markdown chunks
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-markdown-chunks-${{ inputs.source_branch }}
+          path: markdown_chunks/*.md
+          if-no-files-found: error
+          retention-days: 7

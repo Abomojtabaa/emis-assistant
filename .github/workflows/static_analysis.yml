@@ -1,0 +1,69 @@
+name: Flutter Static Analysis and Tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-static-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    name: Analyze Dart code and run tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout selected workflow branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Verify selected source ref and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Requested ref: $GITHUB_REF"
+          echo "Requested commit: $GITHUB_SHA"
+          echo "Checked out commit: $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: stable
+          cache: true
+
+      - name: Verify Flutter and Dart versions
+        run: |
+          set -euo pipefail
+          flutter --version
+          dart --version
+
+      - name: Resolve dependencies using committed lockfile
+        run: flutter pub get --enforce-lockfile
+
+      - name: Format Dart source before analysis
+        run: dart format lib test
+
+      - name: Analyze Flutter project
+        # Informational lints are non-blocking; warnings and errors remain blocking.
+        run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Run Flutter tests
+        run: flutter test --no-pub
+
+      - name: Report successful static checks
+        if: success()
+        run: |
+          echo "PASS: dependency lockfile, formatting, static analysis, and tests."
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          echo "Static checks failed. Review the first failing step above."
+          echo "No APK, AAB, or Windows executable build is performed by this workflow."

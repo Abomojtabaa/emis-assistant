@@ -1,0 +1,53 @@
+name: Format Dart Files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: format-dart-main
+  cancel-in-progress: false
+
+jobs:
+  format-and-commit:
+    name: Format Dart source and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.6"
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies using committed lockfile
+        run: flutter pub get --enforce-lockfile
+
+      - name: Format Dart files
+        run: dart format lib test
+
+      - name: Commit formatting changes when needed
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- lib test
+
+          if git diff --cached --quiet; then
+            echo "All Dart files are already formatted. No commit is needed."
+          else
+            git commit -m "style: format Dart source and tests"
+            git push origin HEAD:main
+          fi
+
+      - name: Confirm formatting
+        run: dart format --output=none --set-exit-if-changed lib test
