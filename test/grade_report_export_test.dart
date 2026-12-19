@@ -42,7 +42,7 @@ void main() {
       [first, second], ['الفصل الأول', 'الفصل الثاني'],
     ));
     for (final file in archive.files.where((f) => f.name.startsWith('xl/worksheets/sheet') && f.name.endsWith('.xml'))) {
-      expect(utf8.decode(file.content as List<int>), contains('rightToLeft="1"'));
+      expect(utf8.decode(file.content), contains('rightToLeft="1"'));
     }
     expect(book.tables.keys.toSet(), {'الأول - أ', 'الأول - ب'});
     final sheet = book['الأول - أ'];

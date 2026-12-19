@@ -497,7 +497,7 @@ class GradeReportExport {
     final output = Archive();
     for (final file in input.files) {
       if (!file.isFile) continue;
-      final data = file.content as List<int>;
+      final data = file.content;
       if (RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(file.name)) {
         final xml = utf8.decode(data).replaceAllMapped(RegExp(r'<sheetView\b[^>]*>'), (match) {
           var tag = match.group(0)!;
@@ -512,9 +512,7 @@ class GradeReportExport {
         output.addFile(ArchiveFile(file.name, data.length, data));
       }
     }
-    final result = ZipEncoder().encode(output);
-    if (result == null) throw StateError('تعذر إكمال تنسيق ملف Excel.');
-    return result;
+    return ZipEncoder().encodeBytes(output);
   }
 
   static Future<bool> save(
