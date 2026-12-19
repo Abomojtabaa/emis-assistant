@@ -788,6 +788,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                                           builder: (_) => GradesScreen(
                                             token: widget.token,
                                             schoolId: widget.schoolId,
+                                            schoolName: widget.schoolName,
                                             stages: widget.stages,
                                             subjectsByStage:
                                                 widget.subjectsByStage,

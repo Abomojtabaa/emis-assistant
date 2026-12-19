@@ -1,7 +1,39 @@
+import 'dart:typed_data';
+
 import 'package:excel_community/excel_community.dart' as xls;
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 
 import 'app_core.dart';
 import 'emis_file_storage.dart';
+
+/// Print-ready workbook styles. All use the same grade and exemption rules.
+enum GradeReportDesign {
+  classic('الرسمي الكلاسيكي', 0xFF174A83, 'FFEAF1FA', 'FFB0C4DD', 'FF17385A'),
+  modern('الحديث الأنيق', 0xFF6D3AA0, 'FFF3EAF9', 'FFCDB4E2', 'FF482069'),
+  colorful('الملخص الملون', 0xFF246B38, 'FFEAF5E9', 'FFB0D1B4', 'FF194F2A'),
+  print('البسيط والطباعة', 0xFF333333, 'FFF2F2F2', 'FF777777', 'FF222222'),
+  cards('البطاقات الملونة', 0xFF087E91, 'FFE6F6FA', 'FF9ACCD6', 'FF075766'),
+  statistics('الإحصائي المتكامل', 0xFF956A13, 'FFFFF5D9', 'FFDAC58D', 'FF63470D');
+
+  const GradeReportDesign(this.label, this.accent, this.tint, this.border, this.ink);
+  final String label;
+  final int accent;
+  final String tint, border, ink;
+  String get accentHex => accent.toRadixString(16).padLeft(8, '0').toUpperCase();
+  bool get showsAverage => this == statistics;
+  bool get monochrome => this == print;
+  String get description {
+    switch (this) {
+      case classic: return 'ترويسة زرقاء رسمية وحدود واضحة';
+      case modern: return 'بنفسجي هادئ وتنسيق أنيق';
+      case colorful: return 'أخضر مع إبراز الإعفاءات';
+      case print: return 'رمادي وأبيض لتقليل استهلاك الحبر';
+      case cards: return 'تركوازي وكتل مميزة لكل طالب';
+      case statistics: return 'ذهبي مع معدل السعي السنوي لكل طالب';
+    }
+  }
+}
 
 /// One student is keyed by the EMIS ID, never by the display name.
 class GradeReportStudent {
@@ -85,6 +117,19 @@ class GradeReportExport {
     }
     // Use the actual mean, without rounding it up to the threshold.
     return total >= 85 * ids.length;
+  }
+
+  /// Null for missing or invalid annual marks; never average only the available subjects.
+  static double? annualAverage(GradeReportStudent student, Iterable<String> subjectIds) {
+    final ids = subjectIds.toSet();
+    if (ids.isEmpty) return null;
+    num total = 0;
+    for (final id in ids) {
+      final n = _validAnnual(student.annualGrades[id]);
+      if (n == null) return null;
+      total += n;
+    }
+    return total / ids.length;
   }
 
   static bool individualExemption(GradeReportStudent student, String subjectId) {
@@ -194,36 +239,47 @@ class GradeReportExport {
     List<GradeReportClassroom> classrooms,
     List<String> terms, {
     bool exemptionsEnabled = false,
+    GradeReportDesign design = GradeReportDesign.classic,
+    String schoolName = '',
+    String academicYear = '',
+    Uint8List? ministryLogo,
   }) {
     if (classrooms.isEmpty || terms.isEmpty) {
       throw StateError('لا توجد بيانات لإنشاء كشف الدرجات.');
     }
     final book = xls.Excel.createExcel();
     final used = <String>{};
-    final headers = ['اسم الطالب', 'المادة الدراسية', ...terms];
+    final headers = [
+      'اسم الطالب', 'المادة الدراسية', ...terms,
+      if (design.showsAverage) 'معدل السعي السنوي',
+    ];
+    final decodedLogo = ministryLogo == null ? null : img.decodeImage(ministryLogo);
+    if (ministryLogo != null && decodedLogo == null) {
+      throw StateError('تعذر قراءة شعار وزارة التربية.');
+    }
     final firstRoundColumns = [
       for (var t = 0; t < terms.length; t++)
         if (isFirstRound(terms[t])) t + 2,
     ];
     final title = xls.CellStyle(
       bold: true, fontSize: 16,
-      backgroundColorHex: xls.ExcelColor.fromHexString('FF312E81'),
-      fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
+      backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFFFFFFF' : design.accentHex),
+      fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FFFFFFFF'),
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
     );
     final info = xls.CellStyle(
       bold: true, fontSize: 12,
-      backgroundColorHex: xls.ExcelColor.fromHexString('FFEEF2FF'),
+      backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
     );
     final heading = xls.CellStyle(
       bold: true, fontSize: 10,
-      backgroundColorHex: xls.ExcelColor.fromHexString('FF4F46E5'),
-      fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
+      backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : design.accentHex),
+      fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FFFFFFFF'),
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
@@ -231,13 +287,13 @@ class GradeReportExport {
     xls.CellStyle bodyStyle(bool alternate, {bool name = false}) {
       final border = xls.Border(
         borderStyle: xls.BorderStyle.Thin,
-        borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1'),
+        borderColorHex: xls.ExcelColor.fromHexString(design.border),
       );
       return xls.CellStyle(
         bold: name, fontSize: 10,
-        fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'),
+        fontColorHex: xls.ExcelColor.fromHexString(design.ink),
         backgroundColorHex: xls.ExcelColor.fromHexString(
-          alternate ? 'FFF1F5F9' : 'FFFFFFFF'),
+          alternate || (name && design == GradeReportDesign.cards) ? design.tint : 'FFFFFFFF'),
         horizontalAlign: xls.HorizontalAlign.Center,
         verticalAlign: xls.VerticalAlign.Center,
         textWrapping: xls.TextWrapping.WrapText,
@@ -248,6 +304,18 @@ class GradeReportExport {
     final normal = bodyStyle(false), alternate = bodyStyle(true);
     final nameNormal = bodyStyle(false, name: true);
     final nameAlternate = bodyStyle(true, name: true);
+    final exemptionStyle = xls.CellStyle(
+      bold: true, fontSize: 11,
+      fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FF176534'),
+      backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : 'FFDDF4E1'),
+      horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+      leftBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
+      rightBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
+      topBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
+      bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
+    );
     for (var index = 0; index < classrooms.length; index++) {
       final group = classrooms[index];
       final sheetName = _sheetName('${group.stage} - ${group.room}', used);
@@ -257,7 +325,7 @@ class GradeReportExport {
       final sheet = book[sheetName];
       sheet.isRTL = true;
       sheet.pageSetup = xls.PageSetup(
-        orientation: terms.length > 4
+        orientation: headers.length > 6
             ? xls.PageOrientation.landscape
             : xls.PageOrientation.portrait,
         paperSize: xls.PaperSize.a4,
@@ -282,21 +350,44 @@ class GradeReportExport {
         }
         cell.cellStyle = style;
       }
-      sheet.merge(at(0, 0), at(0, headers.length - 1));
-      put(0, 0, 'كشف درجات الطلاب', title);
-      sheet.setRowHeight(0, 32);
+      // Logo uses the original bundled ministry PNG, not a generated emblem.
+      // Keep its aspect ratio and reserve a dedicated header cell.
+      final headerStart = decodedLogo == null ? 0 : 1;
+      sheet.merge(at(0, headerStart), at(0, headers.length - 1));
+      final institution = [
+        'جمهورية العراق - وزارة التربية',
+        if (schoolName.trim().isNotEmpty) schoolName.trim(),
+        if (academicYear.trim().isNotEmpty) 'العام الدراسي: ${academicYear.trim()}',
+      ].join('\n');
+      put(0, headerStart, institution, info);
+      sheet.setRowHeight(0, 64);
+      if (decodedLogo != null && ministryLogo != null) {
+        final ratio = decodedLogo.width / decodedLogo.height;
+        final width = ratio >= 1 ? 76 : (76 * ratio).round().clamp(1, 76).toInt();
+        final height = ratio <= 1 ? 76 : (76 / ratio).round().clamp(1, 76).toInt();
+        sheet.addImage(xls.ExcelImage(
+          imageBytes: ministryLogo,
+          imageType: xls.ExcelImageType.png,
+          anchor: xls.ImageAnchor.fromPixels(
+            column: 0, row: 0, widthPixels: width, heightPixels: height,
+          ),
+        ));
+      }
       sheet.merge(at(1, 0), at(1, headers.length - 1));
-      put(1, 0, 'الصف: ${group.stage}    |    الشعبة: ${group.room}', info);
-      sheet.setRowHeight(1, 27);
+      put(1, 0, design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب', title);
+      sheet.setRowHeight(1, design == GradeReportDesign.modern ? 36 : 30);
       sheet.merge(at(2, 0), at(2, headers.length - 1));
-      put(2, 0, 'عدد الطلاب: ${group.students.length}', info);
-      sheet.setRowHeight(2, 22);
+      put(2, 0, 'الصف: ${group.stage}    |    الشعبة: ${group.room}', info);
+      sheet.setRowHeight(2, 27);
+      sheet.merge(at(3, 0), at(3, headers.length - 1));
+      put(3, 0, 'عدد الطلاب: ${group.students.length}', info);
+      sheet.setRowHeight(3, 22);
       for (var c = 0; c < headers.length; c++) {
-        put(3, c, headers[c], heading);
+        put(4, c, headers[c], heading);
         sheet.setColumnWidth(c, c == 0 ? 34 : c == 1 ? 24 : 17);
       }
-      sheet.setRowHeight(3, 36);
-      sheet.frozenRows = 4;
+      sheet.setRowHeight(4, 36);
+      sheet.frozenRows = 5;
       final students = group.students.values.toList()
         ..sort((a, b) {
           final byName = a.name.compareTo(b.name);
@@ -304,7 +395,7 @@ class GradeReportExport {
         });
       final applyExemptions = exemptionsEnabled &&
           !isMinisterialStage(group.stage) && firstRoundColumns.isNotEmpty;
-      var row = 4;
+      var row = 5;
       for (var i = 0; i < students.length; i++) {
         final student = students[i];
         final firstRow = row;
@@ -313,7 +404,7 @@ class GradeReportExport {
         final general = applyExemptions &&
             generalExemption(student, group.annualSubjectIds);
         for (final subject in group.subjects.entries) {
-          sheet.setRowHeight(row, 24);
+          sheet.setRowHeight(row, design == GradeReportDesign.print ? 20 : design == GradeReportDesign.cards ? 27 : 24);
           put(row, 0, '', nameStyle);
           put(row, 1, subject.value, style);
           final values = student.gradesBySubject[subject.key];
@@ -324,8 +415,9 @@ class GradeReportExport {
                 : exemptionColumn && individualExemption(student, subject.key)
                     ? 'اعفاء'
                     : values?[terms[t]] ?? '';
-            put(row, t + 2, value, style, numeric: true);
+            put(row, t + 2, value, value == 'اعفاء' ? exemptionStyle : style, numeric: true);
           }
+          if (design.showsAverage) put(row, headers.length - 1, '', nameStyle);
           row++;
         }
         if (row == firstRow) continue;
@@ -333,12 +425,18 @@ class GradeReportExport {
           sheet.merge(at(firstRow, 0), at(row - 1, 0));
         }
         put(firstRow, 0, student.name, nameStyle);
+        if (design.showsAverage) {
+          final col = headers.length - 1;
+          if (row - firstRow > 1) sheet.merge(at(firstRow, col), at(row - 1, col));
+          final mean = annualAverage(student, group.annualSubjectIds);
+          put(firstRow, col, mean?.toStringAsFixed(1) ?? '', nameStyle, numeric: true);
+        }
         if (general) {
           for (final col in firstRoundColumns) {
             if (row - firstRow > 1) {
               sheet.merge(at(firstRow, col), at(row - 1, col));
             }
-            put(firstRow, col, 'اعفاء عام', nameStyle);
+            put(firstRow, col, 'اعفاء عام', exemptionStyle);
           }
         }
       }
@@ -352,12 +450,18 @@ class GradeReportExport {
     List<GradeReportClassroom> classrooms,
     List<String> terms, {
     bool exemptionsEnabled = false,
+    GradeReportDesign design = GradeReportDesign.classic,
+    String schoolName = '',
+    String academicYear = '',
   }) async {
-    final bytes = workbook(classrooms, terms, exemptionsEnabled: exemptionsEnabled);
+    final logoData = await rootBundle.load('assets/archive/ministry_logo.png');
+    final logo = logoData.buffer.asUint8List(logoData.offsetInBytes, logoData.lengthInBytes);
+    final bytes = workbook(classrooms, terms, exemptionsEnabled: exemptionsEnabled,
+      design: design, schoolName: schoolName, academicYear: academicYear, ministryLogo: logo);
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '');
     final path = await EmisFileStorage.saveBytes(
       dialogTitle: 'حفظ كشف الدرجات Excel',
-      fileName: 'EMIS-grades-$stamp.xlsx',
+      fileName: 'EMIS-grades-${design.name}-$stamp.xlsx',
       bytes: bytes,
     );
     return path != null;

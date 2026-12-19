@@ -9,6 +9,7 @@ import 'app_core.dart';
 class GradesScreen extends StatefulWidget {
   final String token;
   final String schoolId;
+  final String schoolName;
   final List<Map<String, dynamic>> stages;
   final Map<String, List<Map<String, dynamic>>> subjectsByStage;
   final Map<String, List<Map<String, dynamic>>> examsBySubject;
@@ -17,6 +18,7 @@ class GradesScreen extends StatefulWidget {
     super.key,
     required this.token,
     required this.schoolId,
+    this.schoolName = '',
     required this.stages,
     required this.subjectsByStage,
     required this.examsBySubject,
@@ -321,6 +323,7 @@ class _GradesScreenState extends State<GradesScreen>
                             builder: (_) => GradeSmartToolsScreen(
                               token: widget.token,
                               schoolId: widget.schoolId,
+                              schoolName: widget.schoolName,
                               stages: widget.stages,
                               subjectsByStage: widget.subjectsByStage,
                               examsBySubject: widget.examsBySubject,

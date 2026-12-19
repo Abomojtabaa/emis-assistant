@@ -41,14 +41,14 @@ void main() {
     dynamic value(int r, int c) => sheet.cell(
       xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r),
     ).value;
-    expect(value(3, 0).toString(), 'اسم الطالب');
-    expect(value(3, 2).toString(), 'الفصل الأول');
-    expect(value(4, 0).toString(), 'أحمد');
-    expect(value(5, 1).toString(), 'العربية');
-    expect(value(4, 2), isA<xls.IntCellValue>());
-    expect(value(4, 3).toString(), 'غ');
-    expect(value(6, 0).toString(), 'أحمد');
-    expect(value(7, 2), isA<xls.IntCellValue>());
+    expect(value(4, 0).toString(), 'اسم الطالب');
+    expect(value(4, 2).toString(), 'الفصل الأول');
+    expect(value(5, 0).toString(), 'أحمد');
+    expect(value(6, 1).toString(), 'العربية');
+    expect(value(5, 2), isA<xls.IntCellValue>());
+    expect(value(5, 3).toString(), 'غ');
+    expect(value(7, 0).toString(), 'أحمد');
+    expect(value(8, 2), isA<xls.IntCellValue>());
   });
   test('exemption thresholds use every subject and exact mean', () {
     final s = GradeReportStudent('1', 'طالب');
@@ -113,29 +113,63 @@ void main() {
     final book = xls.Excel.decodeBytes(
       GradeReportExport.workbook([g], [annual, firstRound, secondRound], exemptionsEnabled: true),
     );
-    expect(value(book, stage, 4, 3).toString(), 'اعفاء عام');
-    expect(value(book, stage, 5, 3), isNull);
-    expect(value(book, stage, 4, 2), isA<xls.IntCellValue>());
-    expect(value(book, stage, 4, 4), isA<xls.IntCellValue>());
-    expect(value(book, stage, 6, 3).toString(), 'اعفاء');
+    expect(value(book, stage, 5, 3).toString(), 'اعفاء عام');
+    expect(value(book, stage, 6, 3), isNull);
+    expect(value(book, stage, 5, 2), isA<xls.IntCellValue>());
+    expect(value(book, stage, 5, 4), isA<xls.IntCellValue>());
     expect(value(book, stage, 7, 3).toString(), 'اعفاء');
+    expect(value(book, stage, 8, 3).toString(), 'اعفاء');
     final disabled = xls.Excel.decodeBytes(
       GradeReportExport.workbook([g], [firstRound], exemptionsEnabled: false),
     );
-    expect(value(disabled, stage, 4, 2), isA<xls.IntCellValue>());
-    expect(value(disabled, stage, 7, 2), isA<xls.IntCellValue>());
+    expect(value(disabled, stage, 5, 2), isA<xls.IntCellValue>());
+    expect(value(disabled, stage, 8, 2), isA<xls.IntCellValue>());
     final defaultBook = xls.Excel.decodeBytes(
       GradeReportExport.workbook([g], [firstRound]),
     );
-    expect(value(defaultBook, stage, 4, 2), isA<xls.IntCellValue>());
-    expect(value(defaultBook, stage, 7, 2), isA<xls.IntCellValue>());
+    expect(value(defaultBook, stage, 5, 2), isA<xls.IntCellValue>());
+    expect(value(defaultBook, stage, 8, 2), isA<xls.IntCellValue>());
     for (final name in ['الثالث المتوسط', 'السادس الإعدادي']) {
       final excluded = xls.Excel.decodeBytes(
         GradeReportExport.workbook([group(name)], [firstRound], exemptionsEnabled: true),
       );
-      expect(value(excluded, name, 4, 2), isA<xls.IntCellValue>());
-      expect(value(excluded, name, 7, 2), isA<xls.IntCellValue>());
+      expect(value(excluded, name, 5, 2), isA<xls.IntCellValue>());
+      expect(value(excluded, name, 8, 2), isA<xls.IntCellValue>());
     }
+  });
+
+  test('all six designs preserve data and add average only for statistics', () {
+    final group = GradeReportClassroom(
+      stage: 'الرابع العلمي', room: 'أ', subjects: {'a': 'العربية', 'b': 'العلوم'},
+      annualSubjectIds: {'a', 'b', 'c'},
+    );
+    final student = GradeReportStudent('1', 'أحمد');
+    student.annualGrades.addAll({'a': '90', 'b': '85', 'c': '95'});
+    student.gradesBySubject['a'] = {'امتحان الدور الأول': '70'};
+    student.gradesBySubject['b'] = {'امتحان الدور الأول': '80'};
+    group.students[student.id] = student;
+    expect(GradeReportDesign.values.length, 6);
+    expect(GradeReportExport.annualAverage(student, group.annualSubjectIds), 90);
+    for (final design in GradeReportDesign.values) {
+      final book = xls.Excel.decodeBytes(GradeReportExport.workbook(
+        [group], ['امتحان الدور الأول'], design: design,
+        exemptionsEnabled: true, schoolName: 'مدرسة الاختبار',
+      ));
+      final sheet = book['الرابع العلمي - أ'];
+      dynamic cell(int row, int col) => sheet.cell(
+        xls.CellIndex.indexByColumnRow(rowIndex: row, columnIndex: col),
+      ).value;
+      expect(cell(0, 0).toString(), contains('مدرسة الاختبار'));
+      expect(cell(5, 2).toString(), 'اعفاء عام');
+      if (design.showsAverage) {
+        expect(cell(4, 3).toString(), 'معدل السعي السنوي');
+        expect(cell(5, 3), isA<xls.DoubleCellValue>());
+      } else {
+        expect(cell(4, 3), isNull);
+      }
+    }
+    student.annualGrades.remove('c');
+    expect(GradeReportExport.annualAverage(student, group.annualSubjectIds), isNull);
   });
 
 }

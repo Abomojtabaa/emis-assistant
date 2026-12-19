@@ -11,6 +11,7 @@ class GradeSmartToolsCard extends StatefulWidget {
   final bool exportMode;
   final String token;
   final String schoolId;
+  final String schoolName;
   final List<Map<String, dynamic>> stages;
   final Map<String, List<Map<String, dynamic>>> subjectsByStage;
   final Map<String, List<Map<String, dynamic>>> examsBySubject;
@@ -20,6 +21,7 @@ class GradeSmartToolsCard extends StatefulWidget {
     this.exportMode = false,
     required this.token,
     required this.schoolId,
+    this.schoolName = '',
     required this.stages,
     required this.subjectsByStage,
     required this.examsBySubject,
@@ -42,6 +44,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
   bool loadingCatalog = false;
   bool allStagesAndSubjects = false;
   bool exemptionsEnabled = false;
+  GradeReportDesign selectedDesign = GradeReportDesign.classic;
   bool running = false;
   String? error;
   String status = 'تم استيراد بيانات الصفوف والمواد والفصول الدراسية مسبقاً.';
@@ -427,6 +430,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
     final subjects = allStageSubjects.where((s) =>
         selectedSubjects.contains('${s['_stageId']}:${_id(s)}')).toList();
     final enableExemptions = exemptionsEnabled;
+    final design = selectedDesign;
     final needsExemptions = enableExemptions &&
         terms.any(GradeReportExport.isFirstRound);
     if (terms.isEmpty || subjects.isEmpty) {
@@ -448,11 +452,11 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
       }
       final annualSubjectsForStage = <String, Set<String>>{};
       final extraSubjects = <Map<String, dynamic>>[];
-      if (needsExemptions) {
+      if (needsExemptions || design.showsAverage) {
         for (final subject in allStageSubjects) {
           final stageId = '${subject['_stageId']}';
           if (!subjectsForStage.containsKey(stageId) ||
-              GradeReportExport.isMinisterialStage(_stageLabel(stageId))) {
+              (!design.showsAverage && GradeReportExport.isMinisterialStage(_stageLabel(stageId)))) {
             continue;
           }
           final subjectId = _id(subject);
@@ -568,7 +572,14 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         return;
       }
       setState(() => status = 'جاري إنشاء ملف Excel (${groups.length} شعبة)...');
-      final saved = await GradeReportExport.save(groups, terms, exemptionsEnabled: enableExemptions);
+      final year = AppCore.sessionActiveAcademicYear;
+      final academicYear = year.length == 1
+          ? (year.single['displayName'] ?? year.single['label'] ??
+              year.single['name'] ?? year.single['text'] ?? '').toString()
+          : '';
+      final saved = await GradeReportExport.save(groups, terms,
+        exemptionsEnabled: enableExemptions, design: design,
+        schoolName: widget.schoolName, academicYear: academicYear);
       if (!mounted) return;
       setState(() => status = saved
           ? 'تم حفظ كشف الدرجات بنجاح ($count طالب / ${groups.length} شعبة).'
@@ -1018,6 +1029,50 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                         onTap: _chooseTerms,
                       ),
                       if (widget.exportMode) ...[
+                        const SizedBox(height: 14),
+                        Text('تصميم كشف الدرجات', style: TextStyle(
+                          fontWeight: FontWeight.w900, color: textColor)),
+                        const SizedBox(height: 6),
+                        for (final design in GradeReportDesign.values)
+                          Card(
+                            elevation: 0,
+                            child: RadioListTile<GradeReportDesign>(
+                              value: design,
+                              groupValue: selectedDesign,
+                              onChanged: running ? null : (value) {
+                                if (value != null) setState(() => selectedDesign = value);
+                              },
+                              activeColor: Color(design.accent),
+                              title: Text(design.label, style: const TextStyle(fontWeight: FontWeight.bold)),
+                              subtitle: Text(design.description),
+                              secondary: SizedBox(
+                                width: 52, height: 42,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Color(int.parse(design.tint, radix: 16)),
+                                    border: Border.all(color: Color(design.accent)),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Column(children: [
+                                    Container(height: 10, color: Color(design.accent)),
+                                    for (var i = 0; i < 3; i++)
+                                      Expanded(child: Container(
+                                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                                        decoration: BoxDecoration(border: Border(
+                                          bottom: BorderSide(color: Color(design.accent).withOpacity(0.3)),
+                                        )),
+                                        child: Row(children: [
+                                          for (var j = 0; j < 3; j++)
+                                            Expanded(child: Container(decoration: BoxDecoration(
+                                              border: Border(right: BorderSide(color: Color(design.accent).withOpacity(0.25))),
+                                            ))),
+                                        ]),
+                                      )),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: 10),
                         Card(
                           elevation: 0,

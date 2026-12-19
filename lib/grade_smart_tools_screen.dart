@@ -9,6 +9,7 @@ class GradeSmartToolsScreen extends StatefulWidget {
   final bool? exportMode;
   final String token;
   final String schoolId;
+  final String schoolName;
   final List<Map<String, dynamic>> stages;
   final Map<String, List<Map<String, dynamic>>> subjectsByStage;
   final Map<String, List<Map<String, dynamic>>> examsBySubject;
@@ -18,6 +19,7 @@ class GradeSmartToolsScreen extends StatefulWidget {
     this.exportMode,
     required this.token,
     required this.schoolId,
+    this.schoolName = '',
     required this.stages,
     required this.subjectsByStage,
     required this.examsBySubject,
@@ -235,6 +237,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
           builder: (_) => GradeSmartToolsScreen(
             exportMode: exportMode,
             token: widget.token, schoolId: widget.schoolId,
+            schoolName: widget.schoolName,
             stages: widget.stages, subjectsByStage: widget.subjectsByStage,
             examsBySubject: widget.examsBySubject,
           ),
@@ -331,6 +334,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                           exportMode: widget.exportMode!,
                           token: widget.token,
                           schoolId: widget.schoolId,
+                          schoolName: widget.schoolName,
                           stages: widget.stages,
                           subjectsByStage: widget.subjectsByStage,
                           examsBySubject: widget.examsBySubject,
