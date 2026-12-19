@@ -336,4 +336,26 @@ void main() {
         'مدير المدرسة: علاء عمران موسى')), isTrue);
   });
 
+  test('decorated grade export does not add disclaimer text below the title', () async {
+    Future<Uint8List> load(String path) async {
+      final data = await rootBundle.load(path);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+    final logo = await load(GradeReportExport.decorativeLogoAsset);
+    final group = GradeReportClassroom(stage: 'الرابع العلمي', room: 'أ',
+        subjects: {'a': 'العربية'});
+    group.students['1'] = GradeReportStudent('1', 'أحمد حسن علي');
+    final bytes = GradeReportExport.workbook([group], ['معدل النصف الأول'],
+        ministryLogo: logo,
+        frameArtwork: await load(GradeReportDesign.classic.frameAsset),
+        titleArtwork: logo, principalName: 'علي حسن محمد');
+    final sheet = xls.Excel.decodeBytes(bytes)['الرابع العلمي - أ'];
+    final text = sheet.rows.expand((row) => row)
+        .map((cell) => cell?.value?.toString() ?? '').join(' ');
+    expect(text, isNot(contains('غير معتمد')));
+    expect(text, isNot(contains('غير رسمي')));
+    expect(text, isNot(contains('مساعد EMIS')));
+    expect(text, contains('مدير المدرسة: علي حسن محمد'));
+  });
+
 }

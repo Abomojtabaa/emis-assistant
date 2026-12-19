@@ -617,7 +617,7 @@ class GradeReportExport {
       final landscape = !horizontalSubjects && headers.length > 6;
       final pageWidth = landscape ? 841.89 : 595.28;
       final pageHeight = landscape ? 595.28 : 841.89;
-      final titleHeight = titleArtwork != null && artwork != null ? 19.0 : 24.0;
+      final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 24.0;
       final institutionHeight = artwork != null ? 36.0 : compact ? 46.0 : 58.0;
       const stageHeight = 25.0, headingHeight = 20.0, principalHeight = 28.0;
       final gradeHeight = horizontalSubjects ? 19.0 : 16.0;
@@ -750,7 +750,7 @@ class GradeReportExport {
         }
       }
       span(pageStart + 1 + headerOffset, 0, headers.length - 1,
-          titleArtwork != null && artwork != null ? 'مساعد EMIS - نموذج غير معتمد رسمياً' :
+          titleArtwork != null && artwork != null ? '' :
           design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب',
           titleArtwork != null && artwork != null ? info : title);
       sheet.setRowHeight(pageStart + 1 + headerOffset, titleHeight);
