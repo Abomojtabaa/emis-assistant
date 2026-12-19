@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_core.dart';
 import 'emis_options.dart';
+import 'emis_file_storage.dart';
 import 'student_name_formatter.dart';
 
 enum _OfficialLetterType { parentSummons, medicalReferral, medicalReferralTeacher, medicalReferralEmployee, studentContinuity, teacherContinuity, employeeContinuity }
@@ -1141,7 +1142,7 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
       final safeName = person?.name.replaceAll(RegExp(r'\s+'), '_') ?? 'ولي_أمر';
       final filename = safeTitle + '_' + safeName + '.pdf';
       if (action == 'save') {
-        final path = await FilePicker.platform.saveFile(dialogTitle: 'اختر مكان حفظ كتاب PDF', fileName: filename, bytes: bytes);
+        final path = await EmisFileStorage.saveBytes(dialogTitle: 'اختر مكان حفظ كتاب PDF', fileName: filename, bytes: bytes);
         if (path == null || path.trim().isEmpty) { _toast('تم إلغاء حفظ ملف PDF.'); return; }
         _toast('تم حفظ كتاب PDF بنجاح في: ' + path);
         await _advanceLetterNumber();

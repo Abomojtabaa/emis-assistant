@@ -358,4 +358,28 @@ void main() {
     expect(text, contains('مدير المدرسة: علي حسن محمد'));
   });
 
+  test('vertical report packs several students when actual row heights fit', () async {
+    Future<Uint8List> load(String path) async {
+      final data = await rootBundle.load(path);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+    final group = GradeReportClassroom(stage: 'الأول المتوسط', room: 'أ',
+      subjects: {for (var i = 0; i < 13; i++) '$i': 'مادة $i'});
+    for (var i = 0; i < 40; i++) {
+      group.students['$i'] = GradeReportStudent('$i', 'طالب حسن $i');
+    }
+    final bytes = GradeReportExport.workbook([group], ['معدل النصف الأول'],
+      ministryLogo: await load(GradeReportExport.decorativeLogoAsset),
+      frameArtwork: await load(GradeReportDesign.classic.frameAsset),
+      principalName: 'علي حسن محمد');
+    final book = xls.Excel.decodeBytes(bytes);
+    final rows = book['الأول المتوسط - أ'].rows;
+    final footerCount = rows.where((r) => r.any((c) =>
+      c?.value.toString() == 'مدير المدرسة: علي حسن محمد')).length;
+    expect(footerCount, greaterThan(1));
+    expect(footerCount, lessThan(40));
+    expect(rows.where((r) => r.any((c) =>
+      c?.value.toString().startsWith('طالب حسن ') == true)).length, 40);
+  });
+
 }

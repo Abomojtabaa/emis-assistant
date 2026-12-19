@@ -19,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val nationalIdNfcReader by lazy { NationalIdNfcReader(this) }
+    private val documentSaver by lazy { EmisDocumentSaver(this) }
     private fun applyImmersiveFullScreen() {
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
@@ -63,6 +64,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.document_save")
+            .setMethodCallHandler { call, result -> documentSaver.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.national_id_nfc")
             .setMethodCallHandler { call, result -> nationalIdNfcReader.handle(call, result) }
 
@@ -513,7 +516,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        nationalIdNfcReader.onActivityResult(requestCode, resultCode, data)
+        if (!documentSaver.onActivityResult(requestCode, resultCode, data)) {
+            nationalIdNfcReader.onActivityResult(requestCode, resultCode, data)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

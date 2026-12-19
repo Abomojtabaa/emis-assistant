@@ -359,7 +359,10 @@ class GradeReportExport {
           fontWeight: bold ? ui.FontWeight.bold : ui.FontWeight.normal)),
       textDirection: ui.TextDirection.rtl,
     )..layout(maxWidth: math.max(12.0, width));
-    final result = painter.height;
+    final lines = math.max(1, painter.computeLineMetrics().length);
+    // Excel row height is based on the font point size, not the full
+    // Flutter fallback font's ascent/descent box (which can be ~2x).
+    final result = lines * fontSize * 1.15;
     painter.dispose();
     return result;
   }
@@ -620,7 +623,7 @@ class GradeReportExport {
       final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 24.0;
       final institutionHeight = artwork != null ? 36.0 : compact ? 46.0 : 58.0;
       const stageHeight = 25.0, headingHeight = 20.0, principalHeight = 28.0;
-      final gradeHeight = horizontalSubjects ? 19.0 : 16.0;
+      final gradeHeight = horizontalSubjects ? 19.0 : 15.0;
       final bodyFontSize = compact ? 10.0 : 11.0;
       // Rotate whole Arabic subject labels, not individual Arabic letters.
       // The tallest label determines header height, not a fixed row count.
@@ -633,8 +636,8 @@ class GradeReportExport {
                 _textHeight(term.value, widths[term.key + 2] * 5.25 - 7, 9.0, bold: true))) + 6.0);
       // Shrink both dimensions proportionally, preserving the artwork's aspect
       // ratio, instead of stretching it to fill the entire table width.
-      final headerPixels = artwork == null ? 0 : math.min(artwork.headerHeight, 106);
-      final footerPixels = artwork == null ? 0 : math.min(artwork.footerHeight, 38);
+      final headerPixels = artwork == null ? 0 : math.min(artwork.headerHeight, 90);
+      final footerPixels = artwork == null ? 0 : math.min(artwork.footerHeight, 32);
       final headerBandHeight = artwork == null ? 0.0 : (headerPixels * 0.75 + 4).ceilToDouble();
       final footerBandHeight = artwork == null ? 0.0 : (footerPixels * 0.75 + 4).ceilToDouble();
       final overhead = headerBandHeight + institutionHeight + titleHeight +
@@ -648,7 +651,7 @@ class GradeReportExport {
       final subjectRowHeights = <double>[
         for (final subject in subjects)
           math.max(gradeHeight, _textHeight(subject.value, widths[1] * 5.25 - 7,
-              bodyFontSize, bold: true) + 4.0),
+              bodyFontSize, bold: true) + 2.0),
       ];
       var logoColumn = 1;
       final half = widths.fold<double>(0, (a, b) => a + b) / 2;
@@ -986,7 +989,12 @@ class GradeReportExport {
         if (breaks != null) {
           final printScale = printScales[sheetIndex]!;
           xml = xml.replaceAllMapped(RegExp(r'<pageSetUpPr\b[^>]*>'), (m) {
-            return m.group(0)!.replaceAll(RegExp(r'fitToPage="[^"]*"'), 'fitToPage="0"');
+            var tag = m.group(0)!;
+            if (tag.contains('fitToPage=')) {
+              return tag.replaceAll(RegExp(r'fitToPage="[^"]*"'), 'fitToPage="0"');
+            }
+            final end = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
+            return tag.substring(0, end) + ' fitToPage="0"' + tag.substring(end);
           });
           xml = xml.replaceAllMapped(RegExp(r'<pageSetup\b[^>]*>'), (m) {
             var tag = m.group(0)!.replaceAll(RegExp(r'\s+(?:fitToWidth|fitToHeight|scale)="[^"]*"'), '');
