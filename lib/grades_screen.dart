@@ -311,7 +311,7 @@ class _GradesScreenState extends State<GradesScreen>
                         dark: dark,
                         title: 'الأدوات الذكية للدرجات',
                         subtitle:
-                            'إدارة الإهمال وإلغائه وتنزيل كشوف الدرجات Excel و PDF من EMIS.',
+                            'إدارة الإهمال وإلغائه وتنزيل كشوف الدرجات Excel من EMIS.',
                         icon: Icons.auto_awesome_rounded,
                         iconColor: blueNeon,
                         accentColor: blueNeon,

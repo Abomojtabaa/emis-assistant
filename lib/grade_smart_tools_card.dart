@@ -415,63 +415,115 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
     if (result != null) onApply(result);
   }
 
-  Future<void> _export(bool asPdf) async {
+  Future<void> _export() async {
     if (running) return;
     if (selectedTerms.isEmpty || selectedStages.isEmpty || selectedSubjects.isEmpty) {
       _show('اختر الصفوف والمواد والفصول أولاً.', Colors.orange);
       return;
     }
-    final terms = Set<String>.from(selectedTerms);
+    final terms = _termLabels.where(selectedTerms.contains).toList();
     final subjects = _selectedStageSubjects.where((s) =>
         selectedSubjects.contains('${s['_stageId']}:${_id(s)}')).toList();
+    if (terms.isEmpty || subjects.isEmpty) {
+      _show('لا توجد مواد أو فصول مطابقة للاختيارات.', Colors.orange);
+      return;
+    }
     setState(() {
       running = true;
       error = null;
-      status = 'جاري استيراد الدرجات من EMIS...';
+      status = 'جاري استيراد الشعب والدرجات من EMIS...';
     });
     try {
-      final rows = <List<String>>[];
+      final classrooms = <String, GradeReportClassroom>{};
+      final subjectsForStage = <String, Map<String, String>>{};
+      for (final subject in subjects) {
+        final stageId = '${subject['_stageId']}';
+        subjectsForStage.putIfAbsent(stageId, () => {})[_id(subject)] =
+            _label(subject);
+      }
       for (final subject in subjects) {
         if (!mounted) return;
         final stageId = '${subject['_stageId']}';
         final subjectId = _id(subject);
         final exams = examsBySubject['$stageId:$subjectId'] ?? [];
         final wanted = exams.where((e) => terms.contains(_label(e).trim())).toList();
-        if (wanted.isEmpty) continue;
-        setState(() => status = 'جاري استيراد ${_stageLabel(stageId)} / ${_label(subject)}...');
-        final raw = await _get(
-          '/examscore/getstudentswithgrades?schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
-          '&stageId=${Uri.encodeQueryComponent(stageId)}&subjectId=${Uri.encodeQueryComponent(subjectId)}',
-        ).timeout(const Duration(seconds: 60));
-        if (_unwrap(raw) is! List) {
-          throw StateError('استجابة الدرجات غير متوقعة من EMIS.');
+        // Same per-subject room catalog and classroomId filter as GradeEntryScreen.
+        var rooms = AppCore.getSessionRooms(stageId, subjectId);
+        if (rooms.isEmpty) {
+          final rawRooms = await _get(
+            '/selectoption/getClassRooms?stageId=${Uri.encodeQueryComponent(stageId)}'
+            '&schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
+            '&subjectId=${Uri.encodeQueryComponent(subjectId)}',
+          ).timeout(const Duration(seconds: 60));
+          if (_unwrap(rawRooms) is! List) {
+            throw StateError('تعذر قراءة قائمة الشعب للصف ${_stageLabel(stageId)}.');
+          }
+          rooms = _maps(rawRooms);
         }
-        final students = _maps(raw);
-        students.sort((a, b) => GradeReportExport.studentName(a).compareTo(GradeReportExport.studentName(b)));
-        for (final exam in wanted) {
-          for (final student in students) {
-            rows.add([
-              _stageLabel(stageId),
-              _label(subject),
-              _label(exam),
-              GradeReportExport.studentName(student),
-              GradeReportExport.gradeValue(student, exam, exams),
-            ]);
+        if (rooms.isEmpty) {
+          throw StateError('لا توجد شعب متاحة للمادة ${_label(subject)} / ${_stageLabel(stageId)}.');
+        }
+        final seenRooms = <String>{};
+        for (final room in rooms) {
+          if (!mounted) return;
+          final roomId = _id(room).trim();
+          if (roomId.isEmpty) {
+            throw StateError('معرف الشعبة غير موجود في بيانات EMIS.');
+          }
+          if (!seenRooms.add(roomId)) continue;
+          final key = '$stageId:$roomId';
+          final group = classrooms.putIfAbsent(key, () => GradeReportClassroom(
+            stage: _stageLabel(stageId),
+            room: _label(room),
+            subjects: Map<String, String>.from(subjectsForStage[stageId]!),
+          ));
+          setState(() => status = 'جاري استيراد ${group.stage} / ${group.room} / ${_label(subject)}...');
+          final raw = await _get(
+            '/examscore/getstudentswithgrades?schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
+            '&stageId=${Uri.encodeQueryComponent(stageId)}'
+            '&subjectId=${Uri.encodeQueryComponent(subjectId)}'
+            '&classroomId=${Uri.encodeQueryComponent(roomId)}',
+          ).timeout(const Duration(seconds: 60));
+          if (_unwrap(raw) is! List) {
+            throw StateError('استجابة الدرجات غير متوقعة للشعبة ${group.room}.');
+          }
+          for (final student in _maps(raw)) {
+            final studentId = (student['id'] ?? student['studentId'] ?? '').toString().trim();
+            if (studentId.isEmpty) {
+              throw StateError('معرف طالب مفقود في بيانات الشعبة ${group.room}.');
+            }
+            final name = GradeReportExport.studentName(student);
+            final record = group.students.putIfAbsent(studentId, () =>
+                GradeReportStudent(studentId, name.isEmpty ? 'طالب ($studentId)' : name));
+            final values = record.gradesBySubject.putIfAbsent(subjectId, () => {});
+            for (final exam in wanted) {
+              final label = _label(exam).trim();
+              values[label] = GradeReportExport.gradeValue(student, exam, exams);
+            }
           }
         }
       }
       if (!mounted) return;
-      if (rows.isEmpty) {
+      final groups = classrooms.values.toList();
+      final count = groups.fold<int>(0, (sum, group) => sum + group.students.length);
+      if (count == 0) {
         setState(() => status = 'لا توجد سجلات مطابقة للاختيارات.');
         return;
       }
-      setState(() => status = 'جاري إنشاء ملف ${asPdf ? 'PDF' : 'Excel'}...');
-      final saved = await GradeReportExport.save(rows, asPdf: asPdf);
+      setState(() => status = 'جاري إنشاء ملف Excel (${groups.length} شعبة)...');
+      final saved = await GradeReportExport.save(groups, terms);
       if (!mounted) return;
       setState(() => status = saved
-          ? 'تم حفظ كشف الدرجات بنجاح (${rows.length} سجل).'
+          ? 'تم حفظ كشف الدرجات بنجاح ($count طالب / ${groups.length} شعبة).'
           : 'تم إلغاء حفظ الملف.');
       if (saved) _show(status, Colors.green);
+    } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        status = 'تعذر تنزيل كشف الدرجات.';
+        error = e.message.toString();
+      });
+      _show(status, Colors.red);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -781,7 +833,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  widget.exportMode ? 'تنزيل الدرجات' : 'الإهمال وإلغاء الإهمال',
+                                  widget.exportMode ? 'تنزيل الدرجات Excel' : 'الإهمال وإلغاء الإهمال',
                                   style: TextStyle(
                                     fontSize: 17.5,
                                     fontWeight: FontWeight.w900,
@@ -791,7 +843,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                                 const SizedBox(height: 3),
                                 Text(
                                   widget.exportMode
-                                      ? 'اختر الصفوف والمواد والفصول ثم صيغة الملف.'
+                                      ? 'اختر الصفوف والمواد والفصول لتنزيل ملف Excel بورقة مستقلة لكل شعبة.'
                                       : 'إهمال أو إلغاء إهمال الامتحانات مباشرة وفق بيانات EMIS.',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
@@ -910,20 +962,10 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                       ),
                       const SizedBox(height: 16),
                       if (widget.exportMode)
-                        Row(
-                          children: [
-                            Expanded(child: FilledButton.icon(
-                              onPressed: running ? null : () => _export(false),
-                              icon: const Icon(Icons.table_chart_rounded),
-                              label: const Text('Excel'),
-                            )),
-                            const SizedBox(width: 10),
-                            Expanded(child: OutlinedButton.icon(
-                              onPressed: running ? null : () => _export(true),
-                              icon: const Icon(Icons.picture_as_pdf_rounded),
-                              label: const Text('PDF'),
-                            )),
-                          ],
+                        FilledButton.icon(
+                          onPressed: running ? null : _export,
+                          icon: const Icon(Icons.table_chart_rounded),
+                          label: const Text('تنزيل Excel'),
                         )
                       else
                       Row(

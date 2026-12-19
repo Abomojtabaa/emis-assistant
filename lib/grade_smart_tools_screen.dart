@@ -168,7 +168,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                       widget.exportMode == null
                           ? 'الأدوات الذكية للدرجات'
                           : widget.exportMode!
-                              ? 'تنزيل الدرجات Excel و PDF'
+                              ? 'تنزيل الدرجات Excel'
                               : 'الإهمال وإلغاء الإهمال',
                       style: TextStyle(
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -321,8 +321,8 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                         ),
                         const SizedBox(height: 10),
                         _sectionTile(
-                          title: 'تنزيل الدرجات Excel و PDF',
-                          subtitle: 'تنزيل كشوف الدرجات حسب الصف والمادة والفصل',
+                          title: 'تنزيل الدرجات Excel',
+                          subtitle: 'ملف Excel بورقة مستقلة لكل صف وشعبة',
                           icon: Icons.file_download_rounded,
                           exportMode: true,
                         ),

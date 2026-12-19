@@ -1,18 +1,33 @@
-import 'dart:io';
-import 'dart:typed_data';
-
 import 'package:excel_community/excel_community.dart' as xls;
-import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart' as pdf;
-import 'package:pdf/widgets.dart' as pw;
 
 import 'app_core.dart';
 import 'emis_file_storage.dart';
 
+/// One student is keyed by the EMIS ID, never by the display name.
+class GradeReportStudent {
+  GradeReportStudent(this.id, this.name);
+
+  final String id;
+  final String name;
+  final Map<String, Map<String, String>> gradesBySubject = {};
+}
+
+/// One workbook sheet for each unique (stage ID, classroom ID) pair.
+class GradeReportClassroom {
+  GradeReportClassroom({
+    required this.stage,
+    required this.room,
+    required this.subjects,
+  });
+
+  final String stage;
+  final String room;
+  final Map<String, String> subjects;
+  final Map<String, GradeReportStudent> students = {};
+}
+
 /// Read-only grade export; no requests that change EMIS records.
 class GradeReportExport {
-  static const headers = ['الصف', 'المادة', 'الفصل', 'اسم الطالب', 'الدرجة'];
 
   static String studentName(Map<String, dynamic> student) {
     for (final key in ['name', 'studentName', 'fullName', 'displayName']) {
@@ -95,32 +110,150 @@ class GradeReportExport {
     return '';
   }
 
-  static List<int> _excel(List<List<String>> rows) {
+  static String _sheetName(String title, Set<String> used) {
+    var base = title.replaceAll(RegExp(r'[\x00-\x1F:\\/?*\[\]]'), ' ')
+        .replaceAll(RegExp(r"^'+|'+$"), '').trim();
+    if (base.isEmpty) base = 'الشعبة';
+    String shorten(String value, int limit) =>
+        value.length > limit ? value.substring(0, limit) : value;
+    var candidate = shorten(base, 31);
+    var i = 2;
+    while (!used.add(candidate.toLowerCase())) {
+      final suffix = ' ($i)';
+      candidate = '${shorten(base, 31 - suffix.length)}$suffix';
+      i++;
+    }
+    return candidate;
+  }
+
+  static List<int> workbook(
+    List<GradeReportClassroom> classrooms,
+    List<String> terms,
+  ) {
+    if (classrooms.isEmpty || terms.isEmpty) {
+      throw StateError('لا توجد بيانات لإنشاء كشف الدرجات.');
+    }
     final book = xls.Excel.createExcel();
-    book.rename('Sheet1', 'الدرجات');
-    final sheet = book['الدرجات'];
-    sheet.isRTL = true;
-    sheet.frozenRows = 1;
-    final heading = xls.CellStyle(bold: true,
+    final used = <String>{};
+    final headers = ['اسم الطالب', 'المادة الدراسية', ...terms];
+    final title = xls.CellStyle(
+      bold: true, fontSize: 16,
       backgroundColorHex: xls.ExcelColor.fromHexString('FF312E81'),
       fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
-      horizontalAlign: xls.HorizontalAlign.Center);
-    for (var c = 0; c < headers.length; c++) {
-      final cell = sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: 0));
-      cell.value = xls.TextCellValue(headers[c]);
-      cell.cellStyle = heading;
-      sheet.setColumnWidth(c, c == 3 ? 35 : 23);
+      horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+    );
+    final info = xls.CellStyle(
+      bold: true, fontSize: 12,
+      backgroundColorHex: xls.ExcelColor.fromHexString('FFEEF2FF'),
+      horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+    );
+    final heading = xls.CellStyle(
+      bold: true, fontSize: 10,
+      backgroundColorHex: xls.ExcelColor.fromHexString('FF4F46E5'),
+      fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
+      horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+    );
+    xls.CellStyle bodyStyle(bool alternate, {bool name = false}) {
+      final border = xls.Border(
+        borderStyle: xls.BorderStyle.Thin,
+        borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1'),
+      );
+      return xls.CellStyle(
+        bold: name, fontSize: 10,
+        fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'),
+        backgroundColorHex: xls.ExcelColor.fromHexString(
+          alternate ? 'FFF1F5F9' : 'FFFFFFFF'),
+        horizontalAlign: xls.HorizontalAlign.Center,
+        verticalAlign: xls.VerticalAlign.Center,
+        textWrapping: xls.TextWrapping.WrapText,
+        leftBorder: border, rightBorder: border,
+        topBorder: border, bottomBorder: border,
+      );
     }
-    for (var r = 0; r < rows.length; r++) {
-      for (var c = 0; c < headers.length; c++) {
-        final cell = sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r + 1));
-        final value = rows[r][c];
-        final number = c == 4 ? _number(value) : null;
+    final normal = bodyStyle(false), alternate = bodyStyle(true);
+    final nameNormal = bodyStyle(false, name: true);
+    final nameAlternate = bodyStyle(true, name: true);
+    for (var index = 0; index < classrooms.length; index++) {
+      final group = classrooms[index];
+      final sheetName = _sheetName('${group.stage} - ${group.room}', used);
+      if (index == 0 && sheetName != 'Sheet1') {
+        book.rename('Sheet1', sheetName);
+      }
+      final sheet = book[sheetName];
+      sheet.isRTL = true;
+      sheet.pageSetup = xls.PageSetup(
+        orientation: terms.length > 4
+            ? xls.PageOrientation.landscape
+            : xls.PageOrientation.portrait,
+        paperSize: xls.PaperSize.a4,
+        fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      );
+      sheet.pageMargins = xls.PageMargins(
+        left: 0.25, right: 0.25, top: 0.45, bottom: 0.45,
+        header: 0.2, footer: 0.2,
+      );
+      xls.CellIndex at(int row, int col) =>
+          xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row);
+      void put(int row, int col, String value, xls.CellStyle style,
+          {bool numeric = false}) {
+        final cell = sheet.cell(at(row, col));
+        final number = numeric ? _number(value) : null;
         if (number != null && number.isFinite) {
-          cell.value = number is int ? xls.IntCellValue(number) : xls.DoubleCellValue(number.toDouble());
+          cell.value = number is int
+              ? xls.IntCellValue(number)
+              : xls.DoubleCellValue(number.toDouble());
         } else if (value.isNotEmpty) {
           cell.value = xls.TextCellValue(value);
         }
+        cell.cellStyle = style;
+      }
+      sheet.merge(at(0, 0), at(0, headers.length - 1));
+      put(0, 0, 'كشف درجات الطلاب', title);
+      sheet.setRowHeight(0, 32);
+      sheet.merge(at(1, 0), at(1, headers.length - 1));
+      put(1, 0, 'الصف: ${group.stage}    |    الشعبة: ${group.room}', info);
+      sheet.setRowHeight(1, 27);
+      sheet.merge(at(2, 0), at(2, headers.length - 1));
+      put(2, 0, 'عدد الطلاب: ${group.students.length}', info);
+      sheet.setRowHeight(2, 22);
+      for (var c = 0; c < headers.length; c++) {
+        put(3, c, headers[c], heading);
+        sheet.setColumnWidth(c, c == 0 ? 34 : c == 1 ? 24 : 17);
+      }
+      sheet.setRowHeight(3, 36);
+      sheet.frozenRows = 4;
+      final students = group.students.values.toList()
+        ..sort((a, b) {
+          final byName = a.name.compareTo(b.name);
+          return byName != 0 ? byName : a.id.compareTo(b.id);
+        });
+      var row = 4;
+      for (var i = 0; i < students.length; i++) {
+        final student = students[i];
+        final firstRow = row;
+        final style = i.isOdd ? alternate : normal;
+        final nameStyle = i.isOdd ? nameAlternate : nameNormal;
+        for (final subject in group.subjects.entries) {
+          sheet.setRowHeight(row, 24);
+          put(row, 0, '', nameStyle);
+          put(row, 1, subject.value, style);
+          final values = student.gradesBySubject[subject.key];
+          for (var t = 0; t < terms.length; t++) {
+            put(row, t + 2, values?[terms[t]] ?? '', style, numeric: true);
+          }
+          row++;
+        }
+        if (row == firstRow) continue;
+        if (row - firstRow > 1) {
+          sheet.merge(at(firstRow, 0), at(row - 1, 0));
+        }
+        put(firstRow, 0, student.name, nameStyle);
       }
     }
     final bytes = book.encode();
@@ -128,70 +261,15 @@ class GradeReportExport {
     return bytes;
   }
 
-  static Future<pw.Font> _font() async {
-    final dir = await getTemporaryDirectory();
-    final cached = File('${dir.path}/NotoNaskhArabic-EMIS.ttf');
-    if (await cached.exists() && await cached.length() > 10000) {
-      return pw.Font.ttf(ByteData.sublistView(await cached.readAsBytes()));
-    }
-    final response = await http.get(Uri.parse(
-      'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf',
-    )).timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200 || response.bodyBytes.length < 10000) {
-      throw StateError('Arabic font unavailable');
-    }
-    await cached.writeAsBytes(response.bodyBytes, flush: true);
-    return pw.Font.ttf(ByteData.sublistView(response.bodyBytes));
-  }
-
-  static Future<List<int>> _pdf(List<List<String>> rows) async {
-    final font = await _font();
-    final doc = pw.Document();
-    pw.Widget cell(String value, {bool header = false}) => pw.Container(
-      alignment: pw.Alignment.center,
-      padding: const pw.EdgeInsets.all(5),
-      color: header ? pdf.PdfColors.indigo : pdf.PdfColors.white,
-      child: pw.Text(value, textDirection: pw.TextDirection.rtl,
-        textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(font: font, fontSize: 10,
-          color: header ? pdf.PdfColors.white : pdf.PdfColors.black)),
-    );
-    doc.addPage(pw.MultiPage(
-      pageFormat: pdf.PdfPageFormat.a4.landscape,
-      maxPages: 1000,
-      theme: pw.ThemeData.withFont(base: font, bold: font),
-      textDirection: pw.TextDirection.rtl,
-      header: (_) => pw.Center(child: pw.Text('كشف درجات الطلاب',
-        style: pw.TextStyle(font: font, fontSize: 17))),
-      footer: (ctx) => pw.Center(child: pw.Text('صفحة ${ctx.pageNumber} من ${ctx.pagesCount}')),
-      build: (_) => [
-        pw.SizedBox(height: 8),
-        pw.Table(
-          border: pw.TableBorder.all(color: pdf.PdfColors.grey400, width: 0.5),
-          columnWidths: const {
-            0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(2.6),
-            2: pw.FlexColumnWidth(1.7), 3: pw.FlexColumnWidth(1.5),
-            4: pw.FlexColumnWidth(1.2),
-          },
-          children: [
-            pw.TableRow(repeat: true, children: headers.reversed
-                .map((v) => cell(v, header: true)).toList()),
-            for (final row in rows)
-              pw.TableRow(children: row.reversed.map((v) => cell(v)).toList()),
-          ],
-        ),
-      ],
-    ));
-    return doc.save();
-  }
-
-  static Future<bool> save(List<List<String>> rows, {required bool asPdf}) async {
-    if (rows.isEmpty) throw StateError('No grade rows');
-    final bytes = asPdf ? await _pdf(rows) : _excel(rows);
+  static Future<bool> save(
+    List<GradeReportClassroom> classrooms,
+    List<String> terms,
+  ) async {
+    final bytes = workbook(classrooms, terms);
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '');
     final path = await EmisFileStorage.saveBytes(
-      dialogTitle: 'حفظ كشف الدرجات',
-      fileName: 'EMIS-grades-$stamp.${asPdf ? 'pdf' : 'xlsx'}',
+      dialogTitle: 'حفظ كشف الدرجات Excel',
+      fileName: 'EMIS-grades-$stamp.xlsx',
       bytes: bytes,
     );
     return path != null;
