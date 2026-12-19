@@ -1,4 +1,6 @@
 import 'dart:typed_data';
+import 'dart:convert';
+import 'package:archive/archive.dart';
 
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/services.dart';
@@ -251,7 +253,7 @@ class GradeReportExport {
     final used = <String>{};
     final headers = [
       'اسم الطالب', 'المادة الدراسية', ...terms,
-      if (design.showsAverage) 'معدل السعي السنوي',
+      if (design.showsAverage) 'معدل السعي لجميع المواد',
     ];
     final decodedLogo = ministryLogo == null ? null : img.decodeImage(ministryLogo);
     if (ministryLogo != null && decodedLogo == null) {
@@ -261,39 +263,71 @@ class GradeReportExport {
       for (var t = 0; t < terms.length; t++)
         if (isFirstRound(terms[t])) t + 2,
     ];
+    final compact = design.monochrome;
+    final widths = <double>[30, 20,
+      for (var i = 0; i < terms.length; i++) terms.length > 5 ? 11 : 14,
+      if (design.showsAverage) 13,
+    ];
+    var logoColumn = 1;
+    final half = widths.fold<double>(0, (a, b) => a + b) / 2;
+    var offset = widths.first;
+    for (var col = 1; col < widths.length - 1; col++) {
+      logoColumn = col;
+      if (offset + widths[col] >= half) break;
+      offset += widths[col];
+    }
+    final paleTitle = compact || design == GradeReportDesign.classic ||
+        design == GradeReportDesign.colorful || design.showsAverage;
+    final headerBorder = xls.Border(borderStyle: xls.BorderStyle.Thin,
+      borderColorHex: xls.ExcelColor.fromHexString(design.border));
     final title = xls.CellStyle(
-      bold: true, fontSize: 16,
-      backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFFFFFFF' : design.accentHex),
-      fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FFFFFFFF'),
+      bold: true, fontSize: design == GradeReportDesign.modern ? 17 : 15,
+      backgroundColorHex: xls.ExcelColor.fromHexString(compact ? 'FFFFFFFF' : paleTitle ? design.tint : design.accentHex),
+      fontColorHex: xls.ExcelColor.fromHexString(paleTitle ? design.ink : 'FFFFFFFF'),
+      topBorder: headerBorder, bottomBorder: headerBorder,
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
     );
     final info = xls.CellStyle(
-      bold: true, fontSize: 12,
-      backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
+      bold: true, fontSize: 11,
+      fontColorHex: xls.ExcelColor.fromHexString(design.ink),
+      backgroundColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
     );
     final heading = xls.CellStyle(
       bold: true, fontSize: 10,
+      leftBorder: headerBorder, rightBorder: headerBorder,
+      topBorder: headerBorder, bottomBorder: headerBorder,
       backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : design.accentHex),
       fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FFFFFFFF'),
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
     );
-    xls.CellStyle bodyStyle(bool alternate, {bool name = false}) {
+    final termHeading = xls.CellStyle(
+      bold: true, fontSize: 9,
+      backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
+      fontColorHex: xls.ExcelColor.fromHexString(design.ink),
+      horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+      leftBorder: headerBorder, rightBorder: headerBorder,
+      topBorder: headerBorder, bottomBorder: headerBorder,
+    );
+    xls.CellStyle bodyStyle(bool alternate, {bool name = false, bool average = false}) {
       final border = xls.Border(
         borderStyle: xls.BorderStyle.Thin,
         borderColorHex: xls.ExcelColor.fromHexString(design.border),
       );
       return xls.CellStyle(
-        bold: name, fontSize: 10,
+        bold: name || average, fontSize: compact ? 10 : 11,
         fontColorHex: xls.ExcelColor.fromHexString(design.ink),
         backgroundColorHex: xls.ExcelColor.fromHexString(
-          alternate || (name && design == GradeReportDesign.cards) ? design.tint : 'FFFFFFFF'),
+          average || (name && design == GradeReportDesign.cards) ||
+            (!compact && alternate) ? design.tint : 'FFFFFFFF'),
         horizontalAlign: xls.HorizontalAlign.Center,
         verticalAlign: xls.VerticalAlign.Center,
         textWrapping: xls.TextWrapping.WrapText,
@@ -304,6 +338,7 @@ class GradeReportExport {
     final normal = bodyStyle(false), alternate = bodyStyle(true);
     final nameNormal = bodyStyle(false, name: true);
     final nameAlternate = bodyStyle(true, name: true);
+    final averageStyle = bodyStyle(false, name: true, average: true);
     final exemptionStyle = xls.CellStyle(
       bold: true, fontSize: 11,
       fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FF176534'),
@@ -350,43 +385,53 @@ class GradeReportExport {
         }
         cell.cellStyle = style;
       }
-      // Logo uses the original bundled ministry PNG, not a generated emblem.
-      // Keep its aspect ratio and reserve a dedicated header cell.
-      final headerStart = decodedLogo == null ? 0 : 1;
-      sheet.merge(at(0, headerStart), at(0, headers.length - 1));
-      final institution = [
-        'جمهورية العراق - وزارة التربية',
+      for (var c = 0; c < headers.length; c++) {
+        sheet.setColumnWidth(c, widths[c]);
+      }
+      void span(int r, int first, int last, String value, xls.CellStyle style) {
+        if (last > first) sheet.merge(at(r, first), at(r, last));
+        put(r, first, value, style);
+      }
+      final schoolLines = [
         if (schoolName.trim().isNotEmpty) schoolName.trim(),
         if (academicYear.trim().isNotEmpty) 'العام الدراسي: ${academicYear.trim()}',
       ].join('\n');
-      put(0, headerStart, institution, info);
-      sheet.setRowHeight(0, 64);
+      span(0, 0, logoColumn - 1, 'جمهورية العراق\nوزارة التربية', info);
+      put(0, logoColumn, '', info);
+      span(0, logoColumn + 1, headers.length - 1, schoolLines, info);
+      sheet.setRowHeight(0, compact ? 46 : 58);
       if (decodedLogo != null && ministryLogo != null) {
         final ratio = decodedLogo.width / decodedLogo.height;
-        final width = ratio >= 1 ? 76 : (76 * ratio).round().clamp(1, 76).toInt();
-        final height = ratio <= 1 ? 76 : (76 / ratio).round().clamp(1, 76).toInt();
+        final size = compact ? 48 : 60;
+        final width = ratio >= 1 ? size : (size * ratio).round().clamp(1, size).toInt();
+        final height = ratio <= 1 ? size : (size / ratio).round().clamp(1, size).toInt();
         sheet.addImage(xls.ExcelImage(
-          imageBytes: ministryLogo,
-          imageType: xls.ExcelImageType.png,
-          anchor: xls.ImageAnchor.fromPixels(
-            column: 0, row: 0, widthPixels: width, heightPixels: height,
-          ),
+          imageBytes: ministryLogo, imageType: xls.ExcelImageType.png,
+          anchor: xls.ImageAnchor.fromPixels(column: logoColumn, row: 0,
+            widthPixels: width, heightPixels: height),
         ));
       }
-      sheet.merge(at(1, 0), at(1, headers.length - 1));
-      put(1, 0, design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب', title);
-      sheet.setRowHeight(1, design == GradeReportDesign.modern ? 36 : 30);
-      sheet.merge(at(2, 0), at(2, headers.length - 1));
-      put(2, 0, 'الصف: ${group.stage}    |    الشعبة: ${group.room}', info);
-      sheet.setRowHeight(2, 27);
-      sheet.merge(at(3, 0), at(3, headers.length - 1));
-      put(3, 0, 'عدد الطلاب: ${group.students.length}', info);
-      sheet.setRowHeight(3, 22);
-      for (var c = 0; c < headers.length; c++) {
-        put(4, c, headers[c], heading);
-        sheet.setColumnWidth(c, c == 0 ? 34 : c == 1 ? 24 : 17);
+      span(1, 0, headers.length - 1,
+          design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب', title);
+      sheet.setRowHeight(1, compact ? 24 : design == GradeReportDesign.modern ? 34 : 29);
+      span(2, 0, headers.length - 1,
+        'الصف: ${group.stage}  |  الشعبة: ${group.room}  |  عدد الطلاب: ${group.students.length}', info);
+      sheet.setRowHeight(2, 25);
+      sheet.merge(at(3, 0), at(4, 0));
+      put(3, 0, headers[0], heading);
+      sheet.merge(at(3, 1), at(4, 1));
+      put(3, 1, headers[1], heading);
+      span(3, 2, terms.length + 1, 'الفصل الدراسي', heading);
+      for (var i = 0; i < terms.length; i++) {
+        put(4, i + 2, terms[i], termHeading);
       }
-      sheet.setRowHeight(4, 36);
+      if (design.showsAverage) {
+        final col = headers.length - 1;
+        sheet.merge(at(3, col), at(4, col));
+        put(3, col, headers[col], heading);
+      }
+      sheet.setRowHeight(3, 20);
+      sheet.setRowHeight(4, 32);
       sheet.frozenRows = 5;
       final students = group.students.values.toList()
         ..sort((a, b) {
@@ -404,7 +449,7 @@ class GradeReportExport {
         final general = applyExemptions &&
             generalExemption(student, group.annualSubjectIds);
         for (final subject in group.subjects.entries) {
-          sheet.setRowHeight(row, design == GradeReportDesign.print ? 20 : design == GradeReportDesign.cards ? 27 : 24);
+          sheet.setRowHeight(row, compact ? 16 : design == GradeReportDesign.cards ? 21 : 18);
           put(row, 0, '', nameStyle);
           put(row, 1, subject.value, style);
           final values = student.gradesBySubject[subject.key];
@@ -417,7 +462,7 @@ class GradeReportExport {
                     : values?[terms[t]] ?? '';
             put(row, t + 2, value, value == 'اعفاء' ? exemptionStyle : style, numeric: true);
           }
-          if (design.showsAverage) put(row, headers.length - 1, '', nameStyle);
+          if (design.showsAverage) put(row, headers.length - 1, '', averageStyle);
           row++;
         }
         if (row == firstRow) continue;
@@ -429,7 +474,7 @@ class GradeReportExport {
           final col = headers.length - 1;
           if (row - firstRow > 1) sheet.merge(at(firstRow, col), at(row - 1, col));
           final mean = annualAverage(student, group.annualSubjectIds);
-          put(firstRow, col, mean?.toStringAsFixed(1) ?? '', nameStyle, numeric: true);
+          put(firstRow, col, mean?.toStringAsFixed(1) ?? '', averageStyle, numeric: true);
         }
         if (general) {
           for (final col in firstRoundColumns) {
@@ -443,7 +488,33 @@ class GradeReportExport {
     }
     final bytes = book.encode();
     if (bytes == null || bytes.isEmpty) throw StateError('Excel encoding failed');
-    return bytes;
+    return _finalizeXlsx(bytes);
+  }
+
+  // The writer omits RTL in serialized sheetView; enforce the XLSX attribute.
+  static List<int> _finalizeXlsx(List<int> bytes) {
+    final input = ZipDecoder().decodeBytes(bytes);
+    final output = Archive();
+    for (final file in input.files) {
+      if (!file.isFile) continue;
+      final data = file.content as List<int>;
+      if (RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(file.name)) {
+        final xml = utf8.decode(data).replaceAllMapped(RegExp(r'<sheetView\b[^>]*>'), (match) {
+          var tag = match.group(0)!;
+          tag = tag.replaceAll(RegExp(r'\s+(?:rightToLeft|showGridLines)="[^"]*"'), '');
+          final position = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
+          return tag.substring(0, position) +
+              ' rightToLeft="1" showGridLines="0"' + tag.substring(position);
+        });
+        final encoded = utf8.encode(xml);
+        output.addFile(ArchiveFile(file.name, encoded.length, encoded));
+      } else {
+        output.addFile(ArchiveFile(file.name, data.length, data));
+      }
+    }
+    final result = ZipEncoder().encode(output);
+    if (result == null) throw StateError('تعذر إكمال تنسيق ملف Excel.');
+    return result;
   }
 
   static Future<bool> save(

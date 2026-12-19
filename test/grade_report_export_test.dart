@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:archive/archive.dart';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iraq_emis/grade_report_export.dart';
@@ -36,12 +38,18 @@ void main() {
     final book = xls.Excel.decodeBytes(GradeReportExport.workbook(
       [first, second], ['الفصل الأول', 'الفصل الثاني'],
     ));
+    final archive = ZipDecoder().decodeBytes(GradeReportExport.workbook(
+      [first, second], ['الفصل الأول', 'الفصل الثاني'],
+    ));
+    for (final file in archive.files.where((f) => f.name.startsWith('xl/worksheets/sheet') && f.name.endsWith('.xml'))) {
+      expect(utf8.decode(file.content as List<int>), contains('rightToLeft="1"'));
+    }
     expect(book.tables.keys.toSet(), {'الأول - أ', 'الأول - ب'});
     final sheet = book['الأول - أ'];
     dynamic value(int r, int c) => sheet.cell(
       xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r),
     ).value;
-    expect(value(4, 0).toString(), 'اسم الطالب');
+    expect(value(3, 0).toString(), 'اسم الطالب');
     expect(value(4, 2).toString(), 'الفصل الأول');
     expect(value(5, 0).toString(), 'أحمد');
     expect(value(6, 1).toString(), 'العربية');
@@ -159,13 +167,14 @@ void main() {
       dynamic cell(int row, int col) => sheet.cell(
         xls.CellIndex.indexByColumnRow(rowIndex: row, columnIndex: col),
       ).value;
-      expect(cell(0, 0).toString(), contains('مدرسة الاختبار'));
+      expect(cell(0, 0).toString(), contains('وزارة التربية'));
+      expect(cell(0, 2).toString(), contains('مدرسة الاختبار'));
       expect(cell(5, 2).toString(), 'اعفاء عام');
       if (design.showsAverage) {
-        expect(cell(4, 3).toString(), 'معدل السعي السنوي');
+        expect(cell(3, 3).toString(), 'معدل السعي لجميع المواد');
         expect(cell(5, 3), isA<xls.DoubleCellValue>());
       } else {
-        expect(cell(4, 3), isNull);
+        expect(cell(3, 3), isNull);
       }
     }
     student.annualGrades.remove('c');
