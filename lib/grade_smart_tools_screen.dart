@@ -6,6 +6,7 @@ import 'app_core.dart';
 import 'grade_smart_tools_card.dart';
 
 class GradeSmartToolsScreen extends StatefulWidget {
+  final bool? exportMode;
   final String token;
   final String schoolId;
   final List<Map<String, dynamic>> stages;
@@ -14,6 +15,7 @@ class GradeSmartToolsScreen extends StatefulWidget {
 
   const GradeSmartToolsScreen({
     super.key,
+    this.exportMode,
     required this.token,
     required this.schoolId,
     required this.stages,
@@ -163,7 +165,11 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'الأدوات الذكية للدرجات',
+                      widget.exportMode == null
+                          ? 'الأدوات الذكية للدرجات'
+                          : widget.exportMode!
+                              ? 'تنزيل الدرجات Excel و PDF'
+                              : 'الإهمال وإلغاء الإهمال',
                       style: TextStyle(
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
@@ -172,7 +178,9 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'إدارة العمليات المتقدمة للامتحانات والفصول الدراسية',
+                      widget.exportMode == true
+                          ? 'تنزيل كشوف الدرجات من EMIS دون تعديلها'
+                          : 'إدارة العمليات المتقدمة للامتحانات والفصول الدراسية',
                       style: TextStyle(
                         color: isDark
                             ? const Color(0xFF94A3B8)
@@ -212,6 +220,26 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _sectionTile({required String title, required String subtitle,
+    required IconData icon, required bool exportMode}) {
+    return Card(
+      child: ListTile(
+        leading: Icon(icon, color: const Color(0xFF3B82F6), size: 30),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_left_rounded),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => GradeSmartToolsScreen(
+            exportMode: exportMode,
+            token: widget.token, schoolId: widget.schoolId,
+            stages: widget.stages, subjectsByStage: widget.subjectsByStage,
+            examsBySubject: widget.examsBySubject,
+          ),
+        )),
+      ),
     );
   }
 
@@ -284,13 +312,29 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                     children: [
                       _buildTopHeader(isDark),
                       const SizedBox(height: 14),
-                      GradeSmartToolsCard(
-                        token: widget.token,
-                        schoolId: widget.schoolId,
-                        stages: widget.stages,
-                        subjectsByStage: widget.subjectsByStage,
-                        examsBySubject: widget.examsBySubject,
-                      ),
+                      if (widget.exportMode == null) ...[
+                        _sectionTile(
+                          title: 'الإهمال وإلغاء الإهمال',
+                          subtitle: 'إدارة إهمال الامتحانات وإلغاء الإهمال',
+                          icon: Icons.visibility_off_rounded,
+                          exportMode: false,
+                        ),
+                        const SizedBox(height: 10),
+                        _sectionTile(
+                          title: 'تنزيل الدرجات Excel و PDF',
+                          subtitle: 'تنزيل كشوف الدرجات حسب الصف والمادة والفصل',
+                          icon: Icons.file_download_rounded,
+                          exportMode: true,
+                        ),
+                      ] else
+                        GradeSmartToolsCard(
+                          exportMode: widget.exportMode!,
+                          token: widget.token,
+                          schoolId: widget.schoolId,
+                          stages: widget.stages,
+                          subjectsByStage: widget.subjectsByStage,
+                          examsBySubject: widget.examsBySubject,
+                        ),
                     ],
                   ),
                 ),

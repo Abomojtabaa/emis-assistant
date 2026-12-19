@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_core.dart';
+import 'grade_report_export.dart';
 
 class GradeSmartToolsCard extends StatefulWidget {
+  final bool exportMode;
   final String token;
   final String schoolId;
   final List<Map<String, dynamic>> stages;
@@ -15,6 +17,7 @@ class GradeSmartToolsCard extends StatefulWidget {
 
   const GradeSmartToolsCard({
     super.key,
+    this.exportMode = false,
     required this.token,
     required this.schoolId,
     required this.stages,
@@ -412,6 +415,75 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
     if (result != null) onApply(result);
   }
 
+  Future<void> _export(bool asPdf) async {
+    if (running) return;
+    if (selectedTerms.isEmpty || selectedStages.isEmpty || selectedSubjects.isEmpty) {
+      _show('اختر الصفوف والمواد والفصول أولاً.', Colors.orange);
+      return;
+    }
+    final terms = Set<String>.from(selectedTerms);
+    final subjects = _selectedStageSubjects.where((s) =>
+        selectedSubjects.contains('${s['_stageId']}:${_id(s)}')).toList();
+    setState(() {
+      running = true;
+      error = null;
+      status = 'جاري استيراد الدرجات من EMIS...';
+    });
+    try {
+      final rows = <List<String>>[];
+      for (final subject in subjects) {
+        if (!mounted) return;
+        final stageId = '${subject['_stageId']}';
+        final subjectId = _id(subject);
+        final exams = examsBySubject['$stageId:$subjectId'] ?? [];
+        final wanted = exams.where((e) => terms.contains(_label(e).trim())).toList();
+        if (wanted.isEmpty) continue;
+        setState(() => status = 'جاري استيراد ${_stageLabel(stageId)} / ${_label(subject)}...');
+        final raw = await _get(
+          '/examscore/getstudentswithgrades?schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
+          '&stageId=${Uri.encodeQueryComponent(stageId)}&subjectId=${Uri.encodeQueryComponent(subjectId)}',
+        ).timeout(const Duration(seconds: 60));
+        if (_unwrap(raw) is! List) {
+          throw StateError('استجابة الدرجات غير متوقعة من EMIS.');
+        }
+        final students = _maps(raw);
+        students.sort((a, b) => GradeReportExport.studentName(a).compareTo(GradeReportExport.studentName(b)));
+        for (final exam in wanted) {
+          for (final student in students) {
+            rows.add([
+              _stageLabel(stageId),
+              _label(subject),
+              _label(exam),
+              GradeReportExport.studentName(student),
+              GradeReportExport.gradeValue(student, exam, exams),
+            ]);
+          }
+        }
+      }
+      if (!mounted) return;
+      if (rows.isEmpty) {
+        setState(() => status = 'لا توجد سجلات مطابقة للاختيارات.');
+        return;
+      }
+      setState(() => status = 'جاري إنشاء ملف ${asPdf ? 'PDF' : 'Excel'}...');
+      final saved = await GradeReportExport.save(rows, asPdf: asPdf);
+      if (!mounted) return;
+      setState(() => status = saved
+          ? 'تم حفظ كشف الدرجات بنجاح (${rows.length} سجل).'
+          : 'تم إلغاء حفظ الملف.');
+      if (saved) _show(status, Colors.green);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        status = 'تعذر تنزيل كشف الدرجات.';
+        error = 'تحقق من الاتصال بـ EMIS ومن إمكانية حفظ الملف ثم أعد المحاولة.';
+      });
+      _show(status, Colors.red);
+    } finally {
+      if (mounted) setState(() => running = false);
+    }
+  }
+
   Future<void> _run(bool ignore) async {
     if (selectedTerms.isEmpty ||
         selectedStages.isEmpty ||
@@ -709,7 +781,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'الأدوات الذكية للدرجات',
+                                  widget.exportMode ? 'تنزيل الدرجات' : 'الإهمال وإلغاء الإهمال',
                                   style: TextStyle(
                                     fontSize: 17.5,
                                     fontWeight: FontWeight.w900,
@@ -718,7 +790,9 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  'إهمال أو إلغاء إهمال الامتحانات مباشرة وفق بيانات EMIS.',
+                                  widget.exportMode
+                                      ? 'اختر الصفوف والمواد والفصول ثم صيغة الملف.'
+                                      : 'إهمال أو إلغاء إهمال الامتحانات مباشرة وفق بيانات EMIS.',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 12,
@@ -766,7 +840,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                             ? 'اختر صفاً أو عدة صفوف'
                             : selectedStages.map(_stageLabel).join('، '),
                         icon: Icons.school_rounded,
-                        enabled: !loadingCatalog && stages.isNotEmpty,
+                        enabled: !running && !loadingCatalog && stages.isNotEmpty,
                         isDark: isDark,
                         textColor: textColor,
                         onTap: _chooseStages,
@@ -778,7 +852,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                             ? 'اختر مادة أو عدة مواد'
                             : '${selectedSubjects.length} مادة/صف',
                         icon: Icons.menu_book_rounded,
-                        enabled: selectedStages.isNotEmpty,
+                        enabled: !running && selectedStages.isNotEmpty,
                         isDark: isDark,
                         textColor: textColor,
                         onTap: _chooseSubjects,
@@ -801,11 +875,11 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                           activeColor: blueNeon,
                           controlAffinity: ListTileControlAffinity.leading,
                           value: allStagesAndSubjects,
-                          onChanged: loadingCatalog
+                          onChanged: running || loadingCatalog
                               ? null
                               : (v) => _setAllStagesAndSubjects(v == true),
                           title: Text(
-                            'تطبيق العملية على جميع الصفوف والمواد الدراسية',
+                            widget.exportMode ? 'اختيار جميع الصفوف والمواد الدراسية' : 'تطبيق العملية على جميع الصفوف والمواد الدراسية',
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
@@ -829,12 +903,29 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                             ? 'اختر فصلاً أو عدة فصول'
                             : selectedTerms.join('، '),
                         icon: Icons.event_note_rounded,
-                        enabled: !loadingCatalog && _termLabels.isNotEmpty,
+                        enabled: !running && !loadingCatalog && _termLabels.isNotEmpty,
                         isDark: isDark,
                         textColor: textColor,
                         onTap: _chooseTerms,
                       ),
                       const SizedBox(height: 16),
+                      if (widget.exportMode)
+                        Row(
+                          children: [
+                            Expanded(child: FilledButton.icon(
+                              onPressed: running ? null : () => _export(false),
+                              icon: const Icon(Icons.table_chart_rounded),
+                              label: const Text('Excel'),
+                            )),
+                            const SizedBox(width: 10),
+                            Expanded(child: OutlinedButton.icon(
+                              onPressed: running ? null : () => _export(true),
+                              icon: const Icon(Icons.picture_as_pdf_rounded),
+                              label: const Text('PDF'),
+                            )),
+                          ],
+                        )
+                      else
                       Row(
                         children: [
                           Expanded(

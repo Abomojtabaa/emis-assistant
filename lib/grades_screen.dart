@@ -311,7 +311,7 @@ class _GradesScreenState extends State<GradesScreen>
                         dark: dark,
                         title: 'الأدوات الذكية للدرجات',
                         subtitle:
-                            'إهمال أو إلغاء إهمال فصل أو عدة فصول مع اختيار الصفوف والمواد من بيانات EMIS.',
+                            'إدارة الإهمال وإلغائه وتنزيل كشوف الدرجات Excel و PDF من EMIS.',
                         icon: Icons.auto_awesome_rounded,
                         iconColor: blueNeon,
                         accentColor: blueNeon,
