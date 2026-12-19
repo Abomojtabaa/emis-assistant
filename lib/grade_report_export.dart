@@ -10,6 +10,8 @@ class GradeReportStudent {
   final String id;
   final String name;
   final Map<String, Map<String, String>> gradesBySubject = {};
+  // Includes annual grades for subjects not selected for display.
+  final Map<String, String> annualGrades = {};
 }
 
 /// One workbook sheet for each unique (stage ID, classroom ID) pair.
@@ -18,16 +20,78 @@ class GradeReportClassroom {
     required this.stage,
     required this.room,
     required this.subjects,
-  });
+    Set<String>? annualSubjectIds,
+  }) : annualSubjectIds = annualSubjectIds ?? subjects.keys.toSet();
 
   final String stage;
   final String room;
   final Map<String, String> subjects;
+  final Set<String> annualSubjectIds;
   final Map<String, GradeReportStudent> students = {};
 }
 
 /// Read-only grade export; no requests that change EMIS records.
 class GradeReportExport {
+  static String _normalizeLabel(String value) => AppCore.normalizeDigitsOnly(value)
+      .toLowerCase()
+      .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+      .replaceAll(RegExp('[أإآٱ]'), 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  static bool isAnnualTerm(String label) {
+    final value = _normalizeLabel(label).replaceAll(' ', '');
+    return value == 'معدلالسعيالسنوي' ||
+        value == 'السعيالسنوي' ||
+        value == 'درجةالسعيالسنوي' ||
+        value == 'annualcourseworkaverage';
+  }
+
+  static bool isFirstRound(String label) {
+    final value = _normalizeLabel(label).replaceAll(' ', '');
+    return value == 'امتحانالدورالاول' ||
+        value == 'الدورالاول' ||
+        value == 'firstroundexam';
+  }
+
+  static bool isMinisterialStage(String label) {
+    final value = _normalizeLabel(label);
+    final parts = value.split(RegExp(r'[^a-z0-9\u0621-\u064A]+'));
+    return parts.any((part) => const {
+      'الثالث', 'ثالث', 'الثالثة', 'ثالثة',
+      'السادس', 'سادس', 'السادسة', 'سادسة',
+      '3', '6', 'third', 'sixth', '3rd', '6th',
+    }.contains(part)) ||
+        RegExp(r'\b(?:grade|stage)\s*[36]\b').hasMatch(value);
+  }
+
+  static num? _validAnnual(String? value) {
+    final n = value == null ? null : _number(value);
+    return n != null && n.isFinite && n >= 0 && n <= 100 ? n : null;
+  }
+
+  static bool generalExemption(
+    GradeReportStudent student,
+    Iterable<String> requiredSubjects,
+  ) {
+    final ids = requiredSubjects.toSet();
+    if (ids.isEmpty) return false;
+    num total = 0;
+    for (final id in ids) {
+      final n = _validAnnual(student.annualGrades[id]);
+      if (n == null || n < 75) return false;
+      total += n;
+    }
+    // Use the actual mean, without rounding it up to the threshold.
+    return total >= 85 * ids.length;
+  }
+
+  static bool individualExemption(GradeReportStudent student, String subjectId) {
+    final n = _validAnnual(student.annualGrades[subjectId]);
+    return n != null && n > 90;
+  }
+
 
   static String studentName(Map<String, dynamic> student) {
     for (final key in ['name', 'studentName', 'fullName', 'displayName']) {
@@ -128,14 +192,19 @@ class GradeReportExport {
 
   static List<int> workbook(
     List<GradeReportClassroom> classrooms,
-    List<String> terms,
-  ) {
+    List<String> terms, {
+    bool primarySchool = false,
+  }) {
     if (classrooms.isEmpty || terms.isEmpty) {
       throw StateError('لا توجد بيانات لإنشاء كشف الدرجات.');
     }
     final book = xls.Excel.createExcel();
     final used = <String>{};
     final headers = ['اسم الطالب', 'المادة الدراسية', ...terms];
+    final firstRoundColumns = [
+      for (var t = 0; t < terms.length; t++)
+        if (isFirstRound(terms[t])) t + 2,
+    ];
     final title = xls.CellStyle(
       bold: true, fontSize: 16,
       backgroundColorHex: xls.ExcelColor.fromHexString('FF312E81'),
@@ -233,19 +302,29 @@ class GradeReportExport {
           final byName = a.name.compareTo(b.name);
           return byName != 0 ? byName : a.id.compareTo(b.id);
         });
+      final applyExemptions = !primarySchool &&
+          !isMinisterialStage(group.stage) && firstRoundColumns.isNotEmpty;
       var row = 4;
       for (var i = 0; i < students.length; i++) {
         final student = students[i];
         final firstRow = row;
         final style = i.isOdd ? alternate : normal;
         final nameStyle = i.isOdd ? nameAlternate : nameNormal;
+        final general = applyExemptions &&
+            generalExemption(student, group.annualSubjectIds);
         for (final subject in group.subjects.entries) {
           sheet.setRowHeight(row, 24);
           put(row, 0, '', nameStyle);
           put(row, 1, subject.value, style);
           final values = student.gradesBySubject[subject.key];
           for (var t = 0; t < terms.length; t++) {
-            put(row, t + 2, values?[terms[t]] ?? '', style, numeric: true);
+            final exemptionColumn = applyExemptions && isFirstRound(terms[t]);
+            final value = exemptionColumn && general
+                ? ''
+                : exemptionColumn && individualExemption(student, subject.key)
+                    ? 'اعفاء'
+                    : values?[terms[t]] ?? '';
+            put(row, t + 2, value, style, numeric: true);
           }
           row++;
         }
@@ -254,6 +333,14 @@ class GradeReportExport {
           sheet.merge(at(firstRow, 0), at(row - 1, 0));
         }
         put(firstRow, 0, student.name, nameStyle);
+        if (general) {
+          for (final col in firstRoundColumns) {
+            if (row - firstRow > 1) {
+              sheet.merge(at(firstRow, col), at(row - 1, col));
+            }
+            put(firstRow, col, 'اعفاء عام', nameStyle);
+          }
+        }
       }
     }
     final bytes = book.encode();
@@ -263,9 +350,10 @@ class GradeReportExport {
 
   static Future<bool> save(
     List<GradeReportClassroom> classrooms,
-    List<String> terms,
-  ) async {
-    final bytes = workbook(classrooms, terms);
+    List<String> terms, {
+    bool primarySchool = false,
+  }) async {
+    final bytes = workbook(classrooms, terms, primarySchool: primarySchool);
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '');
     final path = await EmisFileStorage.saveBytes(
       dialogTitle: 'حفظ كشف الدرجات Excel',

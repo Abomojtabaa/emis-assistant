@@ -50,4 +50,85 @@ void main() {
     expect(value(6, 0).toString(), 'أحمد');
     expect(value(7, 2), isA<xls.IntCellValue>());
   });
+  test('exemption thresholds use every subject and exact mean', () {
+    final s = GradeReportStudent('1', 'طالب');
+    s.annualGrades.addAll({'a': '75', 'b': '95'});
+    expect(GradeReportExport.generalExemption(s, ['a', 'b']), isTrue);
+    expect(GradeReportExport.generalExemption(s, ['a', 'b', 'c']), isFalse);
+    s.annualGrades['a'] = '74';
+    expect(GradeReportExport.generalExemption(s, ['a', 'b']), isFalse);
+    s.annualGrades['a'] = '75';
+    s.annualGrades['b'] = '94.9';
+    expect(GradeReportExport.generalExemption(s, ['a', 'b']), isFalse);
+    expect(GradeReportExport.individualExemption(s, 'b'), isTrue);
+    s.annualGrades['b'] = '90';
+    expect(GradeReportExport.individualExemption(s, 'b'), isFalse);
+    s.annualGrades['b'] = 'غ';
+    expect(GradeReportExport.generalExemption(s, ['a', 'b']), isFalse);
+  });
+
+  test('recognizes ministry stages and annual and first round labels', () {
+    expect(GradeReportExport.isMinisterialStage('الصف الثالث المتوسط'), isTrue);
+    expect(GradeReportExport.isMinisterialStage('السادس الإعدادي'), isTrue);
+    expect(GradeReportExport.isMinisterialStage('الصف ٣'), isTrue);
+    expect(GradeReportExport.isMinisterialStage('الرابع العلمي'), isFalse);
+    expect(GradeReportExport.isAnnualTerm('معدل السعي السنوي'), isTrue);
+    expect(GradeReportExport.isFirstRound('امتحان الدور الأول'), isTrue);
+    expect(GradeReportExport.isFirstRound('امتحان الدور الثاني'), isFalse);
+  });
+
+  test('workbook only replaces first round and respects primary/ministry', () {
+    const annual = 'معدل السعي السنوي';
+    const firstRound = 'امتحان الدور الأول';
+    const secondRound = 'امتحان الدور الثاني';
+    GradeReportClassroom group(String stage) {
+      final g = GradeReportClassroom(
+        stage: stage, room: 'أ', subjects: {'a': 'العربية', 'b': 'العلوم'},
+        annualSubjectIds: {'a', 'b', 'c'},
+      );
+      final general = GradeReportStudent('1', 'أحمد');
+      general.annualGrades.addAll({'a': '75', 'b': '95', 'c': '85'});
+      final individual = GradeReportStudent('2', 'باسم');
+      individual.annualGrades.addAll({'a': '90', 'b': '91', 'c': '60'});
+      for (final s in [general, individual]) {
+        for (final id in ['a', 'b']) {
+          s.gradesBySubject[id] = {
+            annual: s.annualGrades[id]!, firstRound: '70', secondRound: '80',
+          };
+        }
+        g.students[s.id] = s;
+      }
+      return g;
+    }
+
+    dynamic value(xls.Excel book, String stage, int r, int c) =>
+        book['$stage - أ'].cell(xls.CellIndex.indexByColumnRow(
+          columnIndex: c, rowIndex: r,
+        )).value;
+
+    const stage = 'الرابع العلمي';
+    final g = group(stage);
+    final book = xls.Excel.decodeBytes(
+      GradeReportExport.workbook([g], [annual, firstRound, secondRound]),
+    );
+    expect(value(book, stage, 4, 3).toString(), 'اعفاء عام');
+    expect(value(book, stage, 5, 3), isNull);
+    expect(value(book, stage, 4, 2), isA<xls.IntCellValue>());
+    expect(value(book, stage, 4, 4), isA<xls.IntCellValue>());
+    expect(value(book, stage, 6, 3), isA<xls.IntCellValue>());
+    expect(value(book, stage, 7, 3).toString(), 'اعفاء');
+    final primary = xls.Excel.decodeBytes(
+      GradeReportExport.workbook([g], [firstRound], primarySchool: true),
+    );
+    expect(value(primary, stage, 4, 2), isA<xls.IntCellValue>());
+    expect(value(primary, stage, 7, 2), isA<xls.IntCellValue>());
+    for (final name in ['الثالث المتوسط', 'السادس الإعدادي']) {
+      final excluded = xls.Excel.decodeBytes(
+        GradeReportExport.workbook([group(name)], [firstRound]),
+      );
+      expect(value(excluded, name, 4, 2), isA<xls.IntCellValue>());
+      expect(value(excluded, name, 7, 2), isA<xls.IntCellValue>());
+    }
+  });
+
 }

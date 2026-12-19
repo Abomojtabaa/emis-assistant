@@ -41,6 +41,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
 
   bool loadingCatalog = false;
   bool allStagesAndSubjects = false;
+  bool primarySchool = false;
   bool running = false;
   String? error;
   String status = 'تم استيراد بيانات الصفوف والمواد والفصول الدراسية مسبقاً.';
@@ -422,8 +423,12 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
       return;
     }
     final terms = _termLabels.where(selectedTerms.contains).toList();
-    final subjects = _selectedStageSubjects.where((s) =>
+    final allStageSubjects = _selectedStageSubjects;
+    final subjects = allStageSubjects.where((s) =>
         selectedSubjects.contains('${s['_stageId']}:${_id(s)}')).toList();
+    final isPrimary = primarySchool;
+    final needsExemptions = !isPrimary &&
+        terms.any(GradeReportExport.isFirstRound);
     if (terms.isEmpty || subjects.isEmpty) {
       _show('لا توجد مواد أو فصول مطابقة للاختيارات.', Colors.orange);
       return;
@@ -441,12 +446,53 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         subjectsForStage.putIfAbsent(stageId, () => {})[_id(subject)] =
             _label(subject);
       }
-      for (final subject in subjects) {
+      final annualSubjectsForStage = <String, Set<String>>{};
+      final extraSubjects = <Map<String, dynamic>>[];
+      if (needsExemptions) {
+        for (final subject in allStageSubjects) {
+          final stageId = '${subject['_stageId']}';
+          if (!subjectsForStage.containsKey(stageId) ||
+              GradeReportExport.isMinisterialStage(_stageLabel(stageId))) {
+            continue;
+          }
+          final subjectId = _id(subject);
+          annualSubjectsForStage.putIfAbsent(stageId, () => {}).add(subjectId);
+          if (!subjectsForStage[stageId]!.containsKey(subjectId)) {
+            extraSubjects.add(subject);
+          }
+        }
+      }
+      // Selected subjects first, then read annual grades for other subjects.
+      // Extra subjects may enrich existing students but never add rows/sheets.
+      for (final subject in [...subjects, ...extraSubjects]) {
         if (!mounted) return;
         final stageId = '${subject['_stageId']}';
         final subjectId = _id(subject);
-        final exams = examsBySubject['$stageId:$subjectId'] ?? [];
-        final wanted = exams.where((e) => terms.contains(_label(e).trim())).toList();
+        final isSelected = subjectsForStage[stageId]!.containsKey(subjectId);
+        final needAnnual = annualSubjectsForStage[stageId]?.contains(subjectId) == true;
+        var exams = examsBySubject['$stageId:$subjectId'] ??
+            AppCore.getSessionExams(stageId, subjectId);
+        if (needAnnual && !exams.any((e) => GradeReportExport.isAnnualTerm(_label(e)))) {
+          final rawExams = await _get(
+            '/examscore/getexamsformarks?schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
+            '&stageId=${Uri.encodeQueryComponent(stageId)}'
+            '&subjectId=${Uri.encodeQueryComponent(subjectId)}',
+          ).timeout(const Duration(seconds: 60));
+          final data = _unwrap(rawExams);
+          final examSource = data is Map
+              ? data['exams'] ?? data['items'] ?? data['results']
+              : data;
+          final fetched = _maps(examSource);
+          if (fetched.isNotEmpty) exams = fetched;
+        }
+        final wanted = isSelected
+            ? exams.where((e) => terms.contains(_label(e).trim())).toList()
+            : <Map<String, dynamic>>[];
+        final annualExams = needAnnual
+            ? exams.where((e) => GradeReportExport.isAnnualTerm(_label(e))).toList()
+            : <Map<String, dynamic>>[];
+        // Missing annual metadata means general exemption cannot be proven.
+        if (!isSelected && annualExams.isEmpty) continue;
         // Same per-subject room catalog and classroomId filter as GradeEntryScreen.
         var rooms = AppCore.getSessionRooms(stageId, subjectId);
         if (rooms.isEmpty) {
@@ -461,6 +507,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
           rooms = _maps(rawRooms);
         }
         if (rooms.isEmpty) {
+          if (!isSelected) continue;
           throw StateError('لا توجد شعب متاحة للمادة ${_label(subject)} / ${_stageLabel(stageId)}.');
         }
         final seenRooms = <String>{};
@@ -472,10 +519,12 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
           }
           if (!seenRooms.add(roomId)) continue;
           final key = '$stageId:$roomId';
+          if (!isSelected && !classrooms.containsKey(key)) continue;
           final group = classrooms.putIfAbsent(key, () => GradeReportClassroom(
             stage: _stageLabel(stageId),
             room: _label(room),
             subjects: Map<String, String>.from(subjectsForStage[stageId]!),
+            annualSubjectIds: annualSubjectsForStage[stageId] ?? <String>{},
           ));
           setState(() => status = 'جاري استيراد ${group.stage} / ${group.room} / ${_label(subject)}...');
           final raw = await _get(
@@ -492,13 +541,21 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
             if (studentId.isEmpty) {
               throw StateError('معرف طالب مفقود في بيانات الشعبة ${group.room}.');
             }
+            if (!isSelected && !group.students.containsKey(studentId)) continue;
             final name = GradeReportExport.studentName(student);
             final record = group.students.putIfAbsent(studentId, () =>
                 GradeReportStudent(studentId, name.isEmpty ? 'طالب ($studentId)' : name));
-            final values = record.gradesBySubject.putIfAbsent(subjectId, () => {});
-            for (final exam in wanted) {
-              final label = _label(exam).trim();
-              values[label] = GradeReportExport.gradeValue(student, exam, exams);
+            if (isSelected) {
+              final values = record.gradesBySubject.putIfAbsent(subjectId, () => {});
+              for (final exam in wanted) {
+                final label = _label(exam).trim();
+                values[label] = GradeReportExport.gradeValue(student, exam, exams);
+              }
+            }
+            // Ambiguous annual columns are not guessed.
+            if (annualExams.length == 1) {
+              record.annualGrades[subjectId] =
+                  GradeReportExport.gradeValue(student, annualExams.single, exams);
             }
           }
         }
@@ -511,7 +568,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         return;
       }
       setState(() => status = 'جاري إنشاء ملف Excel (${groups.length} شعبة)...');
-      final saved = await GradeReportExport.save(groups, terms);
+      final saved = await GradeReportExport.save(groups, terms, primarySchool: isPrimary);
       if (!mounted) return;
       setState(() => status = saved
           ? 'تم حفظ كشف الدرجات بنجاح ($count طالب / ${groups.length} شعبة).'
@@ -960,6 +1017,24 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                         textColor: textColor,
                         onTap: _chooseTerms,
                       ),
+                      if (widget.exportMode) ...[
+                        const SizedBox(height: 10),
+                        Card(
+                          elevation: 0,
+                          child: CheckboxListTile(
+                            value: primarySchool,
+                            onChanged: running ? null : (v) =>
+                                setState(() => primarySchool = v == true),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: blueNeon,
+                            title: const Text('مدرسة ابتدائية',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: const Text(
+                              'عند التأشير لا تطبق قواعد الإعفاء العام والفردي.',
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       if (widget.exportMode)
                         FilledButton.icon(
