@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: update-pubspec-lock-main
+  group: update-pubspec-lock-v28.1
   cancel-in-progress: false
 
 jobs:
@@ -17,10 +17,10 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Checkout main
+      - name: Checkout v28.1
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: v28.1
           fetch-depth: 0
 
       - name: Set up Flutter
@@ -86,7 +86,7 @@ jobs:
           test -s pubspec.lock
           git diff --check
 
-      - name: Commit updated lockfile to main
+      - name: Commit updated lockfile to v28.1
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,4 +101,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add pubspec.lock
           git commit -m "chore: refresh Flutter dependency lockfile"
-          git push origin HEAD:main
+          git push origin HEAD:refs/heads/v28.1

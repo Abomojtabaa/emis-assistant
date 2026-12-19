@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: format-dart-main
+  group: format-dart-v28.1
   cancel-in-progress: false
 
 jobs:
@@ -17,10 +17,10 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: Checkout main branch
+      - name: Checkout v28.1 branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: v28.1
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -46,7 +46,7 @@ jobs:
             echo "All Dart files are already formatted. No commit is needed."
           else
             git commit -m "style: format Dart source and tests"
-            git push origin HEAD:main
+            git push origin HEAD:refs/heads/v28.1
           fi
 
       - name: Confirm formatting
