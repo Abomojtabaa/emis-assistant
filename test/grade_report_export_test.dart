@@ -302,4 +302,38 @@ void main() {
         rowIndex: 5, columnIndex: 1)).value.toString(), 'اعفاء عام');
   });
 
+  test('three-part student and principal names preserve compound names', () {
+    expect(GradeReportExport.studentName({
+      'name': 'عبد الرحمن أحمد حسن محمود التميمي',
+    }), 'عبد الرحمن أحمد حسن');
+    expect(GradeReportExport.studentName({
+      'firstName': 'علي الأكبر', 'fatherName': 'حسن',
+      'grandFatherName': 'عباس', 'name': 'علي الأكبر حسن عباس محمد',
+    }), 'علي الأكبر حسن عباس');
+    expect(GradeReportExport.principalFromSchoolInformation({
+      'principalName': 'علاء عمران موسى حمادي الخفاجي',
+    }), 'علاء عمران موسى');
+    expect(GradeReportExport.principalFromSchoolInformation({
+      'director': {'firstName': 'نور الدين', 'fatherName': 'أحمد',
+        'grandFatherName': 'محمود', 'lastName': 'التميمي'},
+    }), 'نور الدين أحمد محمود');
+  });
+
+  test('separate term is A4 portrait with rotated bold subject headings', () {
+    final group = GradeReportClassroom(stage: 'الرابع العلمي', room: 'أ',
+      subjects: {for (var i = 0; i < 13; i++) '$i': 'المادة الدراسية $i'});
+    final student = GradeReportStudent('1', 'عبد الرحمن أحمد حسن');
+    group.students[student.id] = student;
+    final bytes = GradeReportExport.workbook([group], ['معدل النصف الأول'],
+        horizontalSubjects: true, principalName: 'علاء عمران موسى حمادي الخفاجي');
+    final zip = ZipDecoder().decodeBytes(bytes);
+    String xml(String name) => utf8.decode(zip.files.firstWhere((f) => f.name == name).content);
+    expect(xml('xl/worksheets/sheet1.xml'), contains('orientation="portrait"'));
+    expect(xml('xl/styles.xml'), contains('textRotation="90"'));
+    final sheet = xls.Excel.decodeBytes(bytes)['الرابع العلمي - أ'];
+    expect(sheet.cell(xls.CellIndex.indexByString('A6')).value.toString(), 'عبد الرحمن أحمد حسن');
+    expect(sheet.rows.any((r) => r.any((c) => c?.value.toString() ==
+        'مدير المدرسة: علاء عمران موسى')), isTrue);
+  });
+
 }

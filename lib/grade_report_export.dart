@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 
 import 'app_core.dart';
 import 'emis_file_storage.dart';
+import 'student_name_formatter.dart';
 
 /// Print-ready workbook styles. All use the same grade and exemption rules.
 enum GradeReportDesign {
@@ -103,15 +104,12 @@ class GradeReportExport {
       'responsibleName', 'directorFullName', 'principalFullName',
       'schoolManagerFullName', 'schoolHeadName',
     ]);
-    if (full.isNotEmpty) return full;
     final nested = school['principal'] ?? school['manager'] ??
         school['director'] ?? school['schoolManager'];
     final person = nested is Map ? nested : <String, dynamic>{};
     final name = first(person, ['fullName', 'name', 'employeeName', 'displayName']);
-    if (name.isNotEmpty) return name;
-    if (nested is String && nested.trim().isNotEmpty &&
-        nested.trim().toLowerCase() != 'null' &&
-        !RegExp(r'^\d+$').hasMatch(nested.trim())) return nested.trim();
+    final fallback = full.isNotEmpty ? full : name.isNotEmpty ? name :
+        first(school, ['principal', 'manager', 'director', 'schoolManager']);
     String pick(List<String> outer, List<String> inner) {
       final value = first(school, outer);
       return value.isNotEmpty ? value : first(person, inner);
@@ -126,7 +124,10 @@ class GradeReportExport {
           ['grandfatherName','grandFatherName','grandFatherFirstName']),
       pick(['principalLastName','directorLastName','managerLastName'], ['lastName','surname']),
     ];
-    return parts.where((s) => s.isNotEmpty).join(' ');
+    return composeThreePartStudentName(
+      givenName: parts[0], fatherName: parts[1], grandfatherName: parts[2],
+      fullName: fallback, additionalNames: [parts[3]],
+    );
   }
 
   // Render Arabic with Flutter's shaping engine, not a Latin bitmap font.
@@ -331,13 +332,47 @@ class GradeReportExport {
 
 
   static String studentName(Map<String, dynamic> student) {
-    for (final key in ['name', 'studentName', 'fullName', 'displayName']) {
-      final value = student[key]?.toString().trim() ?? '';
-      if (value.isNotEmpty) return value;
+    String first(List<String> keys) {
+      for (final key in keys) {
+        final value = student[key];
+        if (value is String && value.trim().isNotEmpty &&
+            value.trim().toLowerCase() != 'null') return value.trim();
+      }
+      return '';
     }
-    return [student['firstName'], student['fatherName'], student['grandFatherName'],
-      student['fathersGrandFatherName']].whereType<String>()
-        .map((s) => s.trim()).where((s) => s.isNotEmpty).join(' ');
+    return composeThreePartStudentName(
+      givenName: first(['firstName', 'givenName', 'studentFirstName']),
+      fatherName: first(['fatherName', 'fatherFirstName', 'studentFatherName']),
+      grandfatherName: first(['grandFatherName', 'grandfatherName',
+          'grandFatherFirstName', 'studentGrandfatherName']),
+      fullName: first(['name', 'studentName', 'fullName', 'displayName']),
+    );
+  }
+
+  // Measure text in point-sized units. Widths are Excel character units
+  // converted to physical points, including a margin for cell padding.
+  static double _textHeight(String value, double width, double fontSize,
+      {bool bold = false}) {
+    final painter = TextPainter(
+      text: TextSpan(text: value.isEmpty ? ' ' : value,
+        style: TextStyle(fontSize: fontSize,
+          fontWeight: bold ? ui.FontWeight.bold : ui.FontWeight.normal)),
+      textDirection: ui.TextDirection.rtl,
+    )..layout(maxWidth: math.max(12.0, width));
+    final result = painter.height;
+    painter.dispose();
+    return result;
+  }
+
+  static double _textWidth(String value, double fontSize) {
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: TextStyle(fontSize: fontSize,
+        fontWeight: ui.FontWeight.bold)),
+      textDirection: ui.TextDirection.rtl, maxLines: 1,
+    )..layout();
+    final result = painter.width;
+    painter.dispose();
+    return result;
   }
 
   static Set<String> _examIds(Map<dynamic, dynamic> exam) => {
@@ -503,13 +538,24 @@ class GradeReportExport {
       leftBorder: headerBorder, rightBorder: headerBorder,
       topBorder: headerBorder, bottomBorder: headerBorder,
     );
-    xls.CellStyle bodyStyle(bool alternate, {bool name = false, bool average = false, bool outerLeft = false, bool outerRight = false}) {
+    final verticalSubjectHeading = xls.CellStyle(
+      bold: true, fontSize: 10, rotation: 90,
+      backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
+      fontColorHex: xls.ExcelColor.fromHexString(design.ink),
+      horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+      leftBorder: headerBorder, rightBorder: headerBorder,
+      topBorder: headerBorder, bottomBorder: headerBorder,
+    );
+    xls.CellStyle bodyStyle(bool alternate, {bool name = false, bool average = false,
+        bool subject = false, bool outerLeft = false, bool outerRight = false}) {
       final border = xls.Border(
         borderStyle: xls.BorderStyle.Thin,
         borderColorHex: xls.ExcelColor.fromHexString(design.border),
       );
       return xls.CellStyle(
-        bold: name || average, fontSize: compact ? 10 : 11,
+        bold: name || average || subject, fontSize: compact ? 10 : 11,
         fontColorHex: xls.ExcelColor.fromHexString(design.ink),
         backgroundColorHex: xls.ExcelColor.fromHexString(
           average || (name && design == GradeReportDesign.cards) ||
@@ -525,6 +571,8 @@ class GradeReportExport {
       );
     }
     final normal = bodyStyle(false), alternate = bodyStyle(true);
+    final subjectNormal = bodyStyle(false, subject: true);
+    final subjectAlternate = bodyStyle(true, subject: true);
     final nameNormal = bodyStyle(false, name: true, outerRight: true);
     final nameAlternate = bodyStyle(true, name: true, outerRight: true);
     final averageStyle = bodyStyle(false, name: true, average: true, outerLeft: true);
@@ -545,6 +593,7 @@ class GradeReportExport {
     for (var index = 0; index < classrooms.length; index++) {
       final group = classrooms[index];
       final subjects = group.subjects.entries.toList();
+      if (subjects.isEmpty) throw StateError('لا توجد مواد دراسية في الشعبة.');
       final headers = [
         'اسم الطالب',
         if (horizontalSubjects) ...subjects.map((s) => s.value)
@@ -554,35 +603,53 @@ class GradeReportExport {
       final widths = <double>[
         30,
         if (horizontalSubjects)
-          for (var i = 0; i < subjects.length; i++) subjects.length > 8 ? 10 : 13
+          for (var i = 0; i < subjects.length; i++) subjects.length > 8 ? 6.5 : 8.5
         else ...[20.0, for (var i = 0; i < terms.length; i++) terms.length > 5 ? 11.0 : 14.0],
-        if (design.showsAverage) 13,
+        if (design.showsAverage) horizontalSubjects ? 9 : 13,
       ];
       final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 4)
           .floor().clamp(100, 3000).toInt();
       final artwork = frameArtwork == null ? null :
           _prepareArtwork(frameArtwork, decodedLogo!, design, artworkWidth, titleArtwork);
       final headerOffset = artwork == null ? 0 : 1;
-      // Portrait for the vertical layout unless it has many term columns.
-      // Landscape gives the horizontal subject layout sufficient width.
-      final landscape = headers.length > 6;
+      // The separate-term layout is always A4 portrait; the normal layout
+      // retains its previous automatic orientation for many term columns.
+      final landscape = !horizontalSubjects && headers.length > 6;
       final pageWidth = landscape ? 841.89 : 595.28;
       final pageHeight = landscape ? 595.28 : 841.89;
       final titleHeight = titleArtwork != null && artwork != null ? 19.0 : 24.0;
-      final gradeHeight = horizontalSubjects ? 23.0 : 13.0;
-      final headerBandHeight = artwork == null ? 0.0 : (artwork.headerHeight * 0.75 + 4).ceilToDouble();
-      final footerBandHeight = artwork == null ? 0.0 : (artwork.footerHeight * 0.75 + 4).ceilToDouble();
-      final overhead = headerBandHeight + 44 + titleHeight + 25 + 20 + 32 + 34 + footerBandHeight;
-      final studentHeight = (horizontalSubjects ? 1 : math.max(1, subjects.length)) * gradeHeight;
+      final institutionHeight = artwork != null ? 36.0 : compact ? 46.0 : 58.0;
+      const stageHeight = 25.0, headingHeight = 20.0, principalHeight = 28.0;
+      final gradeHeight = horizontalSubjects ? 19.0 : 16.0;
+      final bodyFontSize = compact ? 10.0 : 11.0;
+      // Rotate whole Arabic subject labels, not individual Arabic letters.
+      // The tallest label determines header height, not a fixed row count.
+      final termHeight = horizontalSubjects
+          ? math.max(60.0, subjects.fold<double>(0.0,
+              (height, subject) => math.max(height, _textWidth(subject.value, 10.0))) + 14.0)
+              .clamp(60.0, 400.0).toDouble()
+          : math.max(32.0, terms.asMap().entries.fold<double>(0.0,
+              (height, term) => math.max(height,
+                _textHeight(term.value, widths[term.key + 2] * 5.25 - 7, 9.0, bold: true))) + 6.0);
+      // Shrink both dimensions proportionally, preserving the artwork's aspect
+      // ratio, instead of stretching it to fill the entire table width.
+      final headerPixels = artwork == null ? 0 : math.min(artwork.headerHeight, 106);
+      final footerPixels = artwork == null ? 0 : math.min(artwork.footerHeight, 38);
+      final headerBandHeight = artwork == null ? 0.0 : (headerPixels * 0.75 + 4).ceilToDouble();
+      final footerBandHeight = artwork == null ? 0.0 : (footerPixels * 0.75 + 4).ceilToDouble();
+      final overhead = headerBandHeight + institutionHeight + titleHeight +
+          stageHeight + headingHeight + termHeight + principalHeight + footerBandHeight;
       final printableHeight = pageHeight - 0.9 * 72 - 18;
+      // Scale strictly by paper width, independent of number of students.
       final widthScale = (((pageWidth - 36) / (artworkWidth * 0.75)) * 95).floor();
-      // Prefer at least three vertical student blocks when possible, without
-      // scaling below 60% unless the physical width itself requires it.
-      final targetScale = (printableHeight * 100 / (overhead + studentHeight * 3)).floor();
-      final printScale = math.min(widthScale, horizontalSubjects ? 95 : math.max(60, targetScale))
-          .clamp(10, 100).toInt();
+      final printScale = widthScale.clamp(10, 100).toInt();
       final usableHeight = printableHeight * 100 / printScale;
-      final perPage = math.max(1, ((usableHeight - overhead) / studentHeight).floor());
+      final bodyCapacity = math.max(0.0, usableHeight - overhead - 4);
+      final subjectRowHeights = <double>[
+        for (final subject in subjects)
+          math.max(gradeHeight, _textHeight(subject.value, widths[1] * 5.25 - 7,
+              bodyFontSize, bold: true) + 4.0),
+      ];
       var logoColumn = 1;
       final half = widths.fold<double>(0, (a, b) => a + b) / 2;
       var offset = widths.first;
@@ -630,21 +697,29 @@ class GradeReportExport {
         if (last > first) sheet.merge(at(r, first), at(r, last));
         put(r, first, value, style);
       }
-      void insertBand(Uint8List bytes, int row, int height) {
-        // Reserve the complete row for the floating image. No grade cells or
-        // merged student names are underneath it.
+      void insertBand(Uint8List bytes, int row, int originalHeight, int displayHeight) {
+        final displayWidth = math.max(1,
+          (artworkWidth * displayHeight / originalHeight).round());
+        var x = ((artworkWidth - displayWidth) / 2).round();
+        var column = 0;
+        while (column < widths.length - 1) {
+          final columnPixels = (widths[column] * 7 + 5).round();
+          if (x < columnPixels) break;
+          x -= columnPixels;
+          column++;
+        }
         span(row, 0, headers.length - 1, '', info);
-        sheet.setRowHeight(row, (height * 0.75 + 4).ceilToDouble());
+        sheet.setRowHeight(row, (displayHeight * 0.75 + 4).ceilToDouble());
         sheet.addImage(xls.ExcelImage(
           imageBytes: bytes, imageType: xls.ExcelImageType.png,
-          anchor: xls.ImageAnchor.fromPixels(column: 0, row: row,
-            widthPixels: artworkWidth, heightPixels: height,
-            colOffsetPixels: 2, rowOffsetPixels: 2),
+          anchor: xls.ImageAnchor.fromPixels(column: column, row: row,
+            widthPixels: displayWidth, heightPixels: displayHeight,
+            colOffsetPixels: x, rowOffsetPixels: 2),
         ));
       }
       void writeHeader(int pageStart) {
       if (artwork != null) {
-        insertBand(artwork.header, pageStart, artwork.headerHeight);
+        insertBand(artwork.header, pageStart, artwork.headerHeight, headerPixels);
       }
 
       final schoolLines = [
@@ -656,12 +731,12 @@ class GradeReportExport {
       if (artwork != null) {
         // The selected logo is already centred in the artwork band.
         span(institutionRow, logoColumn, headers.length - 1, schoolLines, info);
-        sheet.setRowHeight(institutionRow, 44);
+        sheet.setRowHeight(institutionRow, institutionHeight);
       } else {
         // Retain the existing undecorated workbook API for callers/tests.
         put(institutionRow, logoColumn, '', info);
         span(institutionRow, logoColumn + 1, headers.length - 1, schoolLines, info);
-        sheet.setRowHeight(institutionRow, compact ? 46 : 58);
+        sheet.setRowHeight(institutionRow, institutionHeight);
         if (decodedLogo != null && ministryLogo != null) {
           final ratio = decodedLogo.width / decodedLogo.height;
           final size = compact ? 48 : 60;
@@ -681,7 +756,7 @@ class GradeReportExport {
       sheet.setRowHeight(pageStart + 1 + headerOffset, titleHeight);
       span(pageStart + 2 + headerOffset, 0, headers.length - 1,
         'الصف: ${group.stage}  |  الشعبة: ${group.room}  |  عدد الطلاب: ${group.students.length}', info);
-      sheet.setRowHeight(pageStart + 2 + headerOffset, 25);
+      sheet.setRowHeight(pageStart + 2 + headerOffset, stageHeight);
       final headerRow = pageStart + 3 + headerOffset;
       final termRow = pageStart + 4 + headerOffset;
       sheet.merge(at(headerRow, 0), at(termRow, 0));
@@ -689,7 +764,7 @@ class GradeReportExport {
       if (horizontalSubjects) {
         span(headerRow, 1, subjects.length, terms.single, heading);
         for (var i = 0; i < subjects.length; i++) {
-          put(termRow, i + 1, subjects[i].value, termHeading);
+          put(termRow, i + 1, subjects[i].value, verticalSubjectHeading);
         }
       } else {
         sheet.merge(at(headerRow, 1), at(termRow, 1));
@@ -704,8 +779,8 @@ class GradeReportExport {
         sheet.merge(at(headerRow, col), at(termRow, col));
         put(headerRow, col, headers[col], heading);
       }
-      sheet.setRowHeight(headerRow, 20);
-      sheet.setRowHeight(termRow, 32);
+      sheet.setRowHeight(headerRow, headingHeight);
+      sheet.setRowHeight(termRow, termHeight);
 
       }
       writeHeader(0);
@@ -720,11 +795,13 @@ class GradeReportExport {
       var row = 5 + headerOffset;
       final breaks = <int>[];
       int pageStudents = 0;
+      double pageUsed = 0.0;
+      final printedPrincipal = composeThreePartStudentName(fullName: principalName);
       int writeFooter(int start) {
         // Keep the footer near the lower edge of the A4 page. Split the
         // blank spacer into legal Excel row heights; never hide student rows.
         if (artwork != null) {
-          var remaining = math.max(0.0, usableHeight - overhead - pageStudents * studentHeight - 4);
+          var remaining = math.max(0.0, bodyCapacity - pageUsed);
           while (remaining >= 2) {
             final height = math.min(remaining, 380.0);
             put(start, 0, '', nameNormal);
@@ -734,35 +811,52 @@ class GradeReportExport {
             start++;
           }
         }
-        final label = principalName.trim().isEmpty
+        final label = printedPrincipal.isEmpty
             ? 'مدير المدرسة: الاسم غير متوفر في EMIS'
-            : 'مدير المدرسة: ${principalName.trim()}';
+            : 'مدير المدرسة: $printedPrincipal';
         span(start, 0, headers.length - 1, label, info);
-        sheet.setRowHeight(start, 34);
+        sheet.setRowHeight(start, principalHeight);
         if (artwork != null) {
-          insertBand(artwork.footer, start + 1, artwork.footerHeight);
+          insertBand(artwork.footer, start + 1, artwork.footerHeight, footerPixels);
           return start + 2;
         }
         return start + 1;
       }
       for (var i = 0; i < students.length; i++) {
-        if (artwork != null && i > 0 && i % perPage == 0) {
+        final student = students[i];
+        final displayName = student.name;
+        final nameHeight = _textHeight(displayName, widths.first * 5.25 - 7,
+            bodyFontSize, bold: true) + 5;
+        final rowHeights = horizontalSubjects
+            ? <double>[math.max(gradeHeight, nameHeight)]
+            : List<double>.from(subjectRowHeights);
+        if (!horizontalSubjects && rowHeights.isNotEmpty) {
+          final sum = rowHeights.fold<double>(0, (a, b) => a + b);
+          // A vertically merged name can require more than the subject rows.
+          if (nameHeight > sum) rowHeights[rowHeights.length - 1] += nameHeight - sum;
+        }
+        final blockHeight = rowHeights.fold<double>(0, (a, b) => a + b);
+        // Greedy packing by the actual height of the next student's complete
+        // row/block. No preferred/minimum count and no last-page balancing.
+        if (artwork != null && pageStudents > 0 &&
+            pageUsed + blockHeight > bodyCapacity) {
           row = writeFooter(row);
           breaks.add(row);
           writeHeader(row);
           row += 5 + headerOffset;
           pageStudents = 0;
+          pageUsed = 0.0;
         }
-        final student = students[i];
         pageStudents++;
+        pageUsed += blockHeight;
         final firstRow = row;
         final style = i.isOdd ? alternate : normal;
         final nameStyle = i.isOdd ? nameAlternate : nameNormal;
         final general = applyExemptions &&
             generalExemption(student, group.annualSubjectIds);
         if (horizontalSubjects) {
-          sheet.setRowHeight(row, gradeHeight);
-          put(row, 0, student.name, nameStyle);
+          sheet.setRowHeight(row, rowHeights.single);
+          put(row, 0, displayName, nameStyle);
           if (general && subjects.isNotEmpty) {
             if (subjects.length > 1) sheet.merge(at(row, 1), at(row, subjects.length));
             put(row, 1, 'اعفاء عام', exemptionStyle);
@@ -784,10 +878,11 @@ class GradeReportExport {
           row++;
           continue;
         }
+        var subjectIndex = 0;
         for (final subject in group.subjects.entries) {
-          sheet.setRowHeight(row, gradeHeight);
+          sheet.setRowHeight(row, rowHeights[subjectIndex++]);
           put(row, 0, '', nameStyle);
-          put(row, 1, subject.value, style);
+          put(row, 1, subject.value, i.isOdd ? subjectAlternate : subjectNormal);
           final values = student.gradesBySubject[subject.key];
           for (var t = 0; t < terms.length; t++) {
             final exemptionColumn = applyExemptions && isFirstRound(terms[t]);
@@ -807,7 +902,7 @@ class GradeReportExport {
         if (row - firstRow > 1) {
           sheet.merge(at(firstRow, 0), at(row - 1, 0));
         }
-        put(firstRow, 0, student.name, nameStyle);
+        put(firstRow, 0, displayName, nameStyle);
         if (design.showsAverage) {
           final col = headers.length - 1;
           if (row - firstRow > 1) sheet.merge(at(firstRow, col), at(row - 1, col));
