@@ -139,9 +139,7 @@ class GradeReportExport {
       text: TextSpan(
         text: design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب',
         style: TextStyle(fontSize: 64, fontWeight: ui.FontWeight.bold,
-          color: ui.Color(design == GradeReportDesign.classic ||
-              design == GradeReportDesign.modern || design == GradeReportDesign.cards
-              ? 0xFFFFFFFF : 0xFF182A24)),
+          color: const ui.Color(0xFFFFFFFF)),
       ),
       textDirection: ui.TextDirection.rtl, textAlign: ui.TextAlign.center,
       maxLines: 1,
@@ -156,6 +154,34 @@ class GradeReportExport {
     picture.dispose();
     if (data == null) throw StateError('تعذر رسم عنوان كشف الدرجات.');
     return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  }
+
+  // Remove transparent padding, not artwork. This also makes the logo and
+  // title use their allotted area instead of scaling a large empty canvas.
+  static img.Image _trimAlpha(img.Image source, {bool horizontalOnly = false}) {
+    final rgba = source.convert(numChannels: 4);
+    var left = rgba.width, right = -1, top = rgba.height, bottom = -1;
+    for (var y = 0; y < rgba.height; y++) {
+      for (var x = 0; x < rgba.width; x++) {
+        if (rgba.getPixel(x, y).a <= 24) continue;
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+    if (right < left || bottom < top) return rgba;
+    if (horizontalOnly) { top = 0; bottom = rgba.height - 1; }
+    return img.copyCrop(rgba, x: left, y: top,
+      width: right - left + 1, height: bottom - top + 1);
+  }
+
+  static img.Image _fitImage(img.Image source, int maxWidth, int maxHeight) {
+    final factor = math.min(maxWidth / source.width, maxHeight / source.height);
+    return img.copyResize(source,
+      width: math.max(1, (source.width * factor).round()),
+      height: math.max(1, (source.height * factor).round()),
+      interpolation: img.Interpolation.linear);
   }
 
   // Keep the original geometric ribbons intact. Replace only the central
@@ -188,72 +214,77 @@ class GradeReportExport {
         width: frame.width, height: bottomHeight);
     final inside = design == GradeReportDesign.classic || design == GradeReportDesign.colorful;
     final extra = inside ? 0 : (frame.height * 0.17).round();
-    final header = img.Image(width: frame.width, height: topHeight + extra, numChannels: 4);
-    img.compositeImage(header, crop, dstY: extra);
-    final logoSize = (frame.height * (inside ? 0.205 : 0.20)).round();
+    final baseHeader = img.Image(width: frame.width, height: topHeight + extra, numChannels: 4);
+    img.compositeImage(baseHeader, crop, dstY: extra);
     final badgeW = (frame.height * (design == GradeReportDesign.colorful ? 0.39 : 0.27)).round();
     final badgeH = (frame.height * (inside ? 0.27 : 0.24)).round();
-    final badgeX = (header.width - badgeW) ~/ 2;
+    final badgeX = (baseHeader.width - badgeW) ~/ 2;
     final badgeY = 0;
     final fill = int.parse(design.tint, radix: 16);
     // An opaque, colour-matched medallion masks the old emblem only.
     // Leave the horizontal title ribbon and surrounding patterns untouched.
-    for (var y = badgeY; y < math.min(badgeY + badgeH, header.height); y++) {
+    for (var y = badgeY; y < math.min(badgeY + badgeH, baseHeader.height); y++) {
       for (var x = badgeX; x < badgeX + badgeW; x++) {
         final nx = (x - badgeX - badgeW / 2) / (badgeW / 2);
         final ny = (y - badgeY - badgeH / 2) / (badgeH / 2);
         if (nx * nx + ny * ny <= 1) {
-          header.setPixelRgba(x, y, (fill >> 16) & 255, (fill >> 8) & 255, fill & 255, 255);
+          baseHeader.setPixelRgba(x, y, (fill >> 16) & 255, (fill >> 8) & 255, fill & 255, 255);
         }
       }
     }
-    final resizedLogo = logo.width >= logo.height
-        ? img.copyResize(logo, width: logoSize, interpolation: img.Interpolation.linear)
-        : img.copyResize(logo, height: logoSize, interpolation: img.Interpolation.linear);
+    // Compress the ribbon background vertically at a fixed aspect budget,
+    // then draw the logo and lettering separately at their natural ratio.
+    // Both artwork bands occupy the entire table width.
+    const canvasWidth = 1800;
+    final headerHeight = design.monochrome ? 230 : 270;
+    final footerHeight = design.monochrome ? 64 : 84;
+    final header = img.copyResize(_trimAlpha(baseHeader, horizontalOnly: true),
+      width: canvasWidth, height: headerHeight, interpolation: img.Interpolation.linear);
+    final bottom = img.copyResize(_trimAlpha(footer),
+      width: canvasWidth, height: footerHeight, interpolation: img.Interpolation.linear);
+    final titleCenter = switch (design) {
+      GradeReportDesign.classic => 0.31,
+      GradeReportDesign.modern => 0.155,
+      GradeReportDesign.colorful => 0.30,
+      GradeReportDesign.print => 0.175,
+      GradeReportDesign.cards => 0.25,
+      GradeReportDesign.statistics => 0.225,
+    };
+    final cy = ((extra + frame.height * titleCenter) /
+        (topHeight + extra) * headerHeight).round();
+    final logoHeight = math.max(50, math.min(108, cy - 27));
+    final resizedLogo = _fitImage(_trimAlpha(logo), 116, logoHeight);
     img.compositeImage(header, resizedLogo,
       dstX: (header.width - resizedLogo.width) ~/ 2,
-      dstY: (badgeH - resizedLogo.height) ~/ 2);
-
+      dstY: 2);
     if (titleArtwork != null) {
       final text = img.decodePng(titleArtwork);
       if (text == null) throw StateError('تعذر قراءة عنوان الكشف.');
-      final titleCenter = switch (design) {
-        GradeReportDesign.classic => 0.31,
-        GradeReportDesign.modern => 0.155,
-        GradeReportDesign.colorful => 0.30,
-        GradeReportDesign.print => 0.175,
-        GradeReportDesign.cards => 0.25,
-        GradeReportDesign.statistics => 0.225,
-      };
-      final maxWidth = (header.width * 0.35).round();
-      final textHeight = (frame.height * 0.078).round();
-      final textWidth = math.min(maxWidth, (textHeight * text.width / text.height).round());
-      final rendered = img.copyResize(text, width: textWidth,
-          height: (textWidth * text.height / text.width).round(),
-          interpolation: img.Interpolation.linear);
-      final cy = extra + (frame.height * titleCenter).round();
-      if (design == GradeReportDesign.cards) {
-        final w = (header.width * 0.44).round(), hh = (frame.height * 0.12).round();
-        final x0 = (header.width - w) ~/ 2, y0 = cy - hh ~/ 2;
-        for (var y = y0; y < y0 + hh; y++) {
-          for (var x = x0; x < x0 + w; x++) {
-            final dx = math.max(0, (x - (x0 + w / 2)).abs() - (w - hh) / 2);
-            final dy = y - cy;
-            if (dx * dx + dy * dy <= hh * hh / 4 && y >= 0 && y < header.height) {
-              header.setPixelRgba(x, y, 8, 126, 145, 255);
-            }
+      // A central solid plaque prevents the enlarged lettering from being
+      // lost against the multicoloured ribbon. Keep the side artwork visible.
+      final w = (canvasWidth * 0.38).round(), hh = design.monochrome ? 54 : 60;
+      final x0 = (canvasWidth - w) ~/ 2, y0 = cy - hh ~/ 2;
+      final plaque = int.parse(design.accentHex, radix: 16);
+      for (var y = math.max(0, y0); y < math.min(header.height, y0 + hh); y++) {
+        for (var x = x0; x < x0 + w; x++) {
+          final dx = math.max(0.0, (x - (x0 + w / 2)).abs() - (w - hh) / 2);
+          final dy = y - cy;
+          if (dx * dx + dy * dy <= hh * hh / 4) {
+            header.setPixelRgba(x, y, (plaque >> 16) & 255,
+              (plaque >> 8) & 255, plaque & 255, 255);
           }
         }
       }
+      final rendered = _fitImage(_trimAlpha(text), w - 36, hh - 12);
       img.compositeImage(header, rendered,
         dstX: (header.width - rendered.width) ~/ 2,
         dstY: (cy - rendered.height ~/ 2).clamp(0, header.height - rendered.height).toInt());
     }
 
     return _GradeArtwork(
-      img.encodePng(header), img.encodePng(footer),
+      img.encodePng(header), img.encodePng(bottom),
       (displayWidth * header.height / header.width).round().clamp(1, 500).toInt(),
-      (displayWidth * footer.height / footer.width).round().clamp(1, 250).toInt(),
+      (displayWidth * bottom.height / bottom.width).round().clamp(1, 250).toInt(),
     );
   }
 
@@ -467,12 +498,13 @@ class GradeReportExport {
 
   // A4 in physical points. Safety allowances are in addition to the margins.
   // The worksheet must fit at 100%, including in mobile print converters.
-  static const _sideMargin = 0.25;
-  static const _verticalMargin = 0.45;
+  static const _sideMargin = 0.14;
+  static const _verticalMargin = 0.22;
+  static const _headerFooterMargin = 0.10;
   static double _printableWidth(bool landscape) =>
-      (landscape ? 841.89 : 595.28) - 2 * _sideMargin * 72 - 28;
+      (landscape ? 841.89 : 595.28) - 2 * _sideMargin * 72 - 20;
   static double _printableHeight(bool landscape) =>
-      (landscape ? 595.28 : 841.89) - 2 * _verticalMargin * 72 - 34;
+      (landscape ? 595.28 : 841.89) - 2 * _verticalMargin * 72 - 28;
 
   // Conservative budget: 8px per character plus 5px padding at 96dpi.
   static List<double> _fitColumns(List<double> preferred, bool landscape) {
@@ -591,7 +623,8 @@ class GradeReportExport {
       topBorder: headerBorder, bottomBorder: headerBorder,
     );
     xls.CellStyle bodyStyle(bool alternate, {bool name = false, bool average = false,
-        bool subject = false, bool outerLeft = false, bool outerRight = false}) {
+        bool subject = false, bool outerLeft = false, bool outerRight = false,
+        bool mergedMiddle = false, bool mergedEnd = false}) {
       final border = xls.Border(
         borderStyle: xls.BorderStyle.Thin,
         borderColorHex: xls.ExcelColor.fromHexString(design.border),
@@ -609,18 +642,28 @@ class GradeReportExport {
             borderColorHex: xls.ExcelColor.fromHexString(design.accentHex)) : border,
         rightBorder: outerRight ? xls.Border(borderStyle: xls.BorderStyle.Medium,
             borderColorHex: xls.ExcelColor.fromHexString(design.accentHex)) : border,
-        topBorder: border, bottomBorder: border,
+        topBorder: mergedMiddle || mergedEnd ? null : border,
+        bottomBorder: mergedMiddle ? null : border,
       );
     }
     final normal = bodyStyle(false), alternate = bodyStyle(true);
     final subjectNormal = bodyStyle(false, subject: true);
     final subjectAlternate = bodyStyle(true, subject: true);
-    final nameNormal = bodyStyle(false, name: true, outerRight: true);
-    final nameAlternate = bodyStyle(true, name: true, outerRight: true);
-    final averageStyle = bodyStyle(false, name: true, average: true, outerLeft: true);
-    final lastNormal = bodyStyle(false, outerLeft: true);
-    final lastAlternate = bodyStyle(true, outerLeft: true);
-    final exemptionStyle = xls.CellStyle(
+    // In an RTL sheet the first logical column is drawn on the right.
+    final nameNormal = bodyStyle(false, name: true, outerLeft: true);
+    final nameAlternate = bodyStyle(true, name: true, outerLeft: true);
+    final averageStyle = bodyStyle(false, name: true, average: true, outerRight: true);
+    final lastNormal = bodyStyle(false, outerRight: true);
+    final lastAlternate = bodyStyle(true, outerRight: true);
+    final nameMiddle = bodyStyle(false, name: true, outerLeft: true, mergedMiddle: true);
+    final nameEnd = bodyStyle(false, name: true, outerLeft: true, mergedEnd: true);
+    final nameAltMiddle = bodyStyle(true, name: true, outerLeft: true, mergedMiddle: true);
+    final nameAltEnd = bodyStyle(true, name: true, outerLeft: true, mergedEnd: true);
+    final averageMiddle = bodyStyle(false, name: true, average: true,
+        outerRight: true, mergedMiddle: true);
+    final averageEnd = bodyStyle(false, name: true, average: true,
+        outerRight: true, mergedEnd: true);
+    xls.CellStyle exemptStyle({bool outer = false, bool middle = false, bool end = false}) => xls.CellStyle(
       bold: true, fontSize: 11,
       fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FF176534'),
       backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : 'FFDDF4E1'),
@@ -628,10 +671,12 @@ class GradeReportExport {
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
-      rightBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
-      topBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
-      bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString(design.border)),
+      rightBorder: xls.Border(borderStyle: outer ? xls.BorderStyle.Medium : xls.BorderStyle.Thin,
+        borderColorHex: xls.ExcelColor.fromHexString(outer ? design.accentHex : design.border)),
+      topBorder: middle || end ? null : headerBorder,
+      bottomBorder: middle ? null : headerBorder,
     );
+    final exemptionStyle = exemptStyle(), lastExemption = exemptStyle(outer: true);
     for (var index = 0; index < classrooms.length; index++) {
       final group = classrooms[index];
       final subjects = group.subjects.entries.toList();
@@ -651,7 +696,7 @@ class GradeReportExport {
         if (design.showsAverage) horizontalSubjects ? 9 : 13,
       ];
       final widths = _fitColumns(preferredWidths, landscape);
-      final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 8)
+      final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 4)
           .floor().clamp(100, 3000).toInt();
       final artwork = frameArtwork == null ? null :
           _prepareArtwork(frameArtwork, decodedLogo!, design, artworkWidth, titleArtwork);
@@ -660,7 +705,7 @@ class GradeReportExport {
       final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 24.0;
       final institutionHeight = artwork != null ? 32.0 : compact ? 46.0 : 58.0;
       const stageHeight = 21.0, headingHeight = 20.0, principalHeight = 24.0;
-      final gradeHeight = horizontalSubjects ? 19.0 : 15.0;
+      final gradeHeight = horizontalSubjects ? 19.0 : 14.0;
       final bodyFontSize = compact ? 10.0 : 11.0;
       // Rotate whole Arabic subject labels, not individual Arabic letters.
       // The tallest label determines header height, not a fixed row count.
@@ -672,10 +717,9 @@ class GradeReportExport {
               (height, term) => math.max(height,
                 _textHeight(term.value, widths[term.key + 2] * 5.25 - 7, 9.0, bold: true))) + 6.0);
       final termHeight = measuredTermHeight.ceilToDouble();
-      // Shrink both dimensions proportionally, preserving the artwork's aspect
-      // ratio, instead of stretching it to fill the entire table width.
-      final headerPixels = artwork == null ? 0 : math.min(artwork.headerHeight, 90);
-      final footerPixels = artwork == null ? 0 : math.min(artwork.footerHeight, 32);
+      // Full-width bands are prepared in their final proportions.
+      final headerPixels = artwork?.headerHeight ?? 0;
+      final footerPixels = artwork?.footerHeight ?? 0;
       final headerBandHeight = artwork == null ? 0.0 : (headerPixels * 0.75 + 4).ceilToDouble();
       final footerBandHeight = artwork == null ? 0.0 : (footerPixels * 0.75 + 4).ceilToDouble();
       final overhead = headerBandHeight + institutionHeight + titleHeight +
@@ -712,7 +756,7 @@ class GradeReportExport {
       );
       sheet.pageMargins = xls.PageMargins(
         left: _sideMargin, right: _sideMargin, top: _verticalMargin, bottom: _verticalMargin,
-        header: 0.2, footer: 0.2,
+        header: _headerFooterMargin, footer: _headerFooterMargin,
       );
       xls.CellIndex at(int row, int col) =>
           xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row);
@@ -736,29 +780,19 @@ class GradeReportExport {
         if (last > first) sheet.merge(at(r, first), at(r, last));
         put(r, first, value, style);
       }
-      void insertBand(Uint8List bytes, int row, int originalHeight, int displayHeight) {
-        final displayWidth = math.max(1,
-          (artworkWidth * displayHeight / originalHeight).round());
-        var x = ((artworkWidth - displayWidth) / 2).round();
-        var column = 0;
-        while (column < widths.length - 1) {
-          final columnPixels = (widths[column] * 7 + 5).round();
-          if (x < columnPixels) break;
-          x -= columnPixels;
-          column++;
-        }
+      void insertBand(Uint8List bytes, int row, int displayHeight) {
         span(row, 0, headers.length - 1, '', info);
         sheet.setRowHeight(row, (displayHeight * 0.75 + 4).ceilToDouble());
         sheet.addImage(xls.ExcelImage(
           imageBytes: bytes, imageType: xls.ExcelImageType.png,
-          anchor: xls.ImageAnchor.fromPixels(column: column, row: row,
-            widthPixels: displayWidth, heightPixels: displayHeight,
-            colOffsetPixels: x, rowOffsetPixels: 2),
+          anchor: xls.ImageAnchor.fromPixels(column: 0, row: row,
+            widthPixels: artworkWidth, heightPixels: displayHeight,
+            colOffsetPixels: 2, rowOffsetPixels: 2),
         ));
       }
       void writeHeader(int pageStart) {
       if (artwork != null) {
-        insertBand(artwork.header, pageStart, artwork.headerHeight, headerPixels);
+        insertBand(artwork.header, pageStart, headerPixels);
       }
 
       final schoolLines = [
@@ -845,7 +879,7 @@ class GradeReportExport {
         span(start, 0, headers.length - 1, label, info);
         sheet.setRowHeight(start, principalHeight);
         if (artwork != null) {
-          insertBand(artwork.footer, start + 1, artwork.footerHeight, footerPixels);
+          insertBand(artwork.footer, start + 1, footerPixels);
           return start + 2;
         }
         return start + 1;
@@ -893,14 +927,17 @@ class GradeReportExport {
           put(row, 0, displayName, nameStyle);
           if (general && subjects.isNotEmpty) {
             if (subjects.length > 1) sheet.merge(at(row, 1), at(row, subjects.length));
-            put(row, 1, 'اعفاء عام', exemptionStyle);
+            put(row, 1, 'اعفاء عام', subjects.length == 1 && !design.showsAverage ? lastExemption : exemptionStyle);
+            for (var col = 2; col <= subjects.length; col++) {
+              put(row, col, '', col == headers.length - 1 ? lastExemption : exemptionStyle);
+            }
           } else {
             for (var j = 0; j < subjects.length; j++) {
               final subject = subjects[j];
               final exempt = applyExemptions && individualExemption(student, subject.key);
               final value = exempt ? 'اعفاء' :
                   student.gradesBySubject[subject.key]?[terms.single] ?? '';
-              put(row, j + 1, value, exempt ? exemptionStyle :
+              put(row, j + 1, value, exempt ? (!design.showsAverage && j == subjects.length - 1 ? lastExemption : exemptionStyle) :
                   (!design.showsAverage && j == subjects.length - 1 ?
                     (i.isOdd ? lastAlternate : lastNormal) : style), numeric: true);
             }
@@ -925,7 +962,7 @@ class GradeReportExport {
                 : exemptionColumn && individualExemption(student, subject.key)
                     ? 'اعفاء'
                     : values?[terms[t]] ?? '';
-            put(row, t + 2, value, value == 'اعفاء' ? exemptionStyle :
+            put(row, t + 2, value, value == 'اعفاء' ? (!design.showsAverage && t == terms.length - 1 ? lastExemption : exemptionStyle) :
                 (!design.showsAverage && t == terms.length - 1 ?
                   (i.isOdd ? lastAlternate : lastNormal) : style), numeric: true);
           }
@@ -937,18 +974,33 @@ class GradeReportExport {
           sheet.merge(at(firstRow, 0), at(row - 1, 0));
         }
         put(firstRow, 0, displayName, nameStyle);
+        // Restore style-only merged cells after merge(), which can discard
+        // their side and bottom borders in the XLSX serializer.
+        for (var rr = firstRow + 1; rr < row; rr++) {
+          final end = rr == row - 1;
+          put(rr, 0, '', i.isOdd ? (end ? nameAltEnd : nameAltMiddle) :
+              (end ? nameEnd : nameMiddle));
+        }
         if (design.showsAverage) {
           final col = headers.length - 1;
           if (row - firstRow > 1) sheet.merge(at(firstRow, col), at(row - 1, col));
           final mean = annualAverage(student, group.annualSubjectIds);
           put(firstRow, col, mean?.toStringAsFixed(1) ?? '', averageStyle, numeric: true);
+          for (var rr = firstRow + 1; rr < row; rr++) {
+            put(rr, col, '', rr == row - 1 ? averageEnd : averageMiddle);
+          }
         }
         if (general) {
           for (final col in firstRoundColumns) {
             if (row - firstRow > 1) {
               sheet.merge(at(firstRow, col), at(row - 1, col));
             }
-            put(firstRow, col, 'اعفاء عام', exemptionStyle);
+            final outer = col == headers.length - 1;
+            put(firstRow, col, 'اعفاء عام', outer ? lastExemption : exemptionStyle);
+            for (var rr = firstRow + 1; rr < row; rr++) {
+              put(rr, col, '', exemptStyle(outer: outer,
+                middle: rr < row - 1, end: rr == row - 1));
+            }
           }
         }
       }
@@ -1056,8 +1108,9 @@ class GradeReportExport {
               'orientation="${landscape ? 'landscape' : 'portrait'}" pageOrder="downThenOver"/>';
           const options = '<printOptions horizontalCentered="1" verticalCentered="0" '
               'headings="0" gridLines="0"/>';
-          const margins = '<pageMargins left="0.25" right="0.25" top="0.45" bottom="0.45" '
-              'header="0.2" footer="0.2"/>';
+          const margins = '<pageMargins left="$_sideMargin" right="$_sideMargin" '
+              'top="$_verticalMargin" bottom="$_verticalMargin" '
+              'header="$_headerFooterMargin" footer="$_headerFooterMargin"/>';
           // Drop conflicting settings and keep worksheet schema order.
           xml = xml.replaceAll(RegExp(r'<(?:printOptions|pageMargins|pageSetup)\b[^>]*(?:/>|>[\s\S]*?</(?:printOptions|pageMargins|pageSetup)>)'), '');
           xml = xml.replaceAll(RegExp(r'<(?:rowBreaks|colBreaks)\b[^>]*(?:/>|>[\s\S]*?</(?:rowBreaks|colBreaks)>)'), '');

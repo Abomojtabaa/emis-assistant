@@ -17,3 +17,8 @@ See lib/grade_report_export.dart and test/grade_report_export_test.dart.
 A4 output sizes physical columns and rows at 100% scale, sets an explicit
 print area per classroom and centers it horizontally, with height-based manual
 row breaks. No tall filler rows are inserted before the principal and footer.
+
+Narrow print margins (0.14 inch left/right, 0.22 inch top/bottom) retain extra
+physical safety allowances. Full-width ribbon images are composed separately
+from the aspect-preserving emblem and title. RTL outside borders and merged
+name-cell border styles are explicitly restored after merging.

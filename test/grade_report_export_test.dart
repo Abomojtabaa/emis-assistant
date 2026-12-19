@@ -421,7 +421,10 @@ void main() {
         double attr(String n) => double.parse(RegExp('$n="([^"]+)"').firstMatch(tag)!.group(1)!);
         width += (attr('width') * 8 + 5) * 0.75 * (attr('max') - attr('min') + 1);
       }
-      expect(width, lessThanOrEqualTo(595.28 - 36));
+      expect(width, lessThanOrEqualTo(595.28 - 2 * 0.14 * 72));
+      expect(sheet, contains('left="0.14" right="0.14"'));
+      expect(sheet, contains('top="0.22" bottom="0.22"'));
+      expect(sheet, contains('header="0.1" footer="0.1"'));
       expect(width, greaterThan(400));
       final breaks = RegExp(r'<brk\b[^>]*\bid="(\d+)"').allMatches(sheet)
           .map((m) => int.parse(m.group(1)!)).toSet();
@@ -433,11 +436,11 @@ void main() {
         expect(ht, lessThan(180));
         height += ht;
         if (breaks.contains(index)) {
-          expect(height, lessThanOrEqualTo(841.89 - 64.8));
+          expect(height, lessThanOrEqualTo(841.89 - 2 * 0.22 * 72));
           height = 0;
         }
       }
-      expect(height, lessThanOrEqualTo(841.89 - 64.8));
+      expect(height, lessThanOrEqualTo(841.89 - 2 * 0.22 * 72));
       final cells = xls.Excel.decodeBytes(bytes)['الأول المتوسط - أ'].rows;
       final footerCount = cells.where((row) => row.any((c) =>
           c?.value.toString() == 'مدير المدرسة: علي حسن محمد')).length;
