@@ -382,4 +382,70 @@ void main() {
       c?.value.toString().startsWith('طالب حسن ') == true)).length, 40);
   });
 
+  test('A4 bounds include all 13 subjects with no tall filler rows', () async {
+    Future<Uint8List> load(String path) async {
+      final data = await rootBundle.load(path);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+    final group = GradeReportClassroom(stage: 'الأول المتوسط', room: 'أ',
+      subjects: {
+        '1': 'التربية الإسلامية', '2': 'اللغة العربية', '3': 'اللغة الانكليزية',
+        '4': 'الرياضيات', '5': 'الكيمياء', '6': 'الفيزياء', '7': 'الأحياء',
+        '8': 'الاجتماعيات', '9': 'التربية الأخلاقية', '10': 'التربية الفنية',
+        '11': 'التربية الرياضية', '12': 'اللغة الفرنسية', '13': 'الحاسوب',
+      });
+    for (var i = 0; i < 40; i++) {
+      group.students['$i'] = GradeReportStudent('$i', 'طالب حسن $i');
+    }
+    final logo = await load(GradeReportExport.decorativeLogoAsset);
+    final frame = await load(GradeReportDesign.modern.frameAsset);
+    for (final horizontal in [true, false]) {
+      final bytes = GradeReportExport.workbook([group], ['معدل النصف الاول'],
+        horizontalSubjects: horizontal, ministryLogo: logo, frameArtwork: frame,
+        titleArtwork: logo, principalName: 'علي حسن محمد', design: GradeReportDesign.modern);
+      final zip = ZipDecoder().decodeBytes(bytes);
+      String xml(String name) => utf8.decode(zip.files.firstWhere((f) => f.name == name).content);
+      final sheet = xml('xl/worksheets/sheet1.xml');
+      final book = xml('xl/workbook.xml');
+      expect(sheet, contains('paperSize="9"'));
+      expect(sheet, contains('orientation="portrait"'));
+      expect(sheet, contains('scale="100"'));
+      expect(sheet, contains('fitToPage="0"'));
+      expect(sheet, contains('horizontalCentered="1"'));
+      expect(sheet, isNot(contains('<colBreaks')));
+      expect(book, contains('name="_xlnm.Print_Area" localSheetId="0"'));
+      expect(book, contains(horizontal ? r'$A$1:$N$' : r'$A$1:$C$'));
+      double width = 0;
+      for (final c in RegExp(r'<col\b[^>]*>').allMatches(sheet)) {
+        final tag = c.group(0)!;
+        double attr(String n) => double.parse(RegExp('$n="([^"]+)"').firstMatch(tag)!.group(1)!);
+        width += (attr('width') * 8 + 5) * 0.75 * (attr('max') - attr('min') + 1);
+      }
+      expect(width, lessThanOrEqualTo(595.28 - 36));
+      expect(width, greaterThan(400));
+      final breaks = RegExp(r'<brk\b[^>]*\bid="(\d+)"').allMatches(sheet)
+          .map((m) => int.parse(m.group(1)!)).toSet();
+      var height = 0.0;
+      for (final r in RegExp(r'<row\b[^>]*>').allMatches(sheet)) {
+        final tag = r.group(0)!;
+        final index = int.parse(RegExp(r'\br="(\d+)"').firstMatch(tag)!.group(1)!);
+        final ht = double.tryParse(RegExp(r'\bht="([^"]+)"').firstMatch(tag)?.group(1) ?? '') ?? 15;
+        expect(ht, lessThan(180));
+        height += ht;
+        if (breaks.contains(index)) {
+          expect(height, lessThanOrEqualTo(841.89 - 64.8));
+          height = 0;
+        }
+      }
+      expect(height, lessThanOrEqualTo(841.89 - 64.8));
+      final cells = xls.Excel.decodeBytes(bytes)['الأول المتوسط - أ'].rows;
+      final footerCount = cells.where((row) => row.any((c) =>
+          c?.value.toString() == 'مدير المدرسة: علي حسن محمد')).length;
+      expect(footerCount, breaks.length + 1);
+      expect(footerCount, lessThan(40));
+      expect(cells.where((row) => row.any((c) =>
+          c?.value.toString().startsWith('طالب حسن ') == true)).length, 40);
+    }
+  });
+
 }

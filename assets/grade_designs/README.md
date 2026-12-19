@@ -13,3 +13,7 @@ the principal from EMIS school information; missing names are marked as
 unavailable, never invented. All grade values remain editable cells.
 
 See lib/grade_report_export.dart and test/grade_report_export_test.dart.
+
+A4 output sizes physical columns and rows at 100% scale, sets an explicit
+print area per classroom and centers it horizontally, with height-based manual
+row breaks. No tall filler rows are inserted before the principal and footer.

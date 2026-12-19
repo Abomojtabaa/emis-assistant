@@ -465,6 +465,44 @@ class GradeReportExport {
     return candidate;
   }
 
+  // A4 in physical points. Safety allowances are in addition to the margins.
+  // The worksheet must fit at 100%, including in mobile print converters.
+  static const _sideMargin = 0.25;
+  static const _verticalMargin = 0.45;
+  static double _printableWidth(bool landscape) =>
+      (landscape ? 841.89 : 595.28) - 2 * _sideMargin * 72 - 28;
+  static double _printableHeight(bool landscape) =>
+      (landscape ? 595.28 : 841.89) - 2 * _verticalMargin * 72 - 34;
+
+  // Conservative budget: 8px per character plus 5px padding at 96dpi.
+  static List<double> _fitColumns(List<double> preferred, bool landscape) {
+    final available = (_printableWidth(landscape) / 0.75 - preferred.length * 5) / 8;
+    final total = preferred.fold<double>(0, (sum, width) => sum + width);
+    if (available <= 0 || total <= 0) {
+      throw StateError('عدد الأعمدة أكبر من مساحة ورقة A4.');
+    }
+    final fitted = preferred.map((width) =>
+        (width * available / total * 100).floorToDouble() / 100).toList();
+    if (fitted.any((width) => width < 2.7)) {
+      throw StateError('عدد الأعمدة كبير جداً لورقة A4. قلل الفصول أو المواد المختارة.');
+    }
+    return fitted;
+  }
+
+  static String _excelColumn(int count) {
+    var n = count;
+    var name = '';
+    while (n > 0) {
+      n--;
+      name = String.fromCharCode(65 + n % 26) + name;
+      n ~/= 26;
+    }
+    return name;
+  }
+
+  static String _xmlText(String value) => value
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
   static List<int> workbook(
     List<GradeReportClassroom> classrooms,
     List<String> terms, {
@@ -499,7 +537,8 @@ class GradeReportExport {
     ];
     final compact = design.monochrome;
     final pageBreaks = <int, List<int>>{};
-    final printScales = <int, int>{};
+    final printAreas = <int, String>{};
+    final printLandscape = <int, bool>{};
     final paleTitle = compact || design == GradeReportDesign.classic ||
         design == GradeReportDesign.colorful || design.showsAverage;
     final headerBorder = xls.Border(borderStyle: xls.BorderStyle.Thin,
@@ -603,37 +642,36 @@ class GradeReportExport {
         else ...['المادة الدراسية', ...terms],
         if (design.showsAverage) 'معدل السعي لجميع المواد',
       ];
-      final widths = <double>[
+      final landscape = !horizontalSubjects && headers.length > 6;
+      final preferredWidths = <double>[
         30,
         if (horizontalSubjects)
           for (var i = 0; i < subjects.length; i++) subjects.length > 8 ? 6.5 : 8.5
         else ...[20.0, for (var i = 0; i < terms.length; i++) terms.length > 5 ? 11.0 : 14.0],
         if (design.showsAverage) horizontalSubjects ? 9 : 13,
       ];
-      final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 4)
+      final widths = _fitColumns(preferredWidths, landscape);
+      final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 8)
           .floor().clamp(100, 3000).toInt();
       final artwork = frameArtwork == null ? null :
           _prepareArtwork(frameArtwork, decodedLogo!, design, artworkWidth, titleArtwork);
       final headerOffset = artwork == null ? 0 : 1;
-      // The separate-term layout is always A4 portrait; the normal layout
-      // retains its previous automatic orientation for many term columns.
-      final landscape = !horizontalSubjects && headers.length > 6;
-      final pageWidth = landscape ? 841.89 : 595.28;
-      final pageHeight = landscape ? 595.28 : 841.89;
+      // Physical dimensions fit A4 without requiring print scaling.
       final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 24.0;
-      final institutionHeight = artwork != null ? 36.0 : compact ? 46.0 : 58.0;
-      const stageHeight = 25.0, headingHeight = 20.0, principalHeight = 28.0;
+      final institutionHeight = artwork != null ? 32.0 : compact ? 46.0 : 58.0;
+      const stageHeight = 21.0, headingHeight = 20.0, principalHeight = 24.0;
       final gradeHeight = horizontalSubjects ? 19.0 : 15.0;
       final bodyFontSize = compact ? 10.0 : 11.0;
       // Rotate whole Arabic subject labels, not individual Arabic letters.
       // The tallest label determines header height, not a fixed row count.
-      final termHeight = horizontalSubjects
+      final measuredTermHeight = horizontalSubjects
           ? math.max(60.0, subjects.fold<double>(0.0,
               (height, subject) => math.max(height, _textWidth(subject.value, 10.0))) + 14.0)
               .clamp(60.0, 400.0).toDouble()
           : math.max(32.0, terms.asMap().entries.fold<double>(0.0,
               (height, term) => math.max(height,
                 _textHeight(term.value, widths[term.key + 2] * 5.25 - 7, 9.0, bold: true))) + 6.0);
+      final termHeight = measuredTermHeight.ceilToDouble();
       // Shrink both dimensions proportionally, preserving the artwork's aspect
       // ratio, instead of stretching it to fill the entire table width.
       final headerPixels = artwork == null ? 0 : math.min(artwork.headerHeight, 90);
@@ -642,12 +680,10 @@ class GradeReportExport {
       final footerBandHeight = artwork == null ? 0.0 : (footerPixels * 0.75 + 4).ceilToDouble();
       final overhead = headerBandHeight + institutionHeight + titleHeight +
           stageHeight + headingHeight + termHeight + principalHeight + footerBandHeight;
-      final printableHeight = pageHeight - 0.9 * 72 - 18;
-      // Scale strictly by paper width, independent of number of students.
-      final widthScale = (((pageWidth - 36) / (artworkWidth * 0.75)) * 95).floor();
-      final printScale = widthScale.clamp(10, 100).toInt();
-      final usableHeight = printableHeight * 100 / printScale;
-      final bodyCapacity = math.max(0.0, usableHeight - overhead - 4);
+      final bodyCapacity = math.max(0.0, _printableHeight(landscape) - overhead - 4);
+      if (artwork != null && bodyCapacity <= 0) {
+        throw StateError('ترويسة الكشف أكبر من المساحة المتاحة في ورقة A4.');
+      }
       final subjectRowHeights = <double>[
         for (final subject in subjects)
           math.max(gradeHeight, _textHeight(subject.value, widths[1] * 5.25 - 7,
@@ -672,10 +708,10 @@ class GradeReportExport {
             ? xls.PageOrientation.landscape
             : xls.PageOrientation.portrait,
         paperSize: xls.PaperSize.a4,
-        fitToPage: artwork == null, fitToWidth: 1, fitToHeight: 0,
+        fitToPage: false, fitToWidth: 1, fitToHeight: 0,
       );
       sheet.pageMargins = xls.PageMargins(
-        left: 0.25, right: 0.25, top: 0.45, bottom: 0.45,
+        left: _sideMargin, right: _sideMargin, top: _verticalMargin, bottom: _verticalMargin,
         header: 0.2, footer: 0.2,
       );
       xls.CellIndex at(int row, int col) =>
@@ -801,19 +837,8 @@ class GradeReportExport {
       double pageUsed = 0.0;
       final printedPrincipal = composeThreePartStudentName(fullName: principalName);
       int writeFooter(int start) {
-        // Keep the footer near the lower edge of the A4 page. Split the
-        // blank spacer into legal Excel row heights; never hide student rows.
-        if (artwork != null) {
-          var remaining = math.max(0.0, bodyCapacity - pageUsed);
-          while (remaining >= 2) {
-            final height = math.min(remaining, 380.0);
-            put(start, 0, '', nameNormal);
-            put(start, headers.length - 1, '', lastNormal);
-            sheet.setRowHeight(start, height);
-            remaining -= height;
-            start++;
-          }
-        }
+        // Signature and decoration immediately follow the last student;
+        // no artificial tall filler rows.
         final label = printedPrincipal.isEmpty
             ? 'مدير المدرسة: الاسم غير متوفر في EMIS'
             : 'مدير المدرسة: $printedPrincipal';
@@ -838,7 +863,13 @@ class GradeReportExport {
           // A vertically merged name can require more than the subject rows.
           if (nameHeight > sum) rowHeights[rowHeights.length - 1] += nameHeight - sum;
         }
+        for (var j = 0; j < rowHeights.length; j++) {
+          rowHeights[j] = rowHeights[j].ceilToDouble();
+        }
         final blockHeight = rowHeights.fold<double>(0, (a, b) => a + b);
+        if (artwork != null && blockHeight > bodyCapacity) {
+          throw StateError('صفوف طالب واحد تتجاوز المساحة المتاحة في ورقة A4. قلل المواد المختارة.');
+        }
         // Greedy packing by the actual height of the next student's complete
         // row/block. No preferred/minimum count and no last-page balancing.
         if (artwork != null && pageStudents > 0 &&
@@ -921,21 +952,23 @@ class GradeReportExport {
           }
         }
       }
-      if (artwork != null) {
-        writeFooter(row);
-        pageBreaks[index + 1] = breaks;
-        printScales[index + 1] = printScale;
-      } else if (principalName.trim().isNotEmpty) {
-        writeFooter(row);
+      if (artwork != null || principalName.trim().isNotEmpty) {
+        row = writeFooter(row);
       }
+      pageBreaks[index + 1] = breaks;
+      printLandscape[index + 1] = landscape;
+      final quotedSheet = sheetName.replaceAll("'", "''");
+      printAreas[index + 1] = "'$quotedSheet'!\$A\$1:\$${_excelColumn(headers.length)}\$$row";
     }
     final bytes = book.encode();
     if (bytes == null || bytes.isEmpty) throw StateError('Excel encoding failed');
-    return _finalizeXlsx(bytes, pageBreaks, printScales);
+    return _finalizeXlsx(bytes, pageBreaks, printAreas, printLandscape);
   }
 
   // The writer omits RTL in serialized sheetView; enforce the XLSX attribute.
-  static List<int> _finalizeXlsx(List<int> bytes, Map<int, List<int>> pageBreaks, Map<int, int> printScales) {
+  static List<int> _finalizeXlsx(List<int> bytes,
+      Map<int, List<int>> pageBreaks, Map<int, String> printAreas,
+      Map<int, bool> printLandscape) {
     final input = ZipDecoder().decodeBytes(bytes);
     final output = Archive();
     final media = <ArchiveFile>[];
@@ -976,6 +1009,25 @@ class GradeReportExport {
         output.addFile(ArchiveFile(file.name, encoded.length, encoded));
         continue;
       }
+      if (file.name == 'xl/workbook.xml') {
+        var xml = utf8.decode(data);
+        final areas = printAreas.entries.map((entry) =>
+          '<definedName name="_xlnm.Print_Area" localSheetId="${entry.key - 1}">'
+          '${_xmlText(entry.value)}</definedName>').join();
+        xml = xml.replaceAll(RegExp(
+          r'<definedName\b[^>]*\bname="_xlnm\.Print_Area"[^>]*>[\s\S]*?</definedName>'), '');
+        if (RegExp(r'<definedNames\s*/>').hasMatch(xml)) {
+          xml = xml.replaceFirst(RegExp(r'<definedNames\s*/>'),
+              '<definedNames>$areas</definedNames>');
+        } else if (xml.contains('</definedNames>')) {
+          xml = xml.replaceFirst('</definedNames>', '$areas</definedNames>');
+        } else {
+          xml = xml.replaceFirst('</sheets>', '</sheets><definedNames>$areas</definedNames>');
+        }
+        final encoded = utf8.encode(xml);
+        output.addFile(ArchiveFile(file.name, encoded.length, encoded));
+        continue;
+      }
       if (RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(file.name)) {
         var xml = utf8.decode(data).replaceAllMapped(RegExp(r'<sheetView\b[^>]*>'), (match) {
           var tag = match.group(0)!;
@@ -987,28 +1039,39 @@ class GradeReportExport {
         final sheetIndex = int.parse(RegExp(r'sheet(\d+)\.xml$').firstMatch(file.name)!.group(1)!);
         final breaks = pageBreaks[sheetIndex];
         if (breaks != null) {
-          final printScale = printScales[sheetIndex]!;
-          xml = xml.replaceAllMapped(RegExp(r'<pageSetUpPr\b[^>]*>'), (m) {
-            var tag = m.group(0)!;
-            if (tag.contains('fitToPage=')) {
-              return tag.replaceAll(RegExp(r'fitToPage="[^"]*"'), 'fitToPage="0"');
-            }
-            final end = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
-            return tag.substring(0, end) + ' fitToPage="0"' + tag.substring(end);
-          });
-          xml = xml.replaceAllMapped(RegExp(r'<pageSetup\b[^>]*>'), (m) {
-            var tag = m.group(0)!.replaceAll(RegExp(r'\s+(?:fitToWidth|fitToHeight|scale)="[^"]*"'), '');
-            final end = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
-            return tag.substring(0, end) + ' scale="$printScale"' + tag.substring(end);
-          });
-          if (breaks.isNotEmpty) {
-            final rows = '<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">' +
-                breaks.map((r) => '<brk id="$r" min="0" max="16383" man="1"/>').join() +
-                '</rowBreaks>';
-            final drawing = xml.indexOf('<drawing ');
-            final at = drawing >= 0 ? drawing : xml.indexOf('</worksheet>');
-            xml = xml.substring(0, at) + rows + xml.substring(at);
+          const setupPr = '<pageSetUpPr fitToPage="0" autoPageBreaks="0"/>';
+          final setupPrPattern = RegExp(r'<pageSetUpPr\b[^>]*(?:/>|>[\s\S]*?</pageSetUpPr>)');
+          if (setupPrPattern.hasMatch(xml)) {
+            xml = xml.replaceFirst(setupPrPattern, setupPr);
+          } else if (RegExp(r'<sheetPr\s*/>').hasMatch(xml)) {
+            xml = xml.replaceFirst(RegExp(r'<sheetPr\s*/>'), '<sheetPr>$setupPr</sheetPr>');
+          } else if (xml.contains('</sheetPr>')) {
+            xml = xml.replaceFirst('</sheetPr>', '$setupPr</sheetPr>');
+          } else {
+            xml = xml.replaceFirstMapped(RegExp(r'<worksheet\b[^>]*>'),
+                (m) => '${m.group(0)}<sheetPr>$setupPr</sheetPr>');
           }
+          final landscape = printLandscape[sheetIndex] == true;
+          final setup = '<pageSetup paperSize="9" scale="100" '
+              'orientation="${landscape ? 'landscape' : 'portrait'}" pageOrder="downThenOver"/>';
+          const options = '<printOptions horizontalCentered="1" verticalCentered="0" '
+              'headings="0" gridLines="0"/>';
+          const margins = '<pageMargins left="0.25" right="0.25" top="0.45" bottom="0.45" '
+              'header="0.2" footer="0.2"/>';
+          // Drop conflicting settings and keep worksheet schema order.
+          xml = xml.replaceAll(RegExp(r'<(?:printOptions|pageMargins|pageSetup)\b[^>]*(?:/>|>[\s\S]*?</(?:printOptions|pageMargins|pageSetup)>)'), '');
+          xml = xml.replaceAll(RegExp(r'<(?:rowBreaks|colBreaks)\b[^>]*(?:/>|>[\s\S]*?</(?:rowBreaks|colBreaks)>)'), '');
+          final rowBreaks = breaks.isEmpty ? '' :
+            '<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">' +
+            breaks.map((r) => '<brk id="$r" min="0" max="16383" man="1"/>').join() +
+            '</rowBreaks>';
+          final tail = RegExp(r'<(?:headerFooter|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b').firstMatch(xml);
+          final at = tail?.start ?? xml.indexOf('</worksheet>');
+          xml = xml.substring(0, at) + options + margins + setup + xml.substring(at);
+          final afterHeader = xml.indexOf('</headerFooter>');
+          final breakAt = afterHeader >= 0 ? afterHeader + '</headerFooter>'.length :
+              xml.indexOf(setup) + setup.length;
+          xml = xml.substring(0, breakAt) + rowBreaks + xml.substring(breakAt);
         }
         final encoded = utf8.encode(xml);
         output.addFile(ArchiveFile(file.name, encoded.length, encoded));
