@@ -577,14 +577,33 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
           ? (year.single['displayName'] ?? year.single['label'] ??
               year.single['name'] ?? year.single['text'] ?? '').toString()
           : '';
+      String principalName = '';
+      setState(() => status = 'جاري استيراد اسم مدير المدرسة من EMIS...');
+      try {
+        final school = _unwrap(await _get(
+          '/school/getschoolinformation/${Uri.encodeComponent(widget.schoolId)}',
+        ).timeout(const Duration(seconds: 20)));
+        if (school is Map) {
+          principalName = GradeReportExport.principalFromSchoolInformation(school);
+        }
+      } catch (_) {
+        // Export grades even if the school information endpoint is unavailable.
+      }
+      if (!mounted) return;
       final saved = await GradeReportExport.save(groups, terms,
         exemptionsEnabled: enableExemptions, design: design,
-        schoolName: widget.schoolName, academicYear: academicYear);
+        schoolName: widget.schoolName, academicYear: academicYear, principalName: principalName);
       if (!mounted) return;
       setState(() => status = saved
           ? 'تم حفظ كشف الدرجات بنجاح ($count طالب / ${groups.length} شعبة).'
           : 'تم إلغاء حفظ الملف.');
-      if (saved) _show(status, Colors.green);
+      if (saved) {
+        if (principalName.isEmpty) {
+          _show('تم حفظ الكشف، لكن اسم مدير المدرسة غير متوفر في EMIS.', Colors.orange);
+        } else {
+          _show(status, Colors.green);
+        }
+      }
     } on StateError catch (e) {
       if (!mounted) return;
       setState(() {

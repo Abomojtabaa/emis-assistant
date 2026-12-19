@@ -206,7 +206,7 @@ void main() {
       final bytes = GradeReportExport.workbook(
         [group], ['امتحان الدور الأول'], design: design,
         exemptionsEnabled: true, schoolName: 'مدرسة الاختبار',
-        ministryLogo: logo, frameArtwork: frame,
+        ministryLogo: logo, frameArtwork: frame, principalName: 'علي حسن محمد',
       );
       final zip = ZipDecoder().decodeBytes(bytes);
       final media = zip.files.where((f) => f.isFile && f.name.startsWith('xl/media/')).toList();
@@ -225,8 +225,52 @@ void main() {
       expect(cell(4, 0).toString(), 'اسم الطالب');
       expect(cell(6, 0).toString(), 'أحمد');
       expect(cell(6, 2).toString(), 'اعفاء عام');
-      expect(cell(8, 0).toString(), contains('غير رسمي'));
+      expect(cell(8, 0).toString(), 'مدير المدرسة: علي حسن محمد');
     }
+  });
+
+  test('principal name uses EMIS school-information fields without inventing values', () {
+    expect(GradeReportExport.principalFromSchoolInformation({
+      'schoolPrincipalName': 'علي حسن محمد',
+    }), 'علي حسن محمد');
+    expect(GradeReportExport.principalFromSchoolInformation({
+      'director': {'firstName': 'علي', 'fatherName': 'حسن', 'grandFatherName': 'محمد'},
+    }), 'علي حسن محمد');
+    expect(GradeReportExport.principalFromSchoolInformation({'principal': 99}), '');
+    expect(GradeReportExport.principalFromSchoolInformation({'name': 'مدرسة الاختبار'}), '');
+  });
+
+  test('long decorated sheet has manual page breaks and repeats principal and header', () async {
+    Future<Uint8List> load(String path) async {
+      final data = await rootBundle.load(path);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+    final group = GradeReportClassroom(
+      stage: 'الرابع العلمي', room: 'أ',
+      subjects: {for (var i = 0; i < 12; i++) '$i': 'مادة $i'},
+    );
+    for (var i = 0; i < 12; i++) {
+      final student = GradeReportStudent('$i', 'طالب $i');
+      student.gradesBySubject['0'] = {'امتحان الدور الأول': '78'};
+      group.students[student.id] = student;
+    }
+    final bytes = GradeReportExport.workbook([group], ['امتحان الدور الأول'],
+      ministryLogo: await load(GradeReportExport.decorativeLogoAsset),
+      frameArtwork: await load(GradeReportDesign.classic.frameAsset),
+      principalName: 'علي حسن محمد');
+    final zip = ZipDecoder().decodeBytes(bytes);
+    final sheetXml = utf8.decode(zip.files.firstWhere(
+        (f) => f.name == 'xl/worksheets/sheet1.xml').content);
+    expect(sheetXml, contains('<rowBreaks'));
+    expect(sheetXml, contains('scale="'));
+    final book = xls.Excel.decodeBytes(bytes);
+    final rows = book['الرابع العلمي - أ'].rows;
+    final names = rows.where((row) => row.any(
+      (cell) => cell?.value.toString() == 'مدير المدرسة: علي حسن محمد')).length;
+    final headers = rows.where((row) => row.any(
+      (cell) => cell?.value.toString() == 'اسم الطالب')).length;
+    expect(names, greaterThan(1));
+    expect(headers, names);
   });
 
 }
