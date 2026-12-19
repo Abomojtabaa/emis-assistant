@@ -44,6 +44,9 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
   bool loadingCatalog = false;
   bool allStagesAndSubjects = false;
   bool exemptionsEnabled = false;
+  bool separateTerms = false;
+  Set<String>? selectedRooms;
+  final Map<String, List<Map<String, dynamic>>> _roomCache = {};
   GradeReportDesign selectedDesign = GradeReportDesign.classic;
   bool running = false;
   String? error;
@@ -174,6 +177,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
   }
 
   Future<void> _setAllStagesAndSubjects(bool enabled) async {
+    selectedRooms = null;
     if (!enabled) {
       setState(() {
         allStagesAndSubjects = false;
@@ -237,6 +241,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         final ids =
             values.map((x) => idsByLabel[x]).whereType<String>().toSet();
         setState(() {
+          selectedRooms = null;
           selectedStages
             ..clear()
             ..addAll(ids);
@@ -247,6 +252,70 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         });
         await _loadSubjectsForStages(ids);
       },
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _roomsForSubject(String stageId, String subjectId) async {
+    final key = '$stageId:$subjectId';
+    if (_roomCache.containsKey(key)) return _roomCache[key]!;
+    var rooms = AppCore.getSessionRooms(stageId, subjectId);
+    if (rooms.isEmpty) {
+      final raw = await _get(
+        '/selectoption/getClassRooms?stageId=${Uri.encodeQueryComponent(stageId)}'
+        '&schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
+        '&subjectId=${Uri.encodeQueryComponent(subjectId)}',
+      ).timeout(const Duration(seconds: 30));
+      if (_unwrap(raw) is! List) {
+        throw StateError('تعذر استيراد شعب الصف ${_stageLabel(stageId)}.');
+      }
+      rooms = _maps(raw);
+    }
+    _roomCache[key] = rooms;
+    return rooms;
+  }
+
+  Future<void> _chooseRooms() async {
+    if (running || loadingCatalog || selectedStages.isEmpty) return;
+    setState(() { loadingCatalog = true; error = null; });
+    final ids = <String, String>{};
+    try {
+      await _loadSubjectsForStages(selectedStages);
+      for (final subject in _selectedStageSubjects) {
+        final stageId = '${subject['_stageId']}';
+        final rooms = await _roomsForSubject(stageId, _id(subject));
+        for (final room in rooms) {
+          final roomId = _id(room).trim();
+          if (roomId.isEmpty) continue;
+          ids['$stageId:$roomId'] = '${_stageLabel(stageId)} — ${_label(room)}';
+        }
+      }
+      if (!mounted) return;
+      if (ids.isEmpty) {
+        _show('لا توجد شعب متاحة للصفوف المختارة.', Colors.orange);
+        return;
+      }
+    } catch (_) {
+      if (mounted) _show('تعذر تحميل الشعب من EMIS. أعد المحاولة.', Colors.red);
+      return;
+    } finally {
+      if (mounted) setState(() => loadingCatalog = false);
+    }
+    if (!mounted) return;
+    final labels = <String, String>{};
+    for (final entry in ids.entries) {
+      var label = entry.value;
+      if (labels.containsKey(label)) label = '$label (${entry.key})';
+      labels[label] = entry.key;
+    }
+    await _multiChoice(
+      title: 'اختيار شعبة أو عدة شعب',
+      items: labels.keys.toList(),
+      selected: labels.entries.where((e) =>
+          selectedRooms == null || selectedRooms!.contains(e.value)).map((e) => e.key).toSet(),
+      allLabel: 'اختيار كل الشعب',
+      onApply: (values) => setState(() {
+        selectedRooms = values.map((v) => labels[v]!).toSet();
+      }),
     );
   }
 
@@ -430,6 +499,12 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
     final subjects = allStageSubjects.where((s) =>
         selectedSubjects.contains('${s['_stageId']}:${_id(s)}')).toList();
     final enableExemptions = exemptionsEnabled;
+    final split = separateTerms;
+    final roomFilter = selectedRooms == null ? null : Set<String>.from(selectedRooms!);
+    if (roomFilter != null && roomFilter.isEmpty) {
+      _show('اختر شعبة واحدة على الأقل.', Colors.orange);
+      return;
+    }
     final design = selectedDesign;
     final needsExemptions = enableExemptions &&
         terms.any(GradeReportExport.isFirstRound);
@@ -498,18 +573,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         // Missing annual metadata means general exemption cannot be proven.
         if (!isSelected && annualExams.isEmpty) continue;
         // Same per-subject room catalog and classroomId filter as GradeEntryScreen.
-        var rooms = AppCore.getSessionRooms(stageId, subjectId);
-        if (rooms.isEmpty) {
-          final rawRooms = await _get(
-            '/selectoption/getClassRooms?stageId=${Uri.encodeQueryComponent(stageId)}'
-            '&schoolId=${Uri.encodeQueryComponent(widget.schoolId)}'
-            '&subjectId=${Uri.encodeQueryComponent(subjectId)}',
-          ).timeout(const Duration(seconds: 60));
-          if (_unwrap(rawRooms) is! List) {
-            throw StateError('تعذر قراءة قائمة الشعب للصف ${_stageLabel(stageId)}.');
-          }
-          rooms = _maps(rawRooms);
-        }
+        final rooms = await _roomsForSubject(stageId, subjectId);
         if (rooms.isEmpty) {
           if (!isSelected) continue;
           throw StateError('لا توجد شعب متاحة للمادة ${_label(subject)} / ${_stageLabel(stageId)}.');
@@ -523,6 +587,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
           }
           if (!seenRooms.add(roomId)) continue;
           final key = '$stageId:$roomId';
+          if (roomFilter != null && !roomFilter.contains(key)) continue;
           if (!isSelected && !classrooms.containsKey(key)) continue;
           final group = classrooms.putIfAbsent(key, () => GradeReportClassroom(
             stage: _stageLabel(stageId),
@@ -590,19 +655,36 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         // Export grades even if the school information endpoint is unavailable.
       }
       if (!mounted) return;
-      final saved = await GradeReportExport.save(groups, terms,
-        exemptionsEnabled: enableExemptions, design: design,
-        schoolName: widget.schoolName, academicYear: academicYear, principalName: principalName);
-      if (!mounted) return;
-      setState(() => status = saved
-          ? 'تم حفظ كشف الدرجات بنجاح ($count طالب / ${groups.length} شعبة).'
-          : 'تم إلغاء حفظ الملف.');
-      if (saved) {
-        if (principalName.isEmpty) {
-          _show('تم حفظ الكشف، لكن اسم مدير المدرسة غير متوفر في EMIS.', Colors.orange);
-        } else {
-          _show(status, Colors.green);
+      final batches = split ? terms.map((term) => [term]).toList() : [terms];
+      var savedCount = 0;
+      for (final batch in batches) {
+        if (!mounted) return;
+        setState(() => status = split
+            ? 'جاري حفظ الفصل ${savedCount + 1} من ${batches.length}: ${batch.single}'
+            : 'جاري حفظ كشف الدرجات...');
+        try {
+          final saved = await GradeReportExport.save(groups, batch,
+            horizontalSubjects: split, exemptionsEnabled: enableExemptions, design: design,
+            schoolName: widget.schoolName, academicYear: academicYear, principalName: principalName);
+          if (!saved) break;
+          savedCount++;
+        } catch (_) {
+          if (savedCount == 0) rethrow;
+          if (!mounted) return;
+          setState(() => status = 'تم حفظ $savedCount من ${batches.length} ملفات؛ تعذر حفظ البقية.');
+          _show(status, Colors.orange);
+          return;
         }
+      }
+      if (!mounted) return;
+      setState(() => status = savedCount == batches.length
+          ? 'تم حفظ $savedCount ملف Excel ($count طالب / ${groups.length} شعبة).'
+          : 'تم حفظ $savedCount من ${batches.length} ملفات؛ ألغي حفظ البقية.');
+      if (savedCount > 0) {
+        _show(principalName.isEmpty
+            ? '$status اسم مدير المدرسة غير متوفر في EMIS.'
+            : status, savedCount == batches.length && principalName.isNotEmpty
+                ? Colors.green : Colors.orange);
       }
     } on StateError catch (e) {
       if (!mounted) return;
@@ -972,6 +1054,37 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                           ),
                         ),
                       ],
+                      if (widget.exportMode) ...[
+                        const SizedBox(height: 10),
+                        Card(
+                          elevation: 0,
+                          child: CheckboxListTile(
+                            value: exemptionsEnabled,
+                            onChanged: running ? null : (v) =>
+                                setState(() => exemptionsEnabled = v == true),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: blueNeon,
+                            title: const Text('المدرسة مشمولة بالاعفاء العام والفردي',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: const Text(
+                              'عند التأشير تطبق قواعد الإعفاء العام والفردي باستثناء الصفين الثالث والسادس.',
+                            ),
+                          ),
+                        ),
+                        Card(
+                          elevation: 0,
+                          child: CheckboxListTile(
+                            value: separateTerms,
+                            onChanged: running ? null : (v) =>
+                                setState(() => separateTerms = v == true),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: blueNeon,
+                            title: const Text('فصل الفصول الدراسية',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: const Text('ملف مستقل لكل فصل، والمواد أعمدة أفقية وصف واحد لكل طالب.'),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       _choiceButton(
                         label: 'الصف الدراسي',
@@ -984,6 +1097,18 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                         textColor: textColor,
                         onTap: _chooseStages,
                       ),
+                      if (widget.exportMode) ...[
+                        const SizedBox(height: 10),
+                        _choiceButton(
+                          label: 'الشعبة الدراسية',
+                          value: selectedRooms == null ? 'كل الشعب (افتراضي)' :
+                            selectedRooms!.isEmpty ? 'اختر شعبة أو عدة شعب' : '${selectedRooms!.length} شعبة مختارة',
+                          icon: Icons.groups_rounded,
+                          enabled: !running && !loadingCatalog && selectedStages.isNotEmpty,
+                          isDark: isDark, textColor: textColor,
+                          onTap: _chooseRooms,
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       _choiceButton(
                         label: 'المادة الدراسية',
@@ -1084,22 +1209,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               ),
                             ),
                           ),
-                        const SizedBox(height: 10),
-                        Card(
-                          elevation: 0,
-                          child: CheckboxListTile(
-                            value: exemptionsEnabled,
-                            onChanged: running ? null : (v) =>
-                                setState(() => exemptionsEnabled = v == true),
-                            controlAffinity: ListTileControlAffinity.leading,
-                            activeColor: blueNeon,
-                            title: const Text('المدرسة مشمولة بالاعفاء العام والفردي',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: const Text(
-                              'عند التأشير تطبق قواعد الإعفاء العام والفردي باستثناء الصفين الثالث والسادس.',
-                            ),
-                          ),
-                        ),
+
                       ],
                       const SizedBox(height: 16),
                       if (widget.exportMode)

@@ -225,7 +225,7 @@ void main() {
       expect(cell(4, 0).toString(), 'اسم الطالب');
       expect(cell(6, 0).toString(), 'أحمد');
       expect(cell(6, 2).toString(), 'اعفاء عام');
-      expect(cell(8, 0).toString(), 'مدير المدرسة: علي حسن محمد');
+      expect(sheet.rows.any((r) => r.any((cell) => cell?.value.toString() == 'مدير المدرسة: علي حسن محمد')), isTrue);
     }
   });
 
@@ -271,6 +271,35 @@ void main() {
       (cell) => cell?.value.toString() == 'اسم الطالب')).length;
     expect(names, greaterThan(1));
     expect(headers, names);
+    expect(names, lessThan(group.students.length));
+    expect(zip.files.where((f) => f.isFile && f.name.startsWith('xl/media/')).length, 2);
+  });
+
+  test('separated term uses one row per student and horizontal subjects', () {
+    const term = 'امتحان الدور الأول';
+    final group = GradeReportClassroom(stage: 'الرابع العلمي', room: 'أ',
+      subjects: {'a': 'العربية', 'b': 'العلوم'});
+    final s = GradeReportStudent('1', 'أحمد');
+    s.annualGrades.addAll({'a': '90', 'b': '60'});
+    s.gradesBySubject['a'] = {term: '70'};
+    s.gradesBySubject['b'] = {term: '80'};
+    group.students[s.id] = s;
+    final bytes = GradeReportExport.workbook([group], [term],
+        horizontalSubjects: true, exemptionsEnabled: true);
+    final sheet = xls.Excel.decodeBytes(bytes)['الرابع العلمي - أ'];
+    dynamic value(int r, int c) => sheet.cell(xls.CellIndex.indexByColumnRow(
+        rowIndex: r, columnIndex: c)).value;
+    expect(value(3, 1).toString(), term);
+    expect(value(4, 1).toString(), 'العربية');
+    expect(value(4, 2).toString(), 'العلوم');
+    expect(value(5, 0).toString(), 'أحمد');
+    expect(value(5, 1).toString(), 'اعفاء');
+    expect(value(5, 2).toString(), '80');
+    s.annualGrades['b'] = '80';
+    final general = xls.Excel.decodeBytes(GradeReportExport.workbook([group],
+        [term], horizontalSubjects: true, exemptionsEnabled: true));
+    expect(general['الرابع العلمي - أ'].cell(xls.CellIndex.indexByColumnRow(
+        rowIndex: 5, columnIndex: 1)).value.toString(), 'اعفاء عام');
   });
 
 }
