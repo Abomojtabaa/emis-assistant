@@ -41,7 +41,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
 
   bool loadingCatalog = false;
   bool allStagesAndSubjects = false;
-  bool primarySchool = false;
+  bool exemptionsEnabled = false;
   bool running = false;
   String? error;
   String status = 'تم استيراد بيانات الصفوف والمواد والفصول الدراسية مسبقاً.';
@@ -426,8 +426,8 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
     final allStageSubjects = _selectedStageSubjects;
     final subjects = allStageSubjects.where((s) =>
         selectedSubjects.contains('${s['_stageId']}:${_id(s)}')).toList();
-    final isPrimary = primarySchool;
-    final needsExemptions = !isPrimary &&
+    final enableExemptions = exemptionsEnabled;
+    final needsExemptions = enableExemptions &&
         terms.any(GradeReportExport.isFirstRound);
     if (terms.isEmpty || subjects.isEmpty) {
       _show('لا توجد مواد أو فصول مطابقة للاختيارات.', Colors.orange);
@@ -568,7 +568,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
         return;
       }
       setState(() => status = 'جاري إنشاء ملف Excel (${groups.length} شعبة)...');
-      final saved = await GradeReportExport.save(groups, terms, primarySchool: isPrimary);
+      final saved = await GradeReportExport.save(groups, terms, exemptionsEnabled: enableExemptions);
       if (!mounted) return;
       setState(() => status = saved
           ? 'تم حفظ كشف الدرجات بنجاح ($count طالب / ${groups.length} شعبة).'
@@ -1022,15 +1022,15 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                         Card(
                           elevation: 0,
                           child: CheckboxListTile(
-                            value: primarySchool,
+                            value: exemptionsEnabled,
                             onChanged: running ? null : (v) =>
-                                setState(() => primarySchool = v == true),
+                                setState(() => exemptionsEnabled = v == true),
                             controlAffinity: ListTileControlAffinity.leading,
                             activeColor: blueNeon,
-                            title: const Text('مدرسة ابتدائية',
+                            title: const Text('المدرسة مشمولة بالاعفاء العام والفردي',
                               style: TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: const Text(
-                              'عند التأشير لا تطبق قواعد الإعفاء العام والفردي.',
+                              'عند التأشير تطبق قواعد الإعفاء العام والفردي باستثناء الصفين الثالث والسادس.',
                             ),
                           ),
                         ),

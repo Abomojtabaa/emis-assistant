@@ -193,7 +193,7 @@ class GradeReportExport {
   static List<int> workbook(
     List<GradeReportClassroom> classrooms,
     List<String> terms, {
-    bool primarySchool = false,
+    bool exemptionsEnabled = false,
   }) {
     if (classrooms.isEmpty || terms.isEmpty) {
       throw StateError('لا توجد بيانات لإنشاء كشف الدرجات.');
@@ -302,7 +302,7 @@ class GradeReportExport {
           final byName = a.name.compareTo(b.name);
           return byName != 0 ? byName : a.id.compareTo(b.id);
         });
-      final applyExemptions = !primarySchool &&
+      final applyExemptions = exemptionsEnabled &&
           !isMinisterialStage(group.stage) && firstRoundColumns.isNotEmpty;
       var row = 4;
       for (var i = 0; i < students.length; i++) {
@@ -351,9 +351,9 @@ class GradeReportExport {
   static Future<bool> save(
     List<GradeReportClassroom> classrooms,
     List<String> terms, {
-    bool primarySchool = false,
+    bool exemptionsEnabled = false,
   }) async {
-    final bytes = workbook(classrooms, terms, primarySchool: primarySchool);
+    final bytes = workbook(classrooms, terms, exemptionsEnabled: exemptionsEnabled);
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '');
     final path = await EmisFileStorage.saveBytes(
       dialogTitle: 'حفظ كشف الدرجات Excel',

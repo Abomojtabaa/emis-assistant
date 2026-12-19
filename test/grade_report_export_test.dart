@@ -79,7 +79,7 @@ void main() {
     expect(GradeReportExport.isFirstRound('امتحان الدور الثاني'), isFalse);
   });
 
-  test('workbook only replaces first round and respects primary/ministry', () {
+  test('workbook only replaces first round when enabled and respects ministry', () {
     const annual = 'معدل السعي السنوي';
     const firstRound = 'امتحان الدور الأول';
     const secondRound = 'امتحان الدور الثاني';
@@ -111,7 +111,7 @@ void main() {
     const stage = 'الرابع العلمي';
     final g = group(stage);
     final book = xls.Excel.decodeBytes(
-      GradeReportExport.workbook([g], [annual, firstRound, secondRound]),
+      GradeReportExport.workbook([g], [annual, firstRound, secondRound], exemptionsEnabled: true),
     );
     expect(value(book, stage, 4, 3).toString(), 'اعفاء عام');
     expect(value(book, stage, 5, 3), isNull);
@@ -119,14 +119,19 @@ void main() {
     expect(value(book, stage, 4, 4), isA<xls.IntCellValue>());
     expect(value(book, stage, 6, 3).toString(), 'اعفاء');
     expect(value(book, stage, 7, 3).toString(), 'اعفاء');
-    final primary = xls.Excel.decodeBytes(
-      GradeReportExport.workbook([g], [firstRound], primarySchool: true),
+    final disabled = xls.Excel.decodeBytes(
+      GradeReportExport.workbook([g], [firstRound], exemptionsEnabled: false),
     );
-    expect(value(primary, stage, 4, 2), isA<xls.IntCellValue>());
-    expect(value(primary, stage, 7, 2), isA<xls.IntCellValue>());
+    expect(value(disabled, stage, 4, 2), isA<xls.IntCellValue>());
+    expect(value(disabled, stage, 7, 2), isA<xls.IntCellValue>());
+    final defaultBook = xls.Excel.decodeBytes(
+      GradeReportExport.workbook([g], [firstRound]),
+    );
+    expect(value(defaultBook, stage, 4, 2), isA<xls.IntCellValue>());
+    expect(value(defaultBook, stage, 7, 2), isA<xls.IntCellValue>());
     for (final name in ['الثالث المتوسط', 'السادس الإعدادي']) {
       final excluded = xls.Excel.decodeBytes(
-        GradeReportExport.workbook([group(name)], [firstRound]),
+        GradeReportExport.workbook([group(name)], [firstRound], exemptionsEnabled: true),
       );
       expect(value(excluded, name, 4, 2), isA<xls.IntCellValue>());
       expect(value(excluded, name, 7, 2), isA<xls.IntCellValue>());
