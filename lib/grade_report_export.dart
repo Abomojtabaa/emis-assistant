@@ -89,7 +89,7 @@ class GradeReportExport {
 
   static bool individualExemption(GradeReportStudent student, String subjectId) {
     final n = _validAnnual(student.annualGrades[subjectId]);
-    return n != null && n > 90;
+    return n != null && n >= 90;
   }
 
 

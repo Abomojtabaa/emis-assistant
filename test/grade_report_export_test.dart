@@ -62,6 +62,8 @@ void main() {
     expect(GradeReportExport.generalExemption(s, ['a', 'b']), isFalse);
     expect(GradeReportExport.individualExemption(s, 'b'), isTrue);
     s.annualGrades['b'] = '90';
+    expect(GradeReportExport.individualExemption(s, 'b'), isTrue);
+    s.annualGrades['b'] = '89.9';
     expect(GradeReportExport.individualExemption(s, 'b'), isFalse);
     s.annualGrades['b'] = 'غ';
     expect(GradeReportExport.generalExemption(s, ['a', 'b']), isFalse);
@@ -115,7 +117,7 @@ void main() {
     expect(value(book, stage, 5, 3), isNull);
     expect(value(book, stage, 4, 2), isA<xls.IntCellValue>());
     expect(value(book, stage, 4, 4), isA<xls.IntCellValue>());
-    expect(value(book, stage, 6, 3), isA<xls.IntCellValue>());
+    expect(value(book, stage, 6, 3).toString(), 'اعفاء');
     expect(value(book, stage, 7, 3).toString(), 'اعفاء');
     final primary = xls.Excel.decodeBytes(
       GradeReportExport.workbook([g], [firstRound], primarySchool: true),
