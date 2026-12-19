@@ -1,8 +1,6 @@
 # Grade report artwork
 
-Reserved directory for the six transparent report frames and the optional decorative emblem selected for the Excel grade designs.
-
-Expected files (PNG with alpha transparency):
+The six original transparent PNG frames and the user-selected decorative emblem are bundled in the application. The original files are preserved unchanged.
 
 - classic_frame.png
 - modern_frame.png
@@ -12,6 +10,8 @@ Expected files (PNG with alpha transparency):
 - statistics_frame.png
 - ministry_logo_decorative.png
 
-The generated decorative emblem is not an authenticated Ministry of Education emblem. Keep the original `assets/archive/ministry_logo.png` unchanged. Do not represent the generated artwork as an official government seal.
+Each design now loads its matching frame and the decorative emblem from this directory. The exporter crops the frame into separate transparent header and footer bands, removes the middle portion of the header to avoid a duplicate emblem, and places the selected emblem at the centre. Both bands occupy reserved worksheet rows, so the artwork does not overlap editable student and grade cells. The design selector displays the actual frame thumbnail.
 
-The directory is registered in pubspec.yaml. The PNG files must be uploaded before the exporter is wired to them; this commit does not contain the PNGs or change the current exporter.
+The decorative emblem is artwork, not an authenticated Ministry of Education seal. The report identifies itself as an unofficial EMIS Assistant design. The original assets/archive/ministry_logo.png remains unchanged for other features.
+
+The asset directory is registered in pubspec.yaml. See lib/grade_report_export.dart and test/grade_report_export_test.dart.

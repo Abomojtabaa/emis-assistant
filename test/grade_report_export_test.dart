@@ -1,10 +1,14 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:archive/archive.dart';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iraq_emis/grade_report_export.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final exams = <Map<String, dynamic>>[
     {'id': 1}, {'id': 2},
     {'id': 3, 'type': {'operation': 'AVERAGE', 'dependsOn': [1, 2]}},
@@ -179,6 +183,50 @@ void main() {
     }
     student.annualGrades.remove('c');
     expect(GradeReportExport.annualAverage(student, group.annualSubjectIds), isNull);
+  });
+
+  test('bundled frames and selected emblem are embedded in every decorated design', () async {
+    Future<Uint8List> load(String path) async {
+      final data = await rootBundle.load(path);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+    final logo = await load(GradeReportExport.decorativeLogoAsset);
+    expect(img.decodePng(logo), isNotNull);
+    final group = GradeReportClassroom(
+      stage: 'الرابع العلمي', room: 'أ',
+      subjects: {'a': 'العربية', 'b': 'العلوم'},
+    );
+    final student = GradeReportStudent('1', 'أحمد');
+    student.annualGrades.addAll({'a': '90', 'b': '90'});
+    student.gradesBySubject['a'] = {'امتحان الدور الأول': '78'};
+    student.gradesBySubject['b'] = {'امتحان الدور الأول': '79'};
+    group.students[student.id] = student;
+    for (final design in GradeReportDesign.values) {
+      final frame = await load(design.frameAsset);
+      final bytes = GradeReportExport.workbook(
+        [group], ['امتحان الدور الأول'], design: design,
+        exemptionsEnabled: true, schoolName: 'مدرسة الاختبار',
+        ministryLogo: logo, frameArtwork: frame,
+      );
+      final zip = ZipDecoder().decodeBytes(bytes);
+      final media = zip.files.where((f) => f.isFile && f.name.startsWith('xl/media/')).toList();
+      expect(media.length, greaterThanOrEqualTo(2), reason: design.name);
+      for (final file in media.where((f) => f.name.endsWith('.png'))) {
+        expect(img.decodePng(file.content), isNotNull);
+      }
+      final drawing = zip.files.where((f) => f.name.startsWith('xl/drawings/drawing') && f.name.endsWith('.xml'));
+      expect(drawing, isNotEmpty);
+      final book = xls.Excel.decodeBytes(bytes);
+      final sheet = book['الرابع العلمي - أ'];
+      dynamic cell(int row, int col) => sheet.cell(
+        xls.CellIndex.indexByColumnRow(rowIndex: row, columnIndex: col),
+      ).value;
+      expect(cell(1, 0).toString(), contains('وزارة التربية'));
+      expect(cell(4, 0).toString(), 'اسم الطالب');
+      expect(cell(6, 0).toString(), 'أحمد');
+      expect(cell(6, 2).toString(), 'اعفاء عام');
+      expect(cell(8, 0).toString(), contains('غير رسمي'));
+    }
   });
 
 }

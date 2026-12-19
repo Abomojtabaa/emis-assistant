@@ -25,6 +25,7 @@ enum GradeReportDesign {
   String get accentHex => accent.toRadixString(16).padLeft(8, '0').toUpperCase();
   bool get showsAverage => this == statistics;
   bool get monochrome => this == print;
+  String get frameAsset => 'assets/grade_designs/${name}_frame.png';
   String get description {
     switch (this) {
       case classic: return 'ترويسة زرقاء رسمية وحدود واضحة';
@@ -64,8 +65,83 @@ class GradeReportClassroom {
   final Map<String, GradeReportStudent> students = {};
 }
 
+/// Rendered header and footer bands, cropped from the original transparent frame.
+class _GradeArtwork {
+  const _GradeArtwork(this.header, this.footer, this.headerHeight, this.footerHeight);
+  final Uint8List header, footer;
+  final int headerHeight, footerHeight;
+}
+
 /// Read-only grade export; no requests that change EMIS records.
 class GradeReportExport {
+  static const decorativeLogoAsset = 'assets/grade_designs/ministry_logo_decorative.png';
+
+  static Future<Uint8List> _assetBytes(String path) async {
+    final data = await rootBundle.load(path);
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  }
+
+  // Crop artwork into two print-safe bands. The original full-size PNGs stay
+  // unchanged. The middle of the header is cleared for the selected emblem,
+  // including the eagle that was part of the original classic frame.
+  static _GradeArtwork _prepareArtwork(
+    Uint8List frameBytes,
+    img.Image logo,
+    GradeReportDesign design,
+    int displayWidth,
+  ) {
+    final decoded = img.decodePng(frameBytes);
+    if (decoded == null || decoded.width < 10 || decoded.height < 10) {
+      throw StateError('تعذر قراءة الإطار الزخرفي لكشف الدرجات.');
+    }
+    final frame = decoded.convert(numChannels: 4);
+    final topFraction = switch (design) {
+      GradeReportDesign.classic => 0.43,
+      GradeReportDesign.modern => 0.48,
+      GradeReportDesign.colorful => 0.43,
+      GradeReportDesign.print => 0.36,
+      GradeReportDesign.cards => 0.43,
+      GradeReportDesign.statistics => 0.45,
+    };
+    final bottomFraction = design.monochrome ? 0.16 : 0.27;
+    final topHeight = (frame.height * topFraction).round().clamp(1, frame.height).toInt();
+    final bottomHeight = (frame.height * bottomFraction).round().clamp(1, frame.height).toInt();
+    final header = img.copyCrop(frame, x: 0, y: 0, width: frame.width, height: topHeight);
+    final footer = img.copyCrop(frame, x: 0, y: frame.height - bottomHeight,
+        width: frame.width, height: bottomHeight);
+
+    // Feather the inner edges of the left/right artwork to preserve the
+    // geometry without a second emblem or empty title plaque in the middle.
+    final center = (header.width - 1) / 2;
+    final clearRadius = header.width * 0.14;
+    final feather = header.width * 0.08;
+    final first = (center - clearRadius - feather).floor().clamp(0, header.width - 1).toInt();
+    final last = (center + clearRadius + feather).ceil().clamp(0, header.width - 1).toInt();
+    for (var x = first; x <= last; x++) {
+      final alpha = (((x - center).abs() - clearRadius) / feather).clamp(0.0, 1.0);
+      for (var y = 0; y < header.height; y++) {
+        final pixel = header.getPixel(x, y);
+        header.setPixelRgba(x, y, pixel.r, pixel.g, pixel.b, (pixel.a * alpha).round());
+      }
+    }
+
+    // Preserve the chosen logo's aspect ratio and transparent background.
+    final logoSize = (topHeight * 0.89).round().clamp(1, topHeight).toInt();
+    final resizedLogo = logo.width >= logo.height
+        ? img.copyResize(logo, width: logoSize, interpolation: img.Interpolation.linear)
+        : img.copyResize(logo, height: logoSize, interpolation: img.Interpolation.linear);
+    img.compositeImage(header, resizedLogo,
+      dstX: (header.width - resizedLogo.width) ~/ 2,
+      dstY: (header.height - resizedLogo.height) ~/ 2,
+    );
+
+    return _GradeArtwork(
+      img.encodePng(header), img.encodePng(footer),
+      (displayWidth * header.height / header.width).round().clamp(1, 500).toInt(),
+      (displayWidth * footer.height / footer.width).round().clamp(1, 250).toInt(),
+    );
+  }
+
   static String _normalizeLabel(String value) => AppCore.normalizeDigitsOnly(value)
       .toLowerCase()
       .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
@@ -245,6 +321,7 @@ class GradeReportExport {
     String schoolName = '',
     String academicYear = '',
     Uint8List? ministryLogo,
+    Uint8List? frameArtwork,
   }) {
     if (classrooms.isEmpty || terms.isEmpty) {
       throw StateError('لا توجد بيانات لإنشاء كشف الدرجات.');
@@ -268,6 +345,16 @@ class GradeReportExport {
       for (var i = 0; i < terms.length; i++) terms.length > 5 ? 11 : 14,
       if (design.showsAverage) 13,
     ];
+    // Excel column widths use character units; approximate their pixel width
+    // at 96 DPI, allowing a small safety margin at the outer edge.
+    final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 4)
+        .floor().clamp(100, 3000).toInt();
+    if (frameArtwork != null && decodedLogo == null) {
+      throw StateError('الشعار الزخرفي مطلوب للتصميم المختار.');
+    }
+    final artwork = frameArtwork == null ? null :
+        _prepareArtwork(frameArtwork, decodedLogo!, design, artworkWidth);
+    final headerOffset = artwork == null ? 0 : 1;
     var logoColumn = 1;
     final half = widths.fold<double>(0, (a, b) => a + b) / 2;
     var offset = widths.first;
@@ -392,47 +479,73 @@ class GradeReportExport {
         if (last > first) sheet.merge(at(r, first), at(r, last));
         put(r, first, value, style);
       }
+      void insertBand(Uint8List bytes, int row, int height) {
+        // Reserve the complete row for the floating image. No grade cells or
+        // merged student names are underneath it.
+        span(row, 0, headers.length - 1, '', info);
+        sheet.setRowHeight(row, (height * 0.75 + 4).ceilToDouble());
+        sheet.addImage(xls.ExcelImage(
+          imageBytes: bytes, imageType: xls.ExcelImageType.png,
+          anchor: xls.ImageAnchor.fromPixels(column: 0, row: row,
+            widthPixels: artworkWidth, heightPixels: height,
+            colOffsetPixels: 2, rowOffsetPixels: 2),
+        ));
+      }
+      if (artwork != null) {
+        insertBand(artwork.header, 0, artwork.headerHeight);
+      }
+
       final schoolLines = [
         if (schoolName.trim().isNotEmpty) schoolName.trim(),
         if (academicYear.trim().isNotEmpty) 'العام الدراسي: ${academicYear.trim()}',
       ].join('\n');
-      span(0, 0, logoColumn - 1, 'جمهورية العراق\nوزارة التربية', info);
-      put(0, logoColumn, '', info);
-      span(0, logoColumn + 1, headers.length - 1, schoolLines, info);
-      sheet.setRowHeight(0, compact ? 46 : 58);
-      if (decodedLogo != null && ministryLogo != null) {
-        final ratio = decodedLogo.width / decodedLogo.height;
-        final size = compact ? 48 : 60;
-        final width = ratio >= 1 ? size : (size * ratio).round().clamp(1, size).toInt();
-        final height = ratio <= 1 ? size : (size / ratio).round().clamp(1, size).toInt();
-        sheet.addImage(xls.ExcelImage(
-          imageBytes: ministryLogo, imageType: xls.ExcelImageType.png,
-          anchor: xls.ImageAnchor.fromPixels(column: logoColumn, row: 0,
-            widthPixels: width, heightPixels: height),
-        ));
+      final institutionRow = headerOffset;
+      span(institutionRow, 0, logoColumn - 1, 'جمهورية العراق\nوزارة التربية', info);
+      if (artwork != null) {
+        // The selected logo is already centred in the artwork band.
+        span(institutionRow, logoColumn, headers.length - 1, schoolLines, info);
+        sheet.setRowHeight(institutionRow, 44);
+      } else {
+        // Retain the existing undecorated workbook API for callers/tests.
+        put(institutionRow, logoColumn, '', info);
+        span(institutionRow, logoColumn + 1, headers.length - 1, schoolLines, info);
+        sheet.setRowHeight(institutionRow, compact ? 46 : 58);
+        if (decodedLogo != null && ministryLogo != null) {
+          final ratio = decodedLogo.width / decodedLogo.height;
+          final size = compact ? 48 : 60;
+          final width = ratio >= 1 ? size : (size * ratio).round().clamp(1, size).toInt();
+          final height = ratio <= 1 ? size : (size / ratio).round().clamp(1, size).toInt();
+          sheet.addImage(xls.ExcelImage(
+            imageBytes: ministryLogo, imageType: xls.ExcelImageType.png,
+            anchor: xls.ImageAnchor.fromPixels(column: logoColumn, row: institutionRow,
+              widthPixels: width, heightPixels: height),
+          ));
+        }
       }
-      span(1, 0, headers.length - 1,
+      span(1 + headerOffset, 0, headers.length - 1,
           design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب', title);
-      sheet.setRowHeight(1, compact ? 24 : design == GradeReportDesign.modern ? 34 : 29);
-      span(2, 0, headers.length - 1,
+      sheet.setRowHeight(1 + headerOffset, compact ? 24 : design == GradeReportDesign.modern ? 34 : 29);
+      span(2 + headerOffset, 0, headers.length - 1,
         'الصف: ${group.stage}  |  الشعبة: ${group.room}  |  عدد الطلاب: ${group.students.length}', info);
-      sheet.setRowHeight(2, 25);
-      sheet.merge(at(3, 0), at(4, 0));
-      put(3, 0, headers[0], heading);
-      sheet.merge(at(3, 1), at(4, 1));
-      put(3, 1, headers[1], heading);
-      span(3, 2, terms.length + 1, 'الفصل الدراسي', heading);
+      sheet.setRowHeight(2 + headerOffset, 25);
+      final headerRow = 3 + headerOffset;
+      final termRow = 4 + headerOffset;
+      sheet.merge(at(headerRow, 0), at(termRow, 0));
+      put(headerRow, 0, headers[0], heading);
+      sheet.merge(at(headerRow, 1), at(termRow, 1));
+      put(headerRow, 1, headers[1], heading);
+      span(headerRow, 2, terms.length + 1, 'الفصل الدراسي', heading);
       for (var i = 0; i < terms.length; i++) {
-        put(4, i + 2, terms[i], termHeading);
+        put(termRow, i + 2, terms[i], termHeading);
       }
       if (design.showsAverage) {
         final col = headers.length - 1;
-        sheet.merge(at(3, col), at(4, col));
-        put(3, col, headers[col], heading);
+        sheet.merge(at(headerRow, col), at(termRow, col));
+        put(headerRow, col, headers[col], heading);
       }
-      sheet.setRowHeight(3, 20);
-      sheet.setRowHeight(4, 32);
-      sheet.frozenRows = 5;
+      sheet.setRowHeight(headerRow, 20);
+      sheet.setRowHeight(termRow, 32);
+      sheet.frozenRows = 5 + headerOffset;
       final students = group.students.values.toList()
         ..sort((a, b) {
           final byName = a.name.compareTo(b.name);
@@ -440,7 +553,7 @@ class GradeReportExport {
         });
       final applyExemptions = exemptionsEnabled &&
           !isMinisterialStage(group.stage) && firstRoundColumns.isNotEmpty;
-      var row = 5;
+      var row = 5 + headerOffset;
       for (var i = 0; i < students.length; i++) {
         final student = students[i];
         final firstRow = row;
@@ -485,6 +598,12 @@ class GradeReportExport {
           }
         }
       }
+      if (artwork != null) {
+        // Distinguish the user-selected artistic emblem from an official seal.
+        span(row, 0, headers.length - 1, 'كشف صادر من مساعد EMIS - تصميم غير رسمي', info);
+        sheet.setRowHeight(row, 22);
+        insertBand(artwork.footer, row + 1, artwork.footerHeight);
+      }
     }
     final bytes = book.encode();
     if (bytes == null || bytes.isEmpty) throw StateError('Excel encoding failed');
@@ -523,10 +642,13 @@ class GradeReportExport {
     String schoolName = '',
     String academicYear = '',
   }) async {
-    final logoData = await rootBundle.load('assets/archive/ministry_logo.png');
-    final logo = logoData.buffer.asUint8List(logoData.offsetInBytes, logoData.lengthInBytes);
+    final assets = await Future.wait([
+      _assetBytes(decorativeLogoAsset),
+      _assetBytes(design.frameAsset),
+    ]);
     final bytes = workbook(classrooms, terms, exemptionsEnabled: exemptionsEnabled,
-      design: design, schoolName: schoolName, academicYear: academicYear, ministryLogo: logo);
+      design: design, schoolName: schoolName, academicYear: academicYear,
+      ministryLogo: assets[0], frameArtwork: assets[1]);
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '');
     final path = await EmisFileStorage.saveBytes(
       dialogTitle: 'حفظ كشف الدرجات Excel',

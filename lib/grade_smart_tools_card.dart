@@ -1046,29 +1046,21 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               title: Text(design.label, style: const TextStyle(fontWeight: FontWeight.bold)),
                               subtitle: Text(design.description),
                               secondary: SizedBox(
-                                width: 52, height: 42,
+                                width: 88, height: 46,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: Color(int.parse(design.tint, radix: 16)),
+                                    color: Colors.white,
                                     border: Border.all(color: Color(design.accent)),
-                                    borderRadius: BorderRadius.circular(5),
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: Column(children: [
-                                    Container(height: 10, color: Color(design.accent)),
-                                    for (var i = 0; i < 3; i++)
-                                      Expanded(child: Container(
-                                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                                        decoration: BoxDecoration(border: Border(
-                                          bottom: BorderSide(color: Color(design.accent).withOpacity(0.3)),
-                                        )),
-                                        child: Row(children: [
-                                          for (var j = 0; j < 3; j++)
-                                            Expanded(child: Container(decoration: BoxDecoration(
-                                              border: Border(right: BorderSide(color: Color(design.accent).withOpacity(0.25))),
-                                            ))),
-                                        ]),
-                                      )),
-                                  ]),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(3),
+                                    child: Image.asset(design.frameAsset,
+                                      fit: BoxFit.contain, cacheWidth: 300,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.table_chart_rounded, color: Color(design.accent)),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
