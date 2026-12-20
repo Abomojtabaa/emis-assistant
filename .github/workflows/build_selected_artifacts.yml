@@ -8,11 +8,8 @@ on:
         required: true
         type: choice
         options:
-          - v28.2
-          - v28.1
-          - v28
-          - main
-        default: v28.2
+          - v28.2_Windows
+        default: v28.2_Windows
       build_apk:
         description: "إنشاء ملف Android APK"
         required: false
@@ -57,8 +54,8 @@ jobs:
             echo "ERROR: اختر ملفاً واحداً على الأقل قبل بدء البناء."
             exit 1
           fi
-          if [[ "$SOURCE_BRANCH" != "v28.2" && "$SOURCE_BRANCH" != "v28.1" && "$SOURCE_BRANCH" != "v28" && "$SOURCE_BRANCH" != "main" ]]; then
-            echo "ERROR: اختر فرعاً صالحاً: v28.2 أو v28.1 أو v28 أو main."
+          if [[ "$SOURCE_BRANCH" != "v28.2_Windows" ]]; then
+            echo "ERROR: هذا المسار مخصص حصراً للفرع v28.2_Windows."
             exit 1
           fi
           echo "Selected outputs: APK=$BUILD_APK AAB=$BUILD_AAB IPA=$BUILD_IPA EXE=$BUILD_EXE"
