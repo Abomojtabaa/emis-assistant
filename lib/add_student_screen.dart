@@ -303,6 +303,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       'countryOfBirth',
       'nationality',
       'homeTown',
+      'issuingCountry',
       'idType',
     ];
 
@@ -315,14 +316,12 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         'issuer',
         'recordNumber',
         'pageNumber',
-        'issuingCountry',
         'issuingDate',
       ]);
     } else if (_isBirthCertificate) {
       seq.addAll([
         'birthCertificateNumber',
         'issuer',
-        'issuingCountry',
         'issuingDate',
         'nameOfDocument',
       ]);
@@ -330,7 +329,6 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       seq.addAll([
         'otherIdNumber',
         'issuer',
-        'issuingCountry',
         'issuingDate',
         'nameOfDocument',
       ]);
@@ -653,6 +651,10 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         }
       }
       controller.text = match == null ? '' : _value(match);
+    }
+    for (final pair in const [('issuingCountry', 'idType'), ('fatherIssuingCountry', 'fatherIdType')]) {
+      final country = c[pair.$1]?.text ?? '';
+      if (country.isNotEmpty && country != 'العراق') c[pair.$2]?.text = '16';
     }
   }
 
@@ -1231,7 +1233,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         _focusLive('isCoveredBySocialWelfare');
         break;
       default:
-        c[key]?.text = value;
+        _setIdentityChoice(key, value);
         _focusLive(key);
     }
     _liveSyncKey.currentState?.pushValues(_liveValues());
@@ -1967,8 +1969,8 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     if (key == 'nameOfDocument') {
       return _isBirthCertificate || _isOtherId || _isCivilId;
     }
+    if (key == 'issuingCountry') return true;
     if (key == 'issuingDate' ||
-        key == 'issuingCountry' ||
         key == 'issuer' ||
         key == 'recordNumber' ||
         key == 'pageNumber' ||
@@ -2809,6 +2811,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       setState(() {
         _fatherNfcLocal = true;
         c['fatherNationalId']!.text = result.number;
+        c['fatherIssuingCountry']!.text = 'العراق';
         if (result.grandfatherName.isNotEmpty) {
           c['fathersGrandFatherName']!.text = result.grandfatherName;
         } else {
@@ -3109,6 +3112,14 @@ class _AddStudentScreenState extends State<AddStudentScreen>
   }
 
   String? _validateBeforeSave() {
+    for (final pair in [('issuingCountry', 'idType'), if (_includeFatherId) ('fatherIssuingCountry', 'fatherIdType')]) {
+      final country = c[pair.$1]?.text.trim() ?? '';
+      final type = c[pair.$2]?.text.trim() ?? '';
+      final father = pair.$1 == 'fatherIssuingCountry';
+      if (country.isEmpty) return father ? 'يرجى اختيار بلد إصدار هوية الأب' : 'يرجى اختيار بلد الإصدار';
+      if (type.isEmpty) return father ? 'يرجى اختيار نوع هوية الأب' : 'يرجى اختيار نوع الهوية';
+      if (country != 'العراق' && type != '16') return 'نوع الهوية غير متوافق مع بلد الإصدار';
+    }
     if ((_n('name') ?? '').isEmpty) return 'يرجى إدخال الإسم';
     if ((_n('fatherName') ?? '').isEmpty) return 'يرجى إدخال إسم الأب';
     if ((_n('grandFatherName') ?? '').isEmpty) {
@@ -3572,6 +3583,12 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                   isDark: isDark,
                                   children: [
                                     _select(
+                                      'issuingCountry',
+                                      required: true,
+                                      accentColor: purpleNeon,
+                                    ),
+                                    const SizedBox(height: 10),
+                                    _select(
                                       'idType',
                                       required: true,
                                       accentColor: purpleNeon,
@@ -3714,6 +3731,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                           Expanded(
                                             child: _select(
                                               'fatherIssuingCountry',
+                                              required: true,
                                               accentColor: goldNeon,
                                             ),
                                           ),
@@ -4188,6 +4206,29 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     );
   }
 
+  void _setIdentityChoice(String key, String value) {
+    final controller = c[key];
+    if (controller == null) return;
+    final old = controller.text;
+    controller.text = value;
+    final father = key == 'fatherIssuingCountry';
+    if ((key != 'issuingCountry' && !father) || old == value) return;
+    final typeKey = father ? 'fatherIdType' : 'idType';
+    // Keep existing document data when filling a previously missing Iraqi country.
+    if (old.isNotEmpty || (value != 'العراق' && c[typeKey]?.text != '16')) {
+      final fields = father
+          ? ['fatherNationalId', 'fatherIdNumber', 'fatherBirthCertificateNumber', 'fatherOtherIdNumber', 'fatherNameOfDocument', 'fatherRecordNumber', 'fatherPageNumber', 'fatherIssuer', 'fatherIssuingDate']
+          : ['nationalId', 'idNumber', 'jinsiyaIdNumber', 'birthCertificateNumber', 'otherIdNumber', 'nameOfDocument', 'recordNumber', 'pageNumber', 'issuer', 'issuingDate'];
+      for (final field in fields) { c[field]?.clear(); }
+      if (father) { _fatherNfcLocal = false; }
+    }
+    if (value.isNotEmpty && value != 'العراق') {
+      c[typeKey]?.text = '16';
+    } else if (old.isNotEmpty) {
+      c[typeKey]?.clear();
+    }
+  }
+
   Widget _select(
     String key, {
     bool required = false,
@@ -4203,6 +4244,12 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       _ => key,
     };
     final values = <dynamic>[...(options[sourceKey] ?? [])];
+    if (key == 'idType' || key == 'fatherIdType') {
+      final country = c[key == 'idType' ? 'issuingCountry' : 'fatherIssuingCountry']?.text ?? '';
+      if (country.isNotEmpty && country != 'العراق') {
+        values.removeWhere((item) => _value(item) != '16');
+      }
+    }
     if (key == 'specialNeeds') {
       values.removeWhere((x) => _value(x).isEmpty);
       values.insert(0, {'value': '', 'displayName': ''});
@@ -4275,12 +4322,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
           .toList(),
       onChanged: (v) {
         setState(() {
-          c[key]!.text = v ?? '';
-          if (key == 'fatherIssuingCountry') {
-            if ((v ?? '') != 'العراق') {
-              c['fatherIdType']!.text = '16';
-            }
-          }
+          _setIdentityChoice(key, v ?? '');
         });
         _focusLive(key);
       },

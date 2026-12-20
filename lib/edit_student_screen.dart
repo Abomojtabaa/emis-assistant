@@ -437,6 +437,13 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         );
       }
 
+      final rawIdentification = student['identification'];
+      final ownIdentification = rawIdentification is Map
+          ? Map<String, dynamic>.from(rawIdentification) : <String, dynamic>{};
+      ownIdentification.putIfAbsent('issuingCountry', () => null);
+      ownIdentification.putIfAbsent('idType', () => null);
+      ownIdentification.putIfAbsent('idNumber', () => '');
+      student['identification'] = ownIdentification;
       if (student['fatherIdentification'] is Map) {
         final fatherId = Map<String, dynamic>.from(
           student['fatherIdentification'],
@@ -445,6 +452,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
             (fatherId['idNumber']?.toString().trim() ?? '').isNotEmpty ||
                 fatherId['idType'] != null;
         _includeFatherId = hasExistingFatherId;
+        fatherId.putIfAbsent('issuingCountry', () => null);
         fatherId['idNumber'] ??= '';
         fatherId['nameOfDocument'] ??= '';
         fatherId['recordNumber'] ??= '';
@@ -912,7 +920,9 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     required Color textColor,
     String? customLabel,
   }) {
-    final items = _options[key] ?? const <Map<String, dynamic>>[];
+    final country = owner['issuingCountry']?.toString().trim() ?? '';
+    final items = (_options[key] ?? const <Map<String, dynamic>>[]).where((item) =>
+      key != 'idType' || country.isEmpty || country == 'العراق' || _optionValue(item).toString() == '16').toList();
     final value = owner[key];
     Map<String, dynamic>? selected;
     for (final item in items) {
@@ -998,7 +1008,22 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         validator: null,
         onChanged: (newValue) async {
           setState(() {
+            final oldCountry = owner['issuingCountry']?.toString().trim() ?? '';
             owner[key] = newValue;
+            if (key == 'issuingCountry' && oldCountry != (newValue?.toString() ?? '')) {
+              final nextCountry = newValue?.toString() ?? '';
+              if (oldCountry.isNotEmpty || (nextCountry != 'العراق' && owner['idType']?.toString() != '16')) {
+                for (final field in ['idNumber', 'jinsiyaIdNumber', 'birthCertificateNumber', 'otherIdNumber', 'nameOfDocument', 'recordNumber', 'pageNumber', 'issuer', 'issuingDate']) {
+                  if (owner.containsKey(field)) owner[field] = '';
+                }
+                if (identical(owner, _studentData?['fatherIdentification'])) _fatherNfcLocal = false;
+              }
+              if (nextCountry.isNotEmpty && nextCountry != 'العراق') {
+                owner['idType'] = 16;
+              } else if (oldCountry.isNotEmpty) {
+                owner['idType'] = null;
+              }
+            }
             if (key == 'gender' &&
                 _schoolGender != null &&
                 int.tryParse(newValue?.toString() ?? '') == _schoolGender) {
@@ -1593,6 +1618,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       setState(() {
         _fatherNfcLocal = true;
         currentFather['idNumber'] = result.number;
+        currentFather['issuingCountry'] = 'العراق';
         student['fathersGrandFatherName'] = result.grandfatherName;
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1618,18 +1644,18 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     if (_includeFatherId) {
       dynamicFields.addAll([
         _dropdownField(
-          key: 'idType',
-          owner: fatherId,
-          isDark: isDark,
-          textColor: textColor,
-          customLabel: 'نوع هوية الأب',
-        ),
-        _dropdownField(
           key: 'issuingCountry',
           owner: fatherId,
           isDark: isDark,
           textColor: textColor,
           customLabel: 'بلد إصدار هوية الأب',
+        ),
+        _dropdownField(
+          key: 'idType',
+          owner: fatherId,
+          isDark: isDark,
+          textColor: textColor,
+          customLabel: 'نوع هوية الأب',
         ),
       ]);
 
@@ -1902,6 +1928,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
 
     final identificationWidgets = <Widget>[];
     if (identification.isNotEmpty) {
+      identificationWidgets.add(_dropdownField(key: 'issuingCountry', owner: identification, isDark: isDark, textColor: textColor));
       if (identification.containsKey('idType')) {
         identificationWidgets.add(
           _dropdownField(
@@ -1916,7 +1943,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       final idNumberWidgets = identification.entries
           .where(
         (entry) =>
-            entry.key != 'idType' &&
+            entry.key != 'idType' && entry.key != 'issuingCountry' &&
             _identityFieldVisible(entry.key, identification['idType']),
       )
           .map((entry) {
@@ -2133,7 +2160,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         'issuingDate',
         'nameOfDocument',
       }.contains(key);
-    if (t == 12) return {'idNumber'}.contains(key);
+    if (t == 12) return {'idNumber', 'issuingCountry'}.contains(key);
     if (t == 22)
       return {
         'birthCertificateNumber',
@@ -2492,6 +2519,15 @@ class _EditStudentScreenState extends State<EditStudentScreen>
 
   Future<void> _saveStudentData() async {
     if (_studentData == null || _fatherNfcImporting || _isSaving) return;
+    for (final key in ['identification', if (_includeFatherId) 'fatherIdentification']) {
+      final doc = _studentData![key];
+      final country = doc is Map ? (doc['issuingCountry']?.toString().trim() ?? '') : '';
+      final type = doc is Map ? (doc['idType']?.toString().trim() ?? '') : '';
+      if (country.isEmpty || type.isEmpty || (country != 'العراق' && type != '16')) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(key == 'identification' ? 'يرجى اختيار بلد إصدار وثيقة الطالب ونوعها المتوافق' : 'يرجى اختيار بلد إصدار هوية الأب ونوعها المتوافق')));
+        return;
+      }
+    }
     if (_genderRequiresExceptionReason &&
         (_studentData!['genderExceptionReason']?.toString().trim() ?? '').isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(

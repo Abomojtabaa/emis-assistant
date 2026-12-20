@@ -79,7 +79,7 @@ class AppCore {
   static String defaultGender = '';
   static String defaultCountryOfBirth = '';
   static String defaultNationality = '';
-  static String defaultIssuingCountry = '';
+  static String defaultIssuingCountry = 'العراق';
   static String defaultMaritalStatus = '';
   static String defaultSpecialization = '';
   // Student-only academic defaults (EMIS stage/classroom IDs)[span_6](start_span)[span_6](end_span)[span_7](start_span)[span_7](end_span).
@@ -1676,7 +1676,8 @@ class AppCore {
       defaultHomeTown = (data['defaultHomeTown'] ?? '').toString();
       defaultCountryOfBirth = (data['defaultCountryOfBirth'] ?? '').toString();
       defaultNationality = (data['defaultNationality'] ?? '').toString();
-      defaultIssuingCountry = (data['defaultIssuingCountry'] ?? '').toString();
+      defaultIssuingCountry = (data['defaultIssuingCountry'] ?? 'العراق').toString();
+      if (defaultIssuingCountry.trim().isEmpty) defaultIssuingCountry = 'العراق';
       defaultIdType = (data['defaultIdType'] ?? '').toString();
       defaultMotherTongue = (data['defaultMotherTongue'] ?? '').toString();
       defaultStudyLanguage = (data['defaultStudyLanguage'] ?? '').toString();
@@ -1795,7 +1796,7 @@ class AppCore {
     defaultGender = '';
     defaultCountryOfBirth = '';
     defaultNationality = '';
-    defaultIssuingCountry = '';
+    defaultIssuingCountry = 'العراق';
     defaultMaritalStatus = '';
     defaultSpecialization = '';
     defaultStudentStageId = '';

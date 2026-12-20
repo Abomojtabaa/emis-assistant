@@ -1753,6 +1753,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 ),
                               ],
                             ],
+                            _defaultDropdown(
+                              label: 'بلد الإصدار الافتراضي (الطلاب والمعلمين والموظفين)',
+                              currentValue: AppCore.defaultIssuingCountry,
+                              isDark: isDark,
+                              accentColor: orangeNeon,
+                              items: AppCore.getTeacherDropdownOptions('issuingCountry'),
+                              onChanged: (v) { if (v == null) return; unawaited(AppCore.saveDefaultFieldValues(issuingCountry: v).then((_) { if (mounted) setState(() {}); })); },
+                            ),
                             Row(
                               children: [
                                 Expanded(
@@ -1940,14 +1948,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               items: AppCore.getTeacherDropdownOptions('nationality'),
                               onChanged: (v) { if (v == null) return; setState(() {}); unawaited(AppCore.saveDefaultFieldValues(nationality: v)); },
                             ),
-                            _defaultDropdown(
-                              label: 'بلد الإصدار',
-                              currentValue: AppCore.defaultIssuingCountry,
-                              isDark: isDark,
-                              accentColor: orangeNeon,
-                              items: AppCore.getTeacherDropdownOptions('issuingCountry'),
-                              onChanged: (v) { if (v == null) return; setState(() {}); unawaited(AppCore.saveDefaultFieldValues(issuingCountry: v)); },
-                            ),
+
                             _defaultDropdown(
                               label: 'الاختصاص',
                               currentValue: AppCore.defaultSpecialization,
