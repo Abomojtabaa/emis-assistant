@@ -11,7 +11,6 @@ import 'emis_file_storage.dart';
 import 'emis_options.dart';
 import 'emis_page_design.dart';
 import 'emis_roster_requests.dart';
-import 'grade_report_export.dart';
 import 'oral_exam_export.dart';
 import 'oral_exam_models.dart';
 import 'student_name_formatter.dart';
@@ -42,8 +41,11 @@ class _OralExamScreenState extends State<OralExamScreen> {
   String? _stage, _room;
   String _exam = 'نصف السنة';
   String _status = '';
+  String _importedPrincipal = '';
+  String get _printedPrincipal => _principal.text.trim() == _importedPrincipal
+      ? _importedPrincipal : composeThreePartStudentName(fullName: _principal.text.trim());
   int _profile = 0, _missing = 0;
-  bool _loading = false, _busy = false, _details = true, _words = true,
+  bool _loading = false, _busy = false, _details = true, _words = false,
       _notes = true, _logo = true, _blank = true, _summary = false,
       _confirmed = false, _profileKnown = false;
 
@@ -79,7 +81,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
     } else {
       for(final entry in AppCore.sessionActiveAcademicYear) {
         final value=oralFirst(entry,['name','academicYearName','title','label','displayName']);
-        if(value.isNotEmpty) { _year.text=value; break; }
+        if(value.isNotEmpty) { _year.text=oralAcademicYear(value); break; }
       }
     }
     _parse(widget.allStudents);
@@ -207,10 +209,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
       if(response.statusCode!=200) throw StateError('HTTP ${response.statusCode}');
       final data=EmisOptions.unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
       if(data is! Map) throw const FormatException('بيانات المدرسة غير متاحة');
-      final director=GradeReportExport.principalFromSchoolInformation(data);
+      final director=oralPrincipalName(data);
       final name=oralFirst(data,['schoolName','name','entityName','title','schoolArabicName']);
       if(mounted) {
-        if(director.isNotEmpty) _principal.text=director;
+        if(director.isNotEmpty) { _importedPrincipal=director; _principal.text=director; }
         if(name.isNotEmpty) _school.text=name;
         if(director.isEmpty) errors.add('اسم المدير غير متاح؛ أدخله يدوياً.');
       }
@@ -399,11 +401,16 @@ class _OralExamScreenState extends State<OralExamScreen> {
     if(_principal.text.trim().isEmpty||_school.text.trim().isEmpty||_year.text.trim().isEmpty){
       _message('أكمل اسم المدير والمدرسة والعام الدراسي.');return;
     }
+    final detected=oralProfileFor(_stage!);
+    if(detected!=null&&detected!=_profile){
+      setState((){_profile=detected;_profileKnown=true;_confirmed=false;});
+      _message('تم تصحيح القالب وفق الصف؛ أعد تأكيد الدرجات.');return;
+    }
     if(!_confirmed){_message('أكد توزيع الدرجات وفق تعليمات المدرسة أولاً.');return;}
     setState(()=>_busy=true);
     try {
-      final config=OralExamExport(school:_school.text.trim(),year:_year.text.trim(),
-        principal:composeThreePartStudentName(fullName:_principal.text.trim()),
+      final config=OralExamExport(school:_school.text.trim(),year:oralAcademicYear(_year.text),
+        principal:_printedPrincipal,
         exam:_exam=='الدور الأول'&&oralMinisterial(_profile)?
           'نهاية السنة — كشف شفوي مدرسي غير وزاري':_exam,
         teacher:_teacher.text.trim(),auditor:_auditor.text.trim(),committee:_committee.text.trim(),
@@ -430,7 +437,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
 
   Widget _input(TextEditingController c,String label) => Padding(
     padding:const EdgeInsets.only(bottom:8),
-    child:TextField(controller:c,onChanged:(_){if(c==_principal||c==_year)setState((){});},
+    child:TextField(controller:c,textDirection:c==_year?TextDirection.ltr:null,onChanged:(_){if(c==_principal||c==_year)setState((){});},
       decoration:InputDecoration(labelText:label,border:const OutlineInputBorder())),
   );
   Widget _check(String text,bool value,ValueChanged<bool> change)=>
@@ -450,22 +457,23 @@ class _OralExamScreenState extends State<OralExamScreen> {
           const Text('بيانات المدرسة',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
           const SizedBox(height:8),
           _input(_school,'اسم المدرسة'),_input(_year,'العام الدراسي'),_input(_principal,'اسم المدير الثلاثي'),
-          if(_principal.text.isNotEmpty)Text('الاسم المطبوع: ${composeThreePartStudentName(fullName:_principal.text)}'),
+          if(_principal.text.isNotEmpty)Text('الاسم المطبوع: $_printedPrincipal'),
           const Divider(),
           DropdownButtonFormField<String>(value:_exam,isExpanded:true,
             decoration:const InputDecoration(labelText:'الامتحان'),
             items:['نصف السنة','الدور الأول'].map((s)=>DropdownMenuItem(value:s,child:Text(s))).toList(),
             onChanged:(s)=>setState((){_exam=s!;_confirmed=false;})),
-          DropdownButtonFormField<String>(value:_stage,isExpanded:true,
+          DropdownButtonFormField<String>(key:ValueKey('stage:$_stage'),value:_stage,isExpanded:true,
             decoration:const InputDecoration(labelText:'الصف من سجلات الطلاب'),
             items:_stages.map((s)=>DropdownMenuItem(value:s,child:Text(s))).toList(),
             onChanged:(s)=>setState((){_stage=s;_room=null;final p=oralProfileFor(s??'');
               _profileKnown=p!=null;if(p!=null)_profile=p;_confirmed=false;})),
-          DropdownButtonFormField<int>(value:_profileKnown?_profile:null,isExpanded:true,
+          DropdownButtonFormField<int>(key:ValueKey('profile:$_stage:$_profileKnown:$_profile'),value:_profileKnown?_profile:null,isExpanded:true,
             decoration:const InputDecoration(labelText:'قالب المرحلة والصف'),
             items:List.generate(oralProfiles.length,(i)=>DropdownMenuItem(value:i,child:Text(oralProfiles[i]))),
-            onChanged:(v)=>setState((){_profile=v!;_profileKnown=true;_confirmed=false;})),
-          DropdownButtonFormField<String>(value:_room??'',isExpanded:true,
+            onChanged:oralProfileFor(_stage??'')!=null?null:(v)=>setState((){_profile=v!;_profileKnown=true;_confirmed=false;})),
+          if(oralProfileFor(_stage??'')!=null) const Text('تم تحديد القالب تلقائياً وفق الصف؛ يمكن تعديل توزيع درجات كل مادة أدناه.'),
+          DropdownButtonFormField<String>(key:ValueKey('room:$_stage:${_room??""}'),value:_room??'',isExpanded:true,
             decoration:const InputDecoration(labelText:'الشعبة'),
             items:[const DropdownMenuItem(value:'',child:Text('جميع الشعب')),
               ..._rooms.map((s)=>DropdownMenuItem(value:s,child:Text(s)))],
