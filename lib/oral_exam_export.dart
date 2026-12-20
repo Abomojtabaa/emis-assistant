@@ -106,7 +106,7 @@ class OralExamExport {
         final sheet = workbook[sheetName];
         sheet.isRTL = true;
         sheet.pageSetup = xls.PageSetup(orientation: landscape ?
-          xls.Orientation.landscape : xls.Orientation.portrait,
+          xls.PageOrientation.landscape : xls.PageOrientation.portrait,
           paperSize: xls.PaperSize.a4, fitToPage: true, fitToWidth: 1, fitToHeight: 1);
         sheet.pageMargins = xls.PageMargins(left: 0.14, right: 0.14,
           top: 0.22, bottom: 0.22, header: 0.10, footer: 0.10);
