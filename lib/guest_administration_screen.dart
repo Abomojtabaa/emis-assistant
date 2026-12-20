@@ -1,4 +1,5 @@
 import 'emis_page_design.dart';
+import 'oral_exam_screen.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
@@ -141,7 +142,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this);
+    _tabs = TabController(length: 6, vsync: this);
     _letterPerson = widget.students.isEmpty ? '' : widget.students.first['id'] ?? '';
     _cardPerson = _letterPerson;
     _awardPerson = _letterPerson;
@@ -951,10 +952,21 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
           bottom: TabBar(controller: _tabs, isScrollable: true, tabs: const [
             Tab(text: 'الكتب'), Tab(text: 'البطاقات'), Tab(text: 'الانتقالات'),
             Tab(text: 'المواد'), Tab(text: 'المعلمون والموظفون'),
+            Tab(text: 'الامتحانات الشفوية'),
           ]),
         ),
         body: TabBarView(controller: _tabs, children: [
           _lettersTab(), _cardsTab(), _transfersTab(), _optionalTab(), _staffTab(),
+          Center(child: FilledButton.icon(
+            icon: const Icon(Icons.record_voice_over),
+            label: const Text('كشوف الامتحانات الشفوية'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(
+              builder: (_) => OralExamScreen(
+                token: '', schoolId: 'guest', schoolName: 'مدرسة الرافدين التجريبية',
+                allStudents: widget.students, guest: true,
+              ),
+            )),
+          )),
         ]),
       ),
     );
