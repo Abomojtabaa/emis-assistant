@@ -6,8 +6,10 @@ on:
       source_branch:
         description: "اسم الفرع المراد تصديره بالكامل"
         required: true
-        type: string
-        default: "v28.2"
+        type: choice
+        options:
+          - v28.2_Windows
+        default: v28.2_Windows
 
 permissions:
   contents: read
@@ -22,6 +24,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Verify Windows branch selection
+        env:
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$SOURCE_BRANCH" = "v28.2_Windows"
+
       - name: Checkout selected branch including Git LFS files
         uses: actions/checkout@v4
         with:
