@@ -65,4 +65,55 @@ void main() {
     }
     expect(zip.files.any((f)=>f.name.startsWith('xl/media/')),isTrue);
   });
+
+  test('distinguished and gifted stage labels select the middle school preset', () {
+    for(final stage in ['الأول متوسط (متميزون)','الأول المتوسط (متفوقون)',
+      'أول متوسط','١ متوسط','الصف الأول متوسط']) {
+      expect(oralProfileFor(stage),6);
+    }
+    expect(oralPreset(6,oralSubjects[1]).map((f)=>f.max).toList(),[15,10,5]);
+    expect(oralAcademicYear('2027-2026'),'2026–2027');
+    expect(oralAcademicYear('٢٠٢٦ / ٢٠٢٧'),'2026–2027');
+  });
+
+  test('independent father and grandfather fields are not fused into compounds', () {
+    expect(oralStudentName({'name':'محمد','fatherName':'علي','grandFatherName':'حسن',
+      'fathersGrandFatherName':'كريم'}),'محمد علي حسن');
+    expect(oralStudentName({'name':'حسين','fatherName':'حسين','grandFatherName':'علي'}),
+      'حسين حسين علي');
+    expect(oralStudentName({'name':'ذو','fatherName':'الفقار','grandFatherName':'محمد',
+      'fathersGrandFatherName':'حسن'}),'ذو الفقار محمد حسن');
+    expect(oralStudentName({'name':'علي أكبر','fatherName':'حيدر','grandFatherName':'سالم'}),
+      'علي أكبر حيدر سالم');
+    expect(oralStudentName({'fullName':'محمد الجواد رائد حسن كريم'}),
+      'محمد الجواد رائد حسن');
+    expect(oralPrincipalName({'principalFirstName':'محمد','principalFatherName':'علي',
+      'principalGrandfatherName':'حسن'}),'محمد علي حسن');
+  });
+
+  test('117 students across three sections fit six portrait pages without loss', () {
+    const exporter=OralExamExport(school:'مدرسة',year:'2026-2027',
+      principal:'مدير المدرسة',exam:'نصف السنة',words:false);
+    const withWords=OralExamExport(school:'مدرسة',year:'2026-2027',
+      principal:'مدير المدرسة',exam:'نصف السنة',words:true);
+    var pages=0;
+    for(final count in [40,40,37]) {
+      final rows=List.generate(count,(i)=>OralReportRow('طالب تجريبي $i',[null,null,null],''));
+      final report=OralReport('الأول متوسط (متميزون)','أ',oralSubjects[1],
+        oralPreset(6,oralSubjects[1]),rows);
+      expect(exporter.landscapeFor(report),isFalse);
+      expect(withWords.landscapeFor(report),isFalse);
+      final chunks=exporter.paginate(report);
+      expect(chunks.length,2);
+      expect(chunks.expand((r)=>r).toList(),rows);
+      expect(exporter.physicalWidths(report).fold<double>(0,(a,b)=>a+b),
+        lessThan(exporter.pageWidth(false)));
+      pages+=chunks.length;
+    }
+    expect(pages,6);
+    final wide=OralReport('الأول المتوسط','أ','مادة',List.generate(8,(i)=>OralField('حقل $i',5)),
+      const [OralReportRow('طالب',[null,null,null,null,null,null,null,null],'')]);
+    expect(withWords.landscapeFor(wide),isTrue);
+  });
+
 }
