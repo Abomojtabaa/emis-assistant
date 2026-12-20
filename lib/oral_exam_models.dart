@@ -1,5 +1,3 @@
-import 'student_name_formatter.dart';
-
 class OralField {
   final String label;
   final int max;
@@ -81,6 +79,39 @@ String _nameKey(String text) => _cleanName(text)
     .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
     .replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي');
 
+const _definiteOralCompounds = {
+    'ذو الفقار', 'ذي الفقار', 'زين العابدين', 'فاطمة الزهراء',
+    'علي اكبر', 'علي الاكبر', 'محمد الامين', 'محمد الجواد',
+    'نور الدين', 'صلاح الدين', 'سيف الدين', 'ضياء الدين',
+    'علاء الدين', 'تقي الدين', 'شمس الدين', 'فخر الدين',
+};
+
+bool _definitePair(String first,String second) =>
+    _definiteOralCompounds.contains(_nameKey(first+' '+second)) ||
+    (first=='عبد' && _nameKey(second).startsWith('ال'));
+
+/// With no structured fields, recognize common compounds in the display name.
+/// These guesses must not override known independent family-name fields.
+List<String> oralDisplayNameParts(String text) {
+  final words=_cleanName(text).split(' ').where((s)=>s.isNotEmpty).toList();
+  const ambiguous = {'محمد جواد','محمد باقر','محمد مهدي','محمد حسين',
+    'محمد رضا','محمد علي','احمد رضا','عبد الله','عبد الرحمن','عبد الرحيم',
+    'عبد العزيز','عبد الكريم','عبد الملك','عبد القادر','عبد الوهاب',
+    'عبد الرزاق','عبد السلام','عبد الغني','عبد الفتاح','عبد الباسط','عبد الحميد'};
+  final result=<String>[];
+  for(var i=0;i<words.length;i++){
+    if(i+1<words.length && (_definitePair(words[i],words[i+1]) ||
+        ambiguous.contains(_nameKey(words[i]+' '+words[i+1])))){
+      result.add(words[i]+' '+words[++i]);
+    } else {
+      result.add(words[i]);
+    }
+  }
+  return result;
+}
+
+String oralDisplayName(String text) => oralDisplayNameParts(text).take(3).join(' ');
+
 /// Explicit name fields represent individual family generations. Do not
 /// combine ambiguous adjacent given names such as محمد + علي or محمد + حسين.
 /// Only rejoin unmistakable split compounds, then use the fourth stored field
@@ -93,21 +124,13 @@ List<String> oralStructuredNameParts(Map row) {
     oralFirst(row, ['fathersGrandFatherName', 'greatGrandFatherName', 'greatGrandfatherName']),
   ].map(_cleanName).toList();
   if (raw.take(3).any((v) => v.isEmpty)) return const [];
-  const definite = {
-    'ذو الفقار', 'ذي الفقار', 'زين العابدين', 'فاطمة الزهراء',
-    'علي اكبر', 'علي الاكبر', 'محمد الامين', 'محمد الجواد',
-    'نور الدين', 'صلاح الدين', 'سيف الدين', 'ضياء الدين',
-    'علاء الدين', 'تقي الدين', 'شمس الدين', 'فخر الدين',
-  };
   final parts = <String>[];
   for (var i = 0; i < raw.length && parts.length < 3; i++) {
     final part = raw[i];
     if (part.isEmpty) break;
     if (i + 1 < raw.length && raw[i + 1].isNotEmpty &&
         !part.contains(' ') && !raw[i + 1].contains(' ')) {
-      final pair = _nameKey(part + ' ' + raw[i + 1]);
-      if (definite.contains(pair) ||
-          (part == 'عبد' && _nameKey(raw[i + 1]).startsWith('ال'))) {
+      if (_definitePair(part,raw[i+1])) {
         parts.add(part + ' ' + raw[++i]);
         continue;
       }
@@ -123,10 +146,11 @@ String oralStudentName(Map row) {
   final full = oralFirst(row, ['fullName', 'studentName', 'displayName', 'name']);
   if (full.isNotEmpty && (structured.isEmpty ||
       full.split(RegExp(r'\s+')).length > structured.join(' ').split(RegExp(r'\s+')).length)) {
-    final fallback = composeThreePartStudentName(fullName: full);
-    if (fallback.split(RegExp(r'\s+')).length >= 3) return fallback;
+    final fallback = oralDisplayNameParts(full);
+    if (fallback.length >= 3) return fallback.take(3).join(' ');
   }
   if (structured.isNotEmpty) return structured.join(' ');
+  if(full.isNotEmpty && oralDisplayNameParts(full).length>=3) return oralDisplayName(full);
   final partial = [
     oralFirst(row, ['firstName','givenName','name']),
     oralFirst(row, ['fatherName','fatherFirstName']),
