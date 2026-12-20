@@ -102,12 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     try {
       final packageInfo = await PackageInfo.fromPlatform();
       if (!mounted) return;
-      final buildNumber = packageInfo.buildNumber.trim();
-      setState(() {
-        _appVersion = buildNumber.isEmpty
-            ? packageInfo.version
-            : '${packageInfo.version}+$buildNumber';
-      });
+      setState(() => _appVersion = packageInfo.version.split('+').first.trim());
     } catch (_) {
       if (!mounted) return;
       setState(() => _appVersion = 'غير متاح');
