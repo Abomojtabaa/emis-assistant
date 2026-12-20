@@ -18,7 +18,7 @@ class OralExamExport {
     this.auditor = '', this.committee = '', this.details = true,
     this.words = true, this.notes = true, this.logo = true});
 
-  static const pageRows = 25;
+  static const pageRows = 24;
 
   List<String> headers(OralReport report) => [
     'ت', 'اسم الطالب الثلاثي',
@@ -98,7 +98,7 @@ class OralExamExport {
       final budget = landscape ? 125.0 : 86.0;
       final scale = budget / preferred.fold<double>(0, (a,b) => a+b);
       final colWidths = preferred.map((v) => v * scale).toList();
-      final rowsPerPage = landscape ? 18 : pageRows;
+      final rowsPerPage = landscape ? 16 : pageRows;
       final pages = (report.rows.length / rowsPerPage).ceil();
       for (var p = 0; p < pages; p++) {
         serial++;
@@ -189,7 +189,7 @@ class OralExamExport {
               'IF($totalRef="","",IFERROR(CHOOSE($totalRef+1,$choices),""))',
               cachedValue:row.total==null?null:xls.TextCellValue(oralNumberWords(row.total!)));
           }
-          sheet.setRowHeight(rr,landscape?19:23);
+          sheet.setRowHeight(rr,landscape?19:24);
         }
         start+=chunk.length;
         span(start++,signatures,23);
@@ -224,7 +224,7 @@ class OralExamExport {
     for(final report in reports) {
       final cols=headers(report);
       final landscape=cols.length>7;
-      final perPage=landscape?17:24;
+      final perPage=landscape?16:24;
       final pages=(report.rows.length/perPage).ceil();
       final rowStyle=pw.TextStyle(font:font,fontSize:landscape?9:10);
       final info=pw.TextStyle(font:font,fontSize:12,fontWeight:pw.FontWeight.bold);
@@ -258,8 +258,9 @@ class OralExamExport {
                         constraints:pw.BoxConstraints(minHeight:i==0?30:landscape?17:23),
                         alignment:pw.Alignment.center,
                         padding:const pw.EdgeInsets.symmetric(horizontal:2,vertical:2),
-                        child:pw.Text(value,style:rowStyle,textAlign:pw.TextAlign.center,
-                          maxLines:2,overflow:pw.TextOverflow.clip)),
+                        child:pw.FittedBox(fit:pw.BoxFit.scaleDown,
+                          child:pw.Text(value,style:rowStyle,textAlign:pw.TextAlign.center,
+                            softWrap:false))),
                     ]),
                 ]),
               pw.SizedBox(height:8),
