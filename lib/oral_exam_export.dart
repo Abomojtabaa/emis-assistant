@@ -297,7 +297,8 @@ class OralExamExport {
           for(var i=0;i<chunk.length;i++) rowValues(report,chunk[i],first+i+1)];
         pw.Widget line(String value,double height,pw.TextStyle style) =>
           pw.SizedBox(height:height,child:pw.Center(child:pw.FittedBox(
-            fit:pw.BoxFit.scaleDown,child:pw.Text(value,style:style,textAlign:pw.TextAlign.center))));
+            fit:pw.BoxFit.scaleDown,child:pw.Text(value,style:style,textAlign:pw.TextAlign.center,
+              textDirection:pw.TextDirection.rtl))));
         pw.Widget signature(String label) => pw.Expanded(child:pw.Padding(
           padding:const pw.EdgeInsets.symmetric(horizontal:4),
           child:pw.Column(children:[
@@ -338,7 +339,8 @@ class OralExamExport {
                     ]),
                 ]),
               pw.Spacer(),
-              pw.Row(textDirection:pw.TextDirection.ltr,children:[for(final label in signatureLabels.reversed) signature(label)]),
+              pw.Directionality(textDirection:pw.TextDirection.ltr,
+                child:pw.Row(children:[for(final label in signatureLabels.reversed) signature(label)])),
               pw.SizedBox(height:5),
               line('أعضاء اللجنة: $committee',20,rowStyle),
             ])),
