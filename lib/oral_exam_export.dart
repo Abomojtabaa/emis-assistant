@@ -98,7 +98,8 @@ class OralExamExport {
       final budget = landscape ? 125.0 : 86.0;
       final scale = budget / preferred.fold<double>(0, (a,b) => a+b);
       final colWidths = preferred.map((v) => v * scale).toList();
-      final pages = (report.rows.length / pageRows).ceil();
+      final rowsPerPage = landscape ? 18 : pageRows;
+      final pages = (report.rows.length / rowsPerPage).ceil();
       for (var p = 0; p < pages; p++) {
         serial++;
         final sheetName = 'كشف $serial';
@@ -149,8 +150,15 @@ class OralExamExport {
         span(start++,description(report,p+1,pages),22);
         for (var c=0;c<cols.length;c++) { put(start,c,cols[c],head); }
         sheet.setRowHeight(start++,30);
-        final from=p*pageRows;
-        final chunk=report.rows.skip(from).take(pageRows).toList();
+        final from=p*rowsPerPage;
+        final chunk=report.rows.skip(from).take(rowsPerPage).toList();
+        final count = report.summary || details ? report.fields.length : 1;
+        for (var c=0;c<count;c++) {
+          final max = report.summary || details ? report.fields[c].max : report.fields.fold<int>(0,(a,b)=>a+b.max);
+          final letter=column(c+2);
+          sheet.addDataValidation('$letter${start+1}:$letter${start+chunk.length}',
+            xls.DataValidation.wholeNumber(xls.DataValidationOperator.between,0,max));
+        }
         for (var i=0;i<chunk.length;i++) {
           final row=chunk[i], rr=start+i;
           final vals=rowValues(report,row,from+i+1);
@@ -166,12 +174,22 @@ class OralExamExport {
             final cell=sheet.cell(at(rr,c));
             if(details) {
               final range='C${rr+1}:${column(c-1)}${rr+1}';
-              cell.value=xls.FormulaCellValue('IF(COUNT($range)=${report.fields.length},SUM($range),"")');
+              cell.value=xls.FormulaCellValue('IF(COUNT($range)=${report.fields.length},SUM($range),"")',
+                cachedValue:row.total==null?null:xls.IntCellValue(row.total!));
             } else if(row.total!=null) {
               cell.value=xls.IntCellValue(row.total!);
             }
           }
-          sheet.setRowHeight(rr,landscape?15:23);
+          if (!report.summary && words) {
+            final c=2+(details ? report.fields.length : 0);
+            final totalRef='${column(c)}${rr+1}';
+            final choices=List.generate(report.fields.fold<int>(0,(a,b)=>a+b.max)+1,
+              (i)=>'"${oralNumberWords(i)}"').join(',');
+            sheet.cell(at(rr,c+1)).value=xls.FormulaCellValue(
+              'IF($totalRef="","",IFERROR(CHOOSE($totalRef+1,$choices),""))',
+              cachedValue:row.total==null?null:xls.TextCellValue(oralNumberWords(row.total!)));
+          }
+          sheet.setRowHeight(rr,landscape?19:23);
         }
         start+=chunk.length;
         span(start++,signatures,23);
@@ -206,7 +224,7 @@ class OralExamExport {
     for(final report in reports) {
       final cols=headers(report);
       final landscape=cols.length>7;
-      final perPage=landscape?18:25;
+      final perPage=landscape?17:24;
       final pages=(report.rows.length/perPage).ceil();
       final rowStyle=pw.TextStyle(font:font,fontSize:landscape?9:10);
       final info=pw.TextStyle(font:font,fontSize:12,fontWeight:pw.FontWeight.bold);
