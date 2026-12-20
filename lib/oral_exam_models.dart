@@ -17,46 +17,83 @@ const oralProfiles = [
   'الرابع الإعدادي', 'الخامس الإعدادي', 'السادس الإعدادي',
 ];
 
-/// Suggested local templates, not a binding ministry grading regulation.
+/// A zero maximum means "not specified by the available source", not a
+/// zero-mark field. Blank forms may omit it; scored forms require confirmation
+/// of positive maxima supplied by the school.
+int? oralMaximum(List<OralField> fields) =>
+    fields.any((f)=>f.max<=0)?null:fields.fold<int>(0,(sum,f)=>sum+f.max);
+
+String oralFieldHeading(OralField field) =>
+    field.max>0?'${field.label}\n(${field.max})':field.label;
+
+String oralPresetSource(int profile,String subject) {
+  if(subject==oralSubjects[1]){
+    if(profile==5) return 'نموذج مدرسة الوسام الابتدائية المرفق: خمسة حقول دون درجات قصوى. ليس تعميماً وزارياً.';
+    if(profile>=6) return 'جدول تقسيم العربية المتداول لعام 2025 (نسخة غير موثقة مباشرة من الوزارة)، 20 درجة؛ يحتاج اعتماد المدرسة.';
+    return 'حقول استرشادية للمرحلة الابتدائية؛ لا يتوفر سلم شفوي حديث موثق لكل حقل.';
+  }
+  if(subject==oralSubjects[2]){
+    if(profile>=6) return 'خارطة درجات الإنجليزية المتداولة 2024–2025؛ يجب التأكد من تحديثات المنهج والتعليمات الحالية.';
+    if(profile>=4) return 'دليل إداري متداول: 40 درجة؛ تعليمات إشراف الكرخ الثانية 2024–2025 تؤكد إضافة الإصغاء للخامس والسادس. راجع أحدث سلم.';
+    return 'قالب مدرسي استرشادي؛ لم يُتحقق من الدرجات القصوى الحالية.';
+  }
+  if(subject==oralSubjects[0]&&profile>=6) return 'نموذج مدرسي متداول 2022–2023: حفظ وتلاوة ومعانٍ وتفسير. ليس تعميماً وزارياً.';
+  if(profile<4) return 'تعليمات امتحانات 1988 تنص على الشفوي للصفوف الأربع الأولى؛ التفاصيل أدناه استرشادية بلا سلم حديث موثق.';
+  return 'مادة إضافية عند اعتمادها من المدرسة؛ لا يوجد سلم شفوي حديث موثق هنا.';
+}
+
+/// Core suggested materials. Other subjects remain available explicitly.
+/// The 1988 regulation is not used to assert current detailed marks.
+List<String> oralDefaultSubjects(int profile) => oralSubjects.take(3).toList();
+
 List<OralField> oralPreset(int profile, String subject) {
-  final primary = profile < 6;
   if (subject == oralSubjects[0]) {
-    if (profile < 4) return const [
-      OralField('القرآن', 2), OralField('الحديث', 2),
-      OralField('العقيدة والعبادات', 2), OralField('السيرة', 2),
-      OralField('الآداب', 2),
+    if (profile < 6) return const [
+      OralField('القرآن', 0), OralField('الحديث', 0),
+      OralField('العقيدة والعبادات', 0), OralField('السيرة', 0),
+      OralField('الآداب', 0),
     ];
     return const [OralField('الحفظ', 3), OralField('التلاوة', 3),
       OralField('المعاني', 2), OralField('التفسير', 2)];
   }
   if (subject == oralSubjects[1]) {
-    if (profile < 4) return const [OralField('القراءة', 4),
-      OralField('المحفوظات', 3), OralField('المحادثة', 3)];
-    if (primary) return const [OralField('القراءة', 10),
-      OralField('المحادثة', 5), OralField('المحفوظات', 10),
-      OralField('أسئلة عامة', 5)];
+    if (profile == 5) return const [
+      OralField('القواعد', 0), OralField('القراءة', 0),
+      OralField('الإنشاء', 0), OralField('المحادثة', 0),
+      OralField('الإملاء', 0),
+    ];
+    if (profile < 4) return const [OralField('القراءة', 0),
+      OralField('المحفوظات', 0), OralField('المحادثة', 0)];
+    if (profile == 4) return const [OralField('القراءة', 0),
+      OralField('المحفوظات', 0), OralField('المحادثة', 0)];
     if (profile == 6 || profile == 7) return const [
-      OralField('المطالعة', 15), OralField('النصوص', 10), OralField('الخطابة', 5)];
+      OralField('القراءة', 5), OralField('القواعد', 5),
+      OralField('المعاني', 5), OralField('المحفوظات', 5)];
     return const [OralField('القراءة', 10), OralField('القواعد', 5), OralField('المعاني', 5)];
   }
   if (subject == oralSubjects[2]) {
-    if (profile < 3) return const [OralField('الاستماع', 2), OralField('التحدث', 2),
-      OralField('القراءة', 2), OralField('النطق', 2), OralField('التفاعل', 2)];
-    if (profile == 3) return const [OralField('المحادثة', 5), OralField('القراءة', 5)];
-    if (primary) return const [OralField('الاستماع', 10), OralField('المحادثة', 20), OralField('القراءة', 10)];
-    if (profile == 11) return const [OralField('الاستماع', 10), OralField('المحادثة', 5), OralField('القراءة', 5)];
-    return const [OralField('الاستماع', 10), OralField('المحادثة', 10), OralField('القراءة', 10)];
+    if (profile < 3) return const [OralField('الإصغاء', 0),
+      OralField('التحدث', 0), OralField('القراءة', 0),
+      OralField('المشاركة', 0)];
+    if (profile == 3) return const [
+      OralField('التحدث والتلفظ', 0), OralField('القراءة الجهرية', 0)];
+    if (profile < 6) return const [OralField('الإصغاء والفهم', 10),
+      OralField('التحدث والتواصل', 20), OralField('القراءة الجهرية', 10)];
+    if (profile == 11) return const [OralField('فهم الاستماع', 10),
+      OralField('القراءة', 5), OralField('التحدث', 5)];
+    return const [OralField('فهم الاستماع', 10), OralField('القراءة', 10),
+      OralField('المشروع والتحدث', 10)];
   }
-  if (subject == oralSubjects[3]) return const [OralField('الأعداد', 3),
-    OralField('العمليات', 3), OralField('المسائل', 2), OralField('المفاهيم', 2)];
-  if (subject == oralSubjects[4]) return const [OralField('المفاهيم', 4),
-    OralField('الصور والمقارنة', 3), OralField('التعليل', 3)];
-  if (subject == oralSubjects[5]) return const [OralField('المعلومات', 4),
-    OralField('المفاهيم', 3), OralField('الخرائط', 3)];
+  if (subject == oralSubjects[3]) return const [OralField('الأعداد', 0),
+    OralField('العمليات', 0), OralField('المسائل', 0), OralField('المفاهيم', 0)];
+  if (subject == oralSubjects[4]) return const [OralField('المفاهيم', 0),
+    OralField('الصور والمقارنة', 0), OralField('التعليل', 0)];
+  if (subject == oralSubjects[5]) return const [OralField('المعلومات', 0),
+    OralField('المفاهيم', 0), OralField('الخرائط', 0)];
   if (subject == oralSubjects[6] || subject == oralSubjects[7]) return const [
-    OralField('الاستماع', 3), OralField('المحادثة', 3),
-    OralField('القراءة', 2), OralField('النطق', 2)];
-  return const [OralField('الشفوي', 10)];
+    OralField('الاستماع', 0), OralField('المحادثة', 0),
+    OralField('القراءة', 0), OralField('النطق', 0)];
+  return const [OralField('الشفوي', 0)];
 }
 
 String oralText(dynamic value) {
