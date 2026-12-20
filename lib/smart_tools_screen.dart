@@ -6,6 +6,7 @@ import 'aa_removal_tool_screen.dart';
 import 'batch_student_photos_screen.dart';
 import 'student_data_auditor_screen.dart';
 import 'student_quick_address_screen.dart';
+import 'student_quick_issuing_country_screen.dart';
 import 'app_core.dart';
 import 'student_distribution_screen.dart';
 import 'student_stage_transfer_screen.dart';
@@ -321,6 +322,19 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                         isDark: isDark,
                         onTap: () => Navigator.push(context, MaterialPageRoute(
                           builder: (_) => StudentQuickAddressScreen(token: widget.token, schoolId: widget.schoolId),
+                        )),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildToolCard(
+                        context,
+                        title: 'التعديل السريع لبلد الإصدار',
+                        subtitle: 'فحص وثائق الطلاب الناقصة وتعبئة بلد الإصدار فردياً أو جماعياً.',
+                        icon: Icons.public_rounded,
+                        accentColor: blueNeon,
+                        isDark: isDark,
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => StudentQuickIssuingCountryScreen(token: widget.token, schoolId: widget.schoolId),
                         )),
                       ),
                       const SizedBox(height: 14),

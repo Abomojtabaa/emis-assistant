@@ -9,6 +9,20 @@ bool missingStudentSurname(dynamic value) {
   return text.isEmpty || const {'null', '-', '0'}.contains(text);
 }
 
+bool missingStudentIssuingCountry(Map<String, dynamic> student) {
+  final doc = student['identification'] ?? student['Identification'];
+  if (doc is! Map) return true;
+  final value = (doc['issuingCountry'] ?? doc['IssuingCountry'])?.toString().trim().toLowerCase() ?? '';
+  return value.isEmpty || const {'null', '-', '0'}.contains(value);
+}
+
+bool compatibleStudentIssuingCountry(Map<String, dynamic> student, String country) {
+  final doc = student['identification'] ?? student['Identification'];
+  if (doc is! Map || country.trim().isEmpty) return false;
+  final type = (doc['idType'] ?? doc['IdType'])?.toString();
+  return country == 'العراق' ? const {'3', '12', '16', '22'}.contains(type) : type == '16';
+}
+
 String studentGeoId(Map<String, dynamic> student) {
   final address = student['address'] ?? student['Address'];
   if (address is! Map) return '';
@@ -340,6 +354,54 @@ class EmisStudentScan {
       throw Exception('الفحص غير مكتمل: تعذر تحميل أو التحقق من نطاق ${remaining.length} من ${ids.length} سجل. أعد الفحص.');
     }
     return result.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<List<Map<String, dynamic>>> issuingCountries() async {
+    final raw = await _get(Uri.https('emis.moedu.gov.iq', '/api/selectoption/بلد الإصدار'));
+    if (raw is! List) throw const FormatException('تعذر تحميل بلدان الإصدار');
+    final result = <String, Map<String, dynamic>>{};
+    for (final item in EmisOptions.parseList(raw)) {
+      final value = geoOptionId(item);
+      if (value.isNotEmpty && !EmisOptions.isPlaceholderOption(item)) result[value] = item;
+    }
+    if (result.isEmpty) throw const FormatException('قائمة بلدان الإصدار فارغة');
+    return result.values.toList();
+  }
+
+  Future<void> updateIssuingCountry({
+    required String id, required String country,
+    StudentScanScope scope = const StudentScanScope(),
+  }) async {
+    final student = await fetchStudent(id);
+    if (scope.includesDetail(student) != true ||
+        (student['schoolId'] != null && student['schoolId'].toString() != schoolId)) {
+      throw StateError('تغير نطاق الطالب بعد الفحص. أعد الفحص.');
+    }
+    if (!missingStudentIssuingCountry(student)) {
+      throw StateError('أصبح بلد الإصدار مسجلاً. لن يتم استبداله.');
+    }
+    if (!compatibleStudentIssuingCountry(student, country)) {
+      throw StateError('نوع الوثيقة غير متوافق مع البلد أو الوثيقة غير مكتملة.');
+    }
+    final doc = Map<String, dynamic>.from((student['identification'] ?? student['Identification']) as Map);
+    doc.remove('IssuingCountry');
+    doc['issuingCountry'] = country;
+    student.remove('Identification');
+    student['identification'] = doc;
+    final uri = Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent');
+    final response = await (client?.post(uri, headers: headers, body: jsonEncode(student)) ??
+        http.post(uri, headers: headers, body: jsonEncode(student))).timeout(const Duration(seconds: 25));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('HTTP ${response.statusCode}');
+    }
+    await _retry(() async {
+      final saved = await fetchStudent(id);
+      final identification = saved['identification'] ?? saved['Identification'];
+      if (identification is! Map ||
+          (identification['issuingCountry'] ?? identification['IssuingCountry'])?.toString().trim() != country) {
+        throw StateError('لم يؤكد الخادم حفظ بلد الإصدار');
+      }
+    });
   }
 
   Future<void> updateGeo({required String id, required String originalId, required String targetId,
