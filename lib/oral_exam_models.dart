@@ -75,26 +75,116 @@ String oralFirst(Map row, List<String> keys) {
   return '';
 }
 
+String _cleanName(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+String _nameKey(String text) => _cleanName(text)
+    .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+    .replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي');
+
+/// Explicit name fields represent individual family generations. Do not
+/// combine ambiguous adjacent given names such as محمد + علي or محمد + حسين.
+/// Only rejoin unmistakable split compounds, then use the fourth stored field
+/// if necessary to complete the three generations.
+List<String> oralStructuredNameParts(Map row) {
+  final raw = [
+    oralFirst(row, ['name', 'firstName', 'givenName', 'studentFirstName']),
+    oralFirst(row, ['fatherName', 'fatherFirstName', 'studentFatherName', 'fatherFullName']),
+    oralFirst(row, ['grandFatherName', 'grandfatherName', 'grandFatherFirstName', 'studentGrandfatherName']),
+    oralFirst(row, ['fathersGrandFatherName', 'greatGrandFatherName', 'greatGrandfatherName']),
+  ].map(_cleanName).toList();
+  if (raw.take(3).any((v) => v.isEmpty)) return const [];
+  const definite = {
+    'ذو الفقار', 'ذي الفقار', 'زين العابدين', 'فاطمة الزهراء',
+    'علي اكبر', 'علي الاكبر', 'محمد الامين', 'محمد الجواد',
+    'نور الدين', 'صلاح الدين', 'سيف الدين', 'ضياء الدين',
+    'علاء الدين', 'تقي الدين', 'شمس الدين', 'فخر الدين',
+  };
+  final parts = <String>[];
+  for (var i = 0; i < raw.length && parts.length < 3; i++) {
+    final part = raw[i];
+    if (part.isEmpty) break;
+    if (i + 1 < raw.length && raw[i + 1].isNotEmpty &&
+        !part.contains(' ') && !raw[i + 1].contains(' ')) {
+      final pair = _nameKey(part + ' ' + raw[i + 1]);
+      if (definite.contains(pair) ||
+          (part == 'عبد' && _nameKey(raw[i + 1]).startsWith('ال'))) {
+        parts.add(part + ' ' + raw[++i]);
+        continue;
+      }
+    }
+    parts.add(part);
+  }
+  return parts;
+}
+
 String oralStudentName(Map row) {
-  final given = oralFirst(row, ['firstName', 'givenName', 'studentFirstName', 'name']);
-  final father = oralFirst(row, ['fatherName', 'fatherFirstName', 'studentFatherName']);
-  final grand = oralFirst(row, ['grandFatherName', 'grandfatherName', 'grandFatherFirstName']);
+  final structured = oralStructuredNameParts(row);
+  if (structured.length == 3) return structured.join(' ');
   final full = oralFirst(row, ['fullName', 'studentName', 'displayName', 'name']);
-  return composeThreePartStudentName(givenName: given, fatherName: father,
-    grandfatherName: grand, fullName: full);
+  if (full.isNotEmpty && (structured.isEmpty ||
+      full.split(RegExp(r'\s+')).length > structured.join(' ').split(RegExp(r'\s+')).length)) {
+    final fallback = composeThreePartStudentName(fullName: full);
+    if (fallback.split(RegExp(r'\s+')).length >= 3) return fallback;
+  }
+  if (structured.isNotEmpty) return structured.join(' ');
+  final partial = [
+    oralFirst(row, ['firstName','givenName','name']),
+    oralFirst(row, ['fatherName','fatherFirstName']),
+    oralFirst(row, ['grandFatherName','grandfatherName']),
+  ].where((s)=>s.isNotEmpty).toList();
+  return partial.isEmpty ? full : partial.join(' ');
+}
+
+String oralPrincipalName(Map school) {
+  final nested = school['principal'] ?? school['manager'] ?? school['director'] ?? school['schoolManager'];
+  final person = nested is Map ? nested : <String,dynamic>{};
+  String pick(List<String> outer, List<String> inner) {
+    final v = oralFirst(school, outer);
+    return v.isNotEmpty ? v : oralFirst(person, inner);
+  }
+  final parts = <String,dynamic>{
+    'name': pick(['principalFirstName','schoolPrincipalFirstName','directorFirstName','managerFirstName'], ['firstName','givenName']),
+    'fatherName': pick(['principalFatherName','schoolPrincipalFatherName','directorFatherName','managerFatherName'], ['fatherName','fatherFirstName']),
+    'grandFatherName': pick(['principalGrandfatherName','principalGrandFatherName','schoolPrincipalGrandfatherName','directorGrandfatherName','managerGrandfatherName'], ['grandfatherName','grandFatherName','grandFatherFirstName']),
+    'fullName': pick(['principalName','schoolPrincipalName','schoolDirectorName','directorName','managerName','schoolManagerName','headmasterName','responsibleName','directorFullName','principalFullName','schoolManagerFullName','schoolHeadName'], ['fullName','name','employeeName','displayName']),
+  };
+  final full = oralFirst(parts,['fullName']);
+  if(full.isEmpty && nested is String) parts['fullName'] = nested;
+  return oralStudentName(parts);
 }
 
 int? oralProfileFor(String stage) {
-  final s = stage.replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي');
-  const orders = ['الاول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
-  var index = orders.indexWhere(s.contains);
-  if (index < 0 && s.contains('اول')) index = 0;
+  final s = _nameKey(stage).replaceAll(RegExp(r'[^ء-ي0-9٠-٩ ]'), ' ');
+  const orders = ['اول', 'ثاني', 'ثالث', 'رابع', 'خامس', 'سادس'];
+  final words = s.split(RegExp(r'\s+'));
+  var index = orders.indexWhere((o)=>words.contains(o)||words.contains('ال'+o));
+  if (index < 0) {
+    final number = RegExp(r'(?:^|\s)([1-6١-٦])(?:\s|$)').firstMatch(s)?.group(1);
+    if (number != null) index = '123456'.contains(number)
+        ? '123456'.indexOf(number) : '١٢٣٤٥٦'.indexOf(number);
+  }
   if (index < 0) return null;
   if (s.contains('ابتدائ')) return index;
   if (s.contains('متوسط') && index < 3) return index + 6;
   if ((s.contains('اعداد') || s.contains('علمي') || s.contains('ادبي') ||
       s.contains('احيائي') || s.contains('تطبيقي')) && index >= 3) return index + 6;
   return null;
+}
+
+/// Normalize year order independently of the PDF bidi engine.
+String oralAcademicYear(String text) {
+  var value=text.trim();
+  for(var i=0;i<10;i++) {
+    value=value.replaceAll('٠١٢٣٤٥٦٧٨٩'[i], '$i')
+        .replaceAll('۰۱۲۳۴۵۶۷۸۹'[i], '$i');
+  }
+  final years=RegExp(r'(?:19|20)\d{2}').allMatches(value)
+      .map((m)=>int.parse(m.group(0)!)).toList();
+  if(years.length==2 && (years[0]-years[1]).abs()==1) {
+    years.sort();
+    return years.join('–');
+  }
+  return value;
 }
 
 bool oralMinisterial(int profile) => profile == 5 || profile == 8 || profile == 11;
