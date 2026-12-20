@@ -774,7 +774,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     bool changed = false;
     for (final entry in values.entries) {
       if (_nfcLocalIdentity && (NationalIdFormImport.identityKeys.contains(entry.key) || entry.key == 'idType')) continue;
-      if (_fatherNfcLocal && ['fatherNationalId', 'fathersGrandFatherName', 'fatherIdType'].contains(entry.key)) continue;
+      if (_fatherNfcLocal && ['fatherNationalId', 'fathersGrandFatherName', 'fatherIdType', 'fatherIssuingCountry'].contains(entry.key)) continue;
       if (entry.value.trim().isEmpty) continue;
       final controller = c[entry.key];
       if (controller != null && controller.text != entry.value) {
@@ -2790,7 +2790,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
 
   Future<void> _importFatherNationalId() async {
     if (!Platform.isAndroid || loading || saving || _nfcImporting ||
-        !_includeFatherId || !_isFatherNationalId) return;
+        !_includeFatherId) return;
     setState(() => _nfcImporting = true);
     try {
       _voiceSequentialMode = false;
@@ -2804,8 +2804,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
           studentGrandfatherName: c['grandFatherName']?.text ?? '',
         )),
       );
-      if (!mounted || result == null || saving || !_includeFatherId ||
-          !_isFatherNationalId) return;
+      if (!mounted || result == null || saving || !_includeFatherId) return;
       if (result.number == AppCore.normalizeDigitsOnly(c['nationalId']?.text ?? '')) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('رقم هوية الأب يطابق رقم هوية الطالب. تحقق من البطاقة.'),
@@ -2813,7 +2812,13 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         return;
       }
       setState(() {
+        if (!_isFatherNationalId) {
+          for (final field in ['fatherIdNumber', 'fatherBirthCertificateNumber', 'fatherOtherIdNumber', 'fatherNameOfDocument', 'fatherRecordNumber', 'fatherPageNumber', 'fatherIssuer', 'fatherIssuingDate']) {
+            c[field]?.clear();
+          }
+        }
         _fatherNfcLocal = true;
+        c['fatherIdType']!.text = '12';
         c['fatherNationalId']!.text = result.number;
         c['fatherIssuingCountry']!.text = 'العراق';
         if (result.grandfatherName.isNotEmpty) {
@@ -3734,18 +3739,18 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                         ],
                                       ),
                                       const SizedBox(height: 10),
+                                      if (Platform.isAndroid)
+                                        OutlinedButton.icon(
+                                          onPressed: saving || loading || _nfcImporting ? null : _importFatherNationalId,
+                                          icon: const Icon(Icons.nfc),
+                                          label: const Text('قراءة البطاقة الوطنية للأب NFC'),
+                                        ),
                                       if (_isFatherNationalId) ...[
                                         _textField(
                                           'fatherNationalId',
                                           keyboard: TextInputType.number,
                                           accentColor: goldNeon,
                                         ),
-                                        if (Platform.isAndroid)
-                                          OutlinedButton.icon(
-                                            onPressed: saving || _nfcImporting ? null : _importFatherNationalId,
-                                            icon: const Icon(Icons.nfc),
-                                            label: const Text('قراءة البطاقة الوطنية للأب NFC'),
-                                          ),
                                       ],
                                       if (_isFatherCivilId) ...[
                                         _textField(

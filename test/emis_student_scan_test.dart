@@ -169,6 +169,57 @@ void main() {
       client.close();
     });
 
+    test('label-only summaries scope detail requests and reuse roster across stages', () async {
+      final fetched = <String>[];
+      var listRequests = 0;
+      final client = MockClient((request) async {
+        expect(request.url.scheme, 'https');
+        if (request.url.path.endsWith('/getstudents')) {
+          listRequests++;
+          final rows = request.url.queryParameters['page'] == '1' ? [
+            {'id':1,'studentStage':'الأول متوسط (متميزون)','classRoom':'أ'},
+            {'id':2,'studentStage':'الثاني متوسط (متميزون)','classRoom':'أ'},
+            {'id':3,'studentStage':'الأول متوسط (متميزون)','classRoom':'ب'},
+          ] : [];
+          return http.Response(jsonEncode(rows), 200);
+        }
+        final id = request.url.pathSegments.last;
+        fetched.add(id);
+        return http.Response(jsonEncode({
+          'id':int.parse(id), 'stageId': id == '2' ? 21 : 20,
+          'classRoomId': id == '3' ? 4 : 3,
+        }),200);
+      });
+      final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
+      const stages = {'الأول متوسط (متميزون)':'20','الثاني متوسط (متميزون)':'21'};
+      final first = await service.scan(
+        scope:const StudentScanScope(stageId:'20',roomId:'3',stageLabels:stages,roomLabels:{'أ':'3','ب':'4'}),
+        reuseRoster:true, onProgress:(_, total){expect(total,1);}, cancelled:()=>false);
+      expect(first.map((row)=>row['id']),[1]);
+      expect(fetched,['1']);
+      final requests = listRequests;
+      final second = await service.scan(
+        scope:const StudentScanScope(stageId:'21',stageLabels:stages),
+        reuseRoster:true,onProgress:(_, total){expect(total,1);},cancelled:()=>false);
+      expect(second.map((row)=>row['id']),[2]);
+      expect(fetched,['1','2']);
+      expect(listRequests,requests);
+      service.clearRosterCache();
+      await service.scan(scope:const StudentScanScope(stageId:'21',stageLabels:stages),
+        reuseRoster:true,onProgress:(_, __){},cancelled:()=>false);
+      expect(listRequests,greaterThan(requests));
+      client.close();
+    });
+
+    test('ambiguous catalog labels do not exclude summary records', () {
+      final labels = StudentScanScope.uniqueCatalogLabels([
+        {'value':20,'displayName':'صف'},
+        {'value':21,'displayName':'صف'},
+      ]);
+      expect(labels,isEmpty);
+      expect(StudentScanScope(stageId:'20',stageLabels:labels).mayIncludeSummary({'studentStage':'صف'}),isTrue);
+    });
+
     test('save refuses a student transferred after scanning', () async {
       final client = MockClient((request) async {
         expect(request.method,'GET');

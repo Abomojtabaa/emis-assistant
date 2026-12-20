@@ -21,6 +21,8 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
   final Map<String, String> _failures = {};
   StudentScanScope get _scope => StudentScanScope(
     stageId: _stage.isEmpty ? null : _stage, roomId: _room.isEmpty ? null : _room,
+    stageLabels: StudentScanScope.uniqueCatalogLabels(_stages),
+    roomLabels: StudentScanScope.uniqueCatalogLabels(_rooms),
   );
   String _id(Map<String, dynamic> student) => student['id'].toString();
   String _name(Map<String, dynamic> student) {
@@ -128,7 +130,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
     setState(() { _invalidate(); _busy = true; _status = 'جاري فحص سجلات الطلاب...'; });
     try {
       final rows = await _service.scan(
-        scope: scope, cancelled: () => !mounted,
+        scope: scope, reuseRoster: true, cancelled: () => !mounted,
         onProgress: (done, total) {
           if (mounted) setState(() { _done = done; _total = total; });
         },
@@ -277,6 +279,11 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
         ]),
         EmisSection(title: 'الفحص والنتائج', subtitle: 'إظهار الطلاب الذين لا يوجد بلد إصدار لوثيقتهم', icon: Icons.manage_search_rounded, children: [
           FilledButton.icon(onPressed: _busy || _loadingScope ? null : _scan, icon: const Icon(Icons.search), label: Text('فحص $_scopeLabel')),
+          TextButton.icon(onPressed: _busy || _loadingScope ? null : () {
+            _service.clearRosterCache();
+            _scan();
+          }, icon: const Icon(Icons.refresh), label: const Text('تحديث قائمة الطلاب وإعادة الفحص')),
+          const Text('تُعاد استخدام القائمة المختصرة لمدة خمس دقائق، وتُجلب البيانات التفصيلية للنطاق المختار عند كل فحص.'),
           if (_busy) ...[
             LinearProgressIndicator(value: _total == 0 ? null : _done / _total),
             Text('$_done / $_total', style: const TextStyle(fontWeight: FontWeight.w800)),

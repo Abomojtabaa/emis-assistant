@@ -331,7 +331,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     bool changed = false;
     for (final entry in values.entries) {
       final key = entry.key;
-      if (_fatherNfcLocal && ['fatherIdentification', 'fathersGrandFatherName', 'fatherNationalId', 'fatherIdNumber', 'fatherIdType'].contains(key)) continue;
+      if (_fatherNfcLocal && ['fatherIdentification', 'fathersGrandFatherName', 'fatherNationalId', 'fatherIdNumber', 'fatherIdType', 'fatherIssuingCountry'].contains(key)) continue;
       if (data.containsKey(key)) {
         final next = _liveCoerce(data[key], entry.value);
         if ('${data[key]}' != '$next') {
@@ -1593,7 +1593,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     if (!Platform.isAndroid || _isLoading || _isSaving || _fatherNfcImporting ||
         !_includeFatherId || student == null) return;
     final father = student['fatherIdentification'];
-    if (father is! Map || father['idType']?.toString() != '12') return;
+    if (father is! Map) return;
     setState(() => _fatherNfcImporting = true);
     try {
       await _stopActiveMic();
@@ -1609,7 +1609,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       if (!mounted || result == null || _isSaving || !_includeFatherId ||
           !identical(_studentData, student)) return;
       final currentFather = student['fatherIdentification'];
-      if (currentFather is! Map || currentFather['idType']?.toString() != '12') return;
+      if (currentFather is! Map) return;
       final ownId = student['identification'];
       if (ownId is Map && ownId['idType']?.toString() == '12' &&
           result.number == AppCore.normalizeDigitsOnly(ownId['idNumber']?.toString() ?? '')) {
@@ -1619,7 +1619,13 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         return;
       }
       setState(() {
+        if (currentFather['idType']?.toString() != '12') {
+          for (final field in ['nameOfDocument', 'recordNumber', 'pageNumber', 'issuer', 'issuingDate', 'birthCertificateNumber', 'otherIdNumber', 'jinsiyaIdNumber']) {
+            if (currentFather.containsKey(field)) currentFather[field] = '';
+          }
+        }
         _fatherNfcLocal = true;
+        currentFather['idType'] = 12;
         currentFather['idNumber'] = result.number;
         currentFather['issuingCountry'] = 'العراق';
         student['fathersGrandFatherName'] = result.grandfatherName;
@@ -1662,6 +1668,16 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         ),
       ]);
 
+        if (Platform.isAndroid) {
+          dynamicFields.add(SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isSaving || _fatherNfcImporting ? null : _importFatherNationalId,
+              icon: const Icon(Icons.nfc),
+              label: const Text('قراءة البطاقة الوطنية للأب NFC'),
+            ),
+          ));
+        }
       if (idType == 12) {
         dynamicFields.add(
           SizedBox(
@@ -1676,16 +1692,6 @@ class _EditStudentScreenState extends State<EditStudentScreen>
             ),
           ),
         );
-        if (Platform.isAndroid) {
-          dynamicFields.add(SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isSaving || _fatherNfcImporting ? null : _importFatherNationalId,
-              icon: const Icon(Icons.nfc),
-              label: const Text('قراءة البطاقة الوطنية للأب NFC'),
-            ),
-          ));
-        }
       } else if (idType == 3) {
         dynamicFields.addAll([
           SizedBox(

@@ -165,10 +165,36 @@ bool studentGeoFieldsDiffer(
 /// Academic scope is identified by server IDs, never by repeated room names.
 /// Null stage means the whole school; null room means every room in the stage.
 class StudentScanScope {
-  const StudentScanScope({this.stageId, this.roomId})
+  const StudentScanScope({this.stageId, this.roomId,
+    this.stageLabels = const {}, this.roomLabels = const {}})
       : assert(stageId != null || roomId == null);
 
   final String? stageId, roomId;
+  final Map<String, String> stageLabels, roomLabels;
+
+  static String _labelKey(Object? value) =>
+      (value?.toString().trim() ?? '').replaceAll(RegExp(r'\s+'), ' ');
+
+  static Map<String, String> uniqueCatalogLabels(List<Map<String, dynamic>> options) {
+    final ids = <String, Set<String>>{};
+    for (final option in options) {
+      final name = _labelKey(geoOptionLabel(option));
+      final id = geoOptionId(option);
+      if (name.isNotEmpty && (int.tryParse(id) ?? 0) > 0) {
+        (ids[name] ??= <String>{}).add(id);
+      }
+    }
+    return {for (final entry in ids.entries) if (entry.value.length == 1) entry.key: entry.value.single};
+  }
+
+  static String? _catalogId(Map<dynamic, dynamic> row,
+      List<String> keys, Map<String, String> labels) {
+    for (final key in keys) {
+      final id = labels[_labelKey(row[key])];
+      if (id != null) return id;
+    }
+    return null;
+  }
 
   static String? _id(Map<dynamic, dynamic> record, List<String> keys) {
     for (final key in keys) {
@@ -181,13 +207,18 @@ class StudentScanScope {
   static const _stageKeys = ['stageId', 'studentStageId'];
   static const _roomKeys = ['classRoomId', 'classroomId'];
 
-  /// A summary can omit IDs. Such a row must be fetched, not dropped.
+  /// Resolve names from unique official labels before fetching details.
+  /// Unknown/ambiguous rows still require authoritative details.
   bool mayIncludeSummary(Map<dynamic, dynamic> row) {
     if (stageId == null) return true;
-    final stage = _id(row, _stageKeys);
+    final stage = _id(row, _stageKeys) ??
+        _catalogId(row, const ['studentStage', 'stageName', 'stage'], stageLabels);
     if (stage != null && stage != stageId) return false;
     final room = _id(row, _roomKeys);
-    return roomId == null || room == null || room == roomId;
+    if (roomId == null) return true;
+    final resolvedRoom = room ?? (stage == null ? null :
+        _catalogId(row, const ['classRoomName', 'classRoom', 'classroom'], roomLabels));
+    return resolvedRoom == null || resolvedRoom == roomId;
   }
 
   /// Detailed records are authoritative. Null means membership cannot be
@@ -212,6 +243,9 @@ class EmisStudentScan {
   final String schoolId;
   final Map<String, String> headers;
   final http.Client? client;
+  Map<String, Map<String, dynamic>>? _cachedRoster;
+  DateTime? _rosterLoadedAt;
+  void clearRosterCache() { _cachedRoster = null; _rosterLoadedAt = null; }
   EmisStudentScan({required this.schoolId, required String token, this.client})
       : headers = {
           'Authorization': token.toLowerCase().startsWith('bearer ') ? token : 'Bearer $token',
@@ -278,11 +312,16 @@ class EmisStudentScan {
     return result.values.toList();
   }
 
-  Future<List<Map<String, dynamic>>> scan({
-    StudentScanScope scope = const StudentScanScope(),
-    required void Function(int completed, int total) onProgress,
-    required bool Function() cancelled,
+  Future<Map<String, Map<String, dynamic>>> _loadRoster({
+    required bool Function() cancelled, required bool reuseRoster,
   }) async {
+    final loadedAt = _rosterLoadedAt;
+    final cached = _cachedRoster;
+    if (reuseRoster && cached != null && loadedAt != null &&
+        DateTime.now().difference(loadedAt) < const Duration(minutes: 5)) {
+      if (cancelled()) throw StateError('تم إلغاء الفحص');
+      return cached;
+    }
     final summaries = <String, Map<String, dynamic>>{};
     const pageSize = 500;
     for (var page = 1; ; page++) {
@@ -310,6 +349,20 @@ class EmisStudentScan {
       if (page >= 100) throw Exception('تعذر إكمال جميع صفحات القائمة');
     }
 
+    if (reuseRoster) {
+      _cachedRoster = summaries;
+      _rosterLoadedAt = DateTime.now();
+    }
+    return summaries;
+  }
+
+  Future<List<Map<String, dynamic>>> scan({
+    StudentScanScope scope = const StudentScanScope(),
+    bool reuseRoster = false,
+    required void Function(int completed, int total) onProgress,
+    required bool Function() cancelled,
+  }) async {
+    final summaries = await _loadRoster(cancelled: cancelled, reuseRoster: reuseRoster);
     final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
       final ai = int.tryParse(a), bi = int.tryParse(b);
       if (ai != null && bi != null) return ai.compareTo(bi);
