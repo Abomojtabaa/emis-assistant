@@ -1014,7 +1014,10 @@ class _EditStudentScreenState extends State<EditStudentScreen>
               final nextCountry = newValue?.toString() ?? '';
               if (oldCountry.isNotEmpty || (nextCountry != 'العراق' && owner['idType']?.toString() != '16')) {
                 for (final field in ['idNumber', 'jinsiyaIdNumber', 'birthCertificateNumber', 'otherIdNumber', 'nameOfDocument', 'recordNumber', 'pageNumber', 'issuer', 'issuingDate']) {
-                  if (owner.containsKey(field)) owner[field] = '';
+                  if (owner.containsKey(field)) {
+                    owner[field] = '';
+                    _dateControllers['${identityHashCode(owner)}-$field']?.clear();
+                  }
                 }
                 if (identical(owner, _studentData?['fatherIdentification'])) _fatherNfcLocal = false;
               }

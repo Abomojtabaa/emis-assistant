@@ -1198,6 +1198,10 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     final seen = <String>{};
     return all.where((item) {
       final value = _value(item).trim();
+      if (key == 'idType' || key == 'fatherIdType') {
+        final country = c[key == 'idType' ? 'issuingCountry' : 'fatherIssuingCountry']?.text ?? '';
+        if (country.isNotEmpty && country != 'العراق' && value != '16') return false;
+      }
       return value.isNotEmpty && seen.add(value);
     }).toList();
   }
@@ -3632,11 +3636,6 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                         accentColor: purpleNeon,
                                       ),
                                       const SizedBox(height: 10),
-                                      _select(
-                                        'issuingCountry',
-                                        accentColor: purpleNeon,
-                                      ),
-                                      const SizedBox(height: 10),
                                       _textField(
                                         'issuingDate',
                                         accentColor: purpleNeon,
@@ -3651,11 +3650,6 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                       const SizedBox(height: 10),
                                       _textField(
                                         'issuer',
-                                        accentColor: purpleNeon,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      _select(
-                                        'issuingCountry',
                                         accentColor: purpleNeon,
                                       ),
                                       const SizedBox(height: 10),
@@ -3678,11 +3672,6 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                       const SizedBox(height: 10),
                                       _textField(
                                         'issuer',
-                                        accentColor: purpleNeon,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      _select(
-                                        'issuingCountry',
                                         accentColor: purpleNeon,
                                       ),
                                       const SizedBox(height: 10),
