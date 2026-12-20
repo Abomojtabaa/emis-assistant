@@ -1,4 +1,5 @@
 import 'emis_page_design.dart';
+import 'oral_exam_screen.dart';
 import 'package:flutter/material.dart';
 
 import 'appreciation_card_screen.dart';
@@ -257,6 +258,16 @@ class AdministrativeHubScreen extends StatelessWidget {
                 token: token,
                 schoolId: schoolId,
                 schoolName: schoolName,
+                allStudents: allStudents,
+              )),
+            ),
+            toolCard(
+              title: 'كشوف الامتحانات الشفوية',
+              subtitle: 'نماذج نصف السنة والدور الأول، وتوزيع الدرجات، وتصدير PDF وExcel مع شعار الوزارة.',
+              icon: Icons.record_voice_over,
+              accent: const Color(0xFF2563EB),
+              onTap: () => open(OralExamScreen(
+                token: token, schoolId: schoolId, schoolName: schoolName,
                 allStudents: allStudents,
               )),
             ),
