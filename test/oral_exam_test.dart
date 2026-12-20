@@ -12,7 +12,7 @@ void main() {
       for(final subject in oralSubjects){
         final fields=oralPreset(profile,subject);
         expect(fields,isNotEmpty);
-        expect(fields.every((f)=>f.max>0),isTrue);
+        expect(fields.every((f)=>f.max>=0),isTrue);
         expect(fields.fold<int>(0,(a,b)=>a+b.max),lessThanOrEqualTo(100));
       }
     }
@@ -71,7 +71,7 @@ void main() {
       'أول متوسط','١ متوسط','الصف الأول متوسط']) {
       expect(oralProfileFor(stage),6);
     }
-    expect(oralPreset(6,oralSubjects[1]).map((f)=>f.max).toList(),[15,10,5]);
+    expect(oralPreset(6,oralSubjects[1]).map((f)=>f.max).toList(),[5,5,5,5]);
     expect(oralAcademicYear('2027-2026'),'2026–2027');
     expect(oralAcademicYear('٢٠٢٦ / ٢٠٢٧'),'2026–2027');
   });
@@ -98,7 +98,7 @@ void main() {
       principal:'مدير المدرسة',exam:'نصف السنة',words:true);
     var pages=0;
     for(final count in [40,40,37]) {
-      final rows=List.generate(count,(i)=>OralReportRow('طالب تجريبي $i',[null,null,null],''));
+      final rows=List.generate(count,(i)=>OralReportRow('طالب تجريبي $i',[null,null,null,null],''));
       final report=OralReport('الأول متوسط (متميزون)','أ',oralSubjects[1],
         oralPreset(6,oralSubjects[1]),rows);
       expect(exporter.landscapeFor(report),isFalse);
@@ -114,6 +114,36 @@ void main() {
     final wide=OralReport('الأول المتوسط','أ','مادة',List.generate(8,(i)=>OralField('حقل $i',5)),
       const [OralReportRow('طالب',[null,null,null,null,null,null,null,null],'')]);
     expect(withWords.landscapeFor(wide),isTrue);
+  });
+
+
+  test('sixth primary Arabic matches school specimen without invented maxima', () {
+    final fields=oralPreset(5,oralSubjects[1]);
+    expect(fields.map((f)=>f.label).toList(),
+      ['القواعد','القراءة','الإنشاء','المحادثة','الإملاء']);
+    expect(oralMaximum(fields),isNull);
+    expect(fields.map(oralFieldHeading).toList(),
+      ['القواعد','القراءة','الإنشاء','المحادثة','الإملاء']);
+    expect(oralMaximum(oralPreset(6,oralSubjects[1])),20);
+    expect(oralMaximum(oralPreset(4,oralSubjects[2])),40);
+  });
+
+  test('blank school specimen exports without zero-mark validation', () async {
+    const exporter=OralExamExport(school:'مدرسة',year:'2026-2027',
+      principal:'مدير المدرسة',exam:'نصف السنة',logo:false);
+    final fields=oralPreset(5,oralSubjects[1]);
+    final report=OralReport('السادس الابتدائي','أ',oralSubjects[1],fields,
+      [OralReportRow('طالب تجريبي',List<int?>.filled(fields.length,null),'')]);
+    final headings=exporter.headers(report);
+    expect(headings,contains('القواعد'));
+    expect(headings,contains('المجموع'));
+    expect(headings.any((h)=>h.contains('(0)')),isFalse);
+    final bytes=await exporter.excel([report]);
+    final zip=ZipDecoder().decodeBytes(bytes);
+    final sheet=zip.files.firstWhere((f)=>f.name=='xl/worksheets/sheet1.xml');
+    final xml=utf8.decode(sheet.content);
+    expect(xml,contains('SUM('));
+    expect(xml, isNot(contains('<dataValidation ')));
   });
 
 }
