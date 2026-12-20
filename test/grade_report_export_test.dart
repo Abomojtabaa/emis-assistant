@@ -210,7 +210,7 @@ void main() {
       );
       final zip = ZipDecoder().decodeBytes(bytes);
       final media = zip.files.where((f) => f.isFile && f.name.startsWith('xl/media/')).toList();
-      expect(media.length, greaterThanOrEqualTo(2), reason: design.name);
+      expect(media.length, 3, reason: design.name);
       for (final file in media.where((f) => f.name.endsWith('.png'))) {
         expect(img.decodePng(file.content), isNotNull);
       }
@@ -222,6 +222,7 @@ void main() {
         xls.CellIndex.indexByColumnRow(rowIndex: row, columnIndex: col),
       ).value;
       expect(cell(1, 0).toString(), contains('وزارة التربية'));
+      expect(sheet.rows[1].any((c) => c?.value.toString().contains('مدرسة الاختبار') == true), isTrue);
       expect(cell(4, 0).toString(), 'اسم الطالب');
       expect(cell(6, 0).toString(), 'أحمد');
       expect(cell(6, 2).toString(), 'اعفاء عام');
@@ -272,7 +273,7 @@ void main() {
     expect(names, greaterThan(1));
     expect(headers, names);
     expect(names, lessThan(group.students.length));
-    expect(zip.files.where((f) => f.isFile && f.name.startsWith('xl/media/')).length, 2);
+    expect(zip.files.where((f) => f.isFile && f.name.startsWith('xl/media/')).length, 3);
   });
 
   test('separated term uses one row per student and horizontal subjects', () {

@@ -188,7 +188,6 @@ class GradeReportExport {
   // emblem area on the two frames that already contain an academic symbol.
   static _GradeArtwork _prepareArtwork(
     Uint8List frameBytes,
-    img.Image logo,
     GradeReportDesign design,
     int displayWidth,
     Uint8List? titleArtwork,
@@ -212,36 +211,8 @@ class GradeReportExport {
     final crop = img.copyCrop(frame, x: 0, y: 0, width: frame.width, height: topHeight);
     final footer = img.copyCrop(frame, x: 0, y: frame.height - bottomHeight,
         width: frame.width, height: bottomHeight);
-    final inside = design == GradeReportDesign.classic || design == GradeReportDesign.colorful;
-    final extra = inside ? 0 : (frame.height * 0.17).round();
-    final baseHeader = img.Image(width: frame.width, height: topHeight + extra, numChannels: 4);
-    img.compositeImage(baseHeader, crop, dstY: extra);
-    final badgeW = (frame.height * (design == GradeReportDesign.colorful ? 0.39 : 0.27)).round();
-    final badgeH = (frame.height * (inside ? 0.27 : 0.24)).round();
-    final badgeX = (baseHeader.width - badgeW) ~/ 2;
-    final badgeY = 0;
-    final fill = int.parse(design.tint, radix: 16);
-    // An opaque, colour-matched medallion masks the old emblem only.
-    // Leave the horizontal title ribbon and surrounding patterns untouched.
-    for (var y = badgeY; y < math.min(badgeY + badgeH, baseHeader.height); y++) {
-      for (var x = badgeX; x < badgeX + badgeW; x++) {
-        final nx = (x - badgeX - badgeW / 2) / (badgeW / 2);
-        final ny = (y - badgeY - badgeH / 2) / (badgeH / 2);
-        if (nx * nx + ny * ny <= 1) {
-          baseHeader.setPixelRgba(x, y, (fill >> 16) & 255, (fill >> 8) & 255, fill & 255, 255);
-        }
-      }
-    }
-    // Compress the ribbon background vertically at a fixed aspect budget,
-    // then draw the logo and lettering separately at their natural ratio.
-    // Both artwork bands occupy the entire table width.
-    const canvasWidth = 1800;
-    final headerHeight = design.monochrome ? 230 : 270;
-    final footerHeight = design.monochrome ? 64 : 84;
-    final header = img.copyResize(_trimAlpha(baseHeader, horizontalOnly: true),
-      width: canvasWidth, height: headerHeight, interpolation: img.Interpolation.linear);
-    final bottom = img.copyResize(_trimAlpha(footer),
-      width: canvasWidth, height: footerHeight, interpolation: img.Interpolation.linear);
+    // Remove the source emblem above the title; the selected emblem is
+    // now a separate drawing in the institution row.
     final titleCenter = switch (design) {
       GradeReportDesign.classic => 0.31,
       GradeReportDesign.modern => 0.155,
@@ -250,13 +221,26 @@ class GradeReportExport {
       GradeReportDesign.cards => 0.25,
       GradeReportDesign.statistics => 0.225,
     };
-    final cy = ((extra + frame.height * titleCenter) /
-        (topHeight + extra) * headerHeight).round();
-    final logoHeight = math.max(50, math.min(108, cy - 27));
-    final resizedLogo = _fitImage(_trimAlpha(logo), 116, logoHeight);
-    img.compositeImage(header, resizedLogo,
-      dstX: (header.width - resizedLogo.width) ~/ 2,
-      dstY: 2);
+    if (design == GradeReportDesign.classic || design == GradeReportDesign.colorful) {
+      final radius = (frame.height * 0.23).round();
+      final symbolBottom = math.min(crop.height,
+          (frame.height * (titleCenter - 0.065)).round());
+      for (var y = 0; y < symbolBottom; y++) {
+        for (var x = math.max(0, crop.width ~/ 2 - radius);
+            x < math.min(crop.width, crop.width ~/ 2 + radius); x++) {
+          crop.setPixelRgba(x, y, 0, 0, 0, 0);
+        }
+      }
+    }
+    const canvasWidth = 1800;
+    final headerHeight = design.monochrome ? 164 : 190;
+    final footerHeight = design.monochrome ? 64 : 84;
+    final header = img.copyResize(_trimAlpha(crop, horizontalOnly: true),
+      width: canvasWidth, height: headerHeight, interpolation: img.Interpolation.linear);
+    final bottom = img.copyResize(_trimAlpha(footer),
+      width: canvasWidth, height: footerHeight, interpolation: img.Interpolation.linear);
+    final cy = (titleCenter / topFraction * headerHeight).round()
+        .clamp(35, headerHeight - 35).toInt();
     if (titleArtwork != null) {
       final text = img.decodePng(titleArtwork);
       if (text == null) throw StateError('تعذر قراءة عنوان الكشف.');
@@ -568,6 +552,8 @@ class GradeReportExport {
         if (isFirstRound(terms[t])) t + 2,
     ];
     final compact = design.monochrome;
+    final separateEmblem = decodedLogo == null ? null : _trimAlpha(decodedLogo);
+    final emblemBytes = separateEmblem == null ? null : img.encodePng(separateEmblem);
     final pageBreaks = <int, List<int>>{};
     final printAreas = <int, String>{};
     final printLandscape = <int, bool>{};
@@ -689,9 +675,10 @@ class GradeReportExport {
       ];
       final landscape = !horizontalSubjects && headers.length > 6;
       final preferredWidths = <double>[
-        30,
+        horizontalSubjects && subjects.length == 1 && !design.showsAverage ? 24 : 30,
         if (horizontalSubjects)
-          for (var i = 0; i < subjects.length; i++) subjects.length > 8 ? 6.5 : 8.5
+          for (var i = 0; i < subjects.length; i++)
+            subjects.length == 1 && !design.showsAverage ? 24 : subjects.length > 8 ? 6.5 : 8.5
         else ...[20.0, for (var i = 0; i < terms.length; i++) terms.length > 5 ? 11.0 : 14.0],
         if (design.showsAverage) horizontalSubjects ? 9 : 13,
       ];
@@ -699,11 +686,11 @@ class GradeReportExport {
       final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 4)
           .floor().clamp(100, 3000).toInt();
       final artwork = frameArtwork == null ? null :
-          _prepareArtwork(frameArtwork, decodedLogo!, design, artworkWidth, titleArtwork);
+          _prepareArtwork(frameArtwork, design, artworkWidth, titleArtwork);
       final headerOffset = artwork == null ? 0 : 1;
       // Physical dimensions fit A4 without requiring print scaling.
       final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 24.0;
-      final institutionHeight = artwork != null ? 32.0 : compact ? 46.0 : 58.0;
+      final institutionHeight = artwork != null ? 49.0 : compact ? 46.0 : 58.0;
       const stageHeight = 21.0, headingHeight = 20.0, principalHeight = 24.0;
       final gradeHeight = horizontalSubjects ? 19.0 : 14.0;
       final bodyFontSize = compact ? 10.0 : 11.0;
@@ -740,6 +727,30 @@ class GradeReportExport {
         logoColumn = col;
         if (offset + widths[col] >= half) break;
         offset += widths[col];
+      }
+      final columnEdges = <int>[0];
+      for (final width in widths) {
+        columnEdges.add(columnEdges.last + (width * 7 + 5).round());
+      }
+      final centerX = columnEdges.last / 2;
+      var emblemFirst = logoColumn;
+      var emblemLast = logoColumn;
+      if (headers.length >= 3) {
+        var best = double.infinity;
+        for (var first = 1; first < headers.length - 1; first++) {
+          for (var last = first; last < headers.length - 1; last++) {
+            final left = columnEdges[first], right = columnEdges[last + 1];
+            final spanWidth = right - left;
+            if (spanWidth < 58 && (first > 1 || last < headers.length - 2)) continue;
+            final score = ((left + right) / 2 - centerX).abs() +
+                (spanWidth - 72).abs() * 0.18;
+            if (score < best) {
+              best = score;
+              emblemFirst = first;
+              emblemLast = last;
+            }
+          }
+        }
       }
       final sheetName = _sheetName('${group.stage} - ${group.room}', used);
       if (index == 0 && sheetName != 'Sheet1') {
@@ -800,12 +811,45 @@ class GradeReportExport {
         if (academicYear.trim().isNotEmpty) 'العام الدراسي: ${academicYear.trim()}',
       ].join('\n');
       final institutionRow = pageStart + headerOffset;
-      span(institutionRow, 0, logoColumn - 1, 'جمهورية العراق\nوزارة التربية', info);
-      if (artwork != null) {
-        // The selected logo is already centred in the artwork band.
-        span(institutionRow, logoColumn, headers.length - 1, schoolLines, info);
+      if (artwork != null && separateEmblem != null && emblemBytes != null) {
+        final twoColumns = headers.length == 2;
+        final emblemLeft = twoColumns ? 0 : columnEdges[emblemFirst];
+        final emblemRight = twoColumns ? columnEdges.last : columnEdges[emblemLast + 1];
+        if (twoColumns) {
+          final rightInfo = xls.CellStyle(bold: true, fontSize: 11,
+            fontColorHex: xls.ExcelColor.fromHexString(design.ink),
+            horizontalAlign: xls.HorizontalAlign.Right,
+            verticalAlign: xls.VerticalAlign.Center,
+            textWrapping: xls.TextWrapping.WrapText);
+          final leftInfo = xls.CellStyle(bold: true, fontSize: 11,
+            fontColorHex: xls.ExcelColor.fromHexString(design.ink),
+            horizontalAlign: xls.HorizontalAlign.Left,
+            verticalAlign: xls.VerticalAlign.Center,
+            textWrapping: xls.TextWrapping.WrapText);
+          put(institutionRow, 0, 'جمهورية العراق\nوزارة التربية', rightInfo);
+          put(institutionRow, 1, schoolLines, leftInfo);
+        } else {
+          span(institutionRow, 0, emblemFirst - 1, 'جمهورية العراق\nوزارة التربية', info);
+          span(institutionRow, emblemFirst, emblemLast, '', info);
+          span(institutionRow, emblemLast + 1, headers.length - 1, schoolLines, info);
+        }
+        final maxWidth = math.min(58, math.max(1, emblemRight - emblemLeft - 8));
+        final fitted = _fitImage(separateEmblem, maxWidth, 58);
+        final x = ((emblemLeft + emblemRight - fitted.width) / 2).round();
+        var anchorCol = 0;
+        while (anchorCol < headers.length - 1 && columnEdges[anchorCol + 1] <= x) {
+          anchorCol++;
+        }
         sheet.setRowHeight(institutionRow, institutionHeight);
+        sheet.addImage(xls.ExcelImage(
+          imageBytes: emblemBytes, imageType: xls.ExcelImageType.png,
+          anchor: xls.ImageAnchor.fromPixels(column: anchorCol, row: institutionRow,
+            widthPixels: fitted.width, heightPixels: fitted.height,
+            colOffsetPixels: x - columnEdges[anchorCol],
+            rowOffsetPixels: ((institutionHeight / 0.75 - fitted.height) / 2).round()),
+        ));
       } else {
+        span(institutionRow, 0, logoColumn - 1, 'جمهورية العراق\nوزارة التربية', info);
         // Retain the existing undecorated workbook API for callers/tests.
         put(institutionRow, logoColumn, '', info);
         span(institutionRow, logoColumn + 1, headers.length - 1, schoolLines, info);
