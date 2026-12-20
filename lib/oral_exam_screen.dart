@@ -13,7 +13,6 @@ import 'emis_page_design.dart';
 import 'emis_roster_requests.dart';
 import 'oral_exam_export.dart';
 import 'oral_exam_models.dart';
-import 'student_name_formatter.dart';
 
 class OralExamScreen extends StatefulWidget {
   final String token, schoolId, schoolName;
@@ -35,6 +34,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
   final _committee = TextEditingController();
   final Map<String,List<OralField>> _custom = {};
   final Map<String,OralReportRow> _marks = {};
+  final Map<String,Map<dynamic,dynamic>> _rawById = {};
+  final Set<String> _checkedNameDetails = {};
   final Set<String> _subjects = {...oralSubjects.take(3)};
   final List<String> _extraSubjects = [];
   List<OralStudent> _students = [];
@@ -43,7 +44,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
   String _status = '';
   String _importedPrincipal = '';
   String get _printedPrincipal => _principal.text.trim() == _importedPrincipal
-      ? _importedPrincipal : composeThreePartStudentName(fullName: _principal.text.trim());
+      ? _importedPrincipal : oralDisplayName(_principal.text.trim());
   int _profile = 0, _missing = 0;
   bool _loading = false, _busy = false, _details = true, _words = false,
       _notes = true, _logo = true, _blank = true, _summary = false,
@@ -125,6 +126,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
   void _parse(List<dynamic> source) {
     final results=<OralStudent>[];
     final seen=<String>{};
+    _rawById.clear();
+    _checkedNameDetails.clear();
     var missing=0;
     for(final raw in source.whereType<Map>()) {
       final stage=_resolve(raw,['_stageName','studentStage','stageName','stage',
@@ -148,7 +151,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
       final name=oralStudentName(raw);
       final id=oralFirst(raw,['id','studentId','studentID']);
       if(stage.isEmpty||room.isEmpty||name.isEmpty||id.isEmpty) { missing++; continue; }
-      if(seen.add(id)) results.add(OralStudent(id,name,stage,room));
+      if(seen.add(id)) {
+        _rawById[id]=Map<dynamic,dynamic>.from(raw);
+        results.add(OralStudent(id,name,stage,room));
+      }
     }
     _students=results;
     _missing=missing;
@@ -361,12 +367,57 @@ class _OralExamScreenState extends State<OralExamScreen> {
     if(row!=null&&mounted) setState(()=>_marks[key]=row);
   }
 
+  /// A roster can contain only a display name or an incomplete split name.
+  /// Fetch details only for affected selected students, in bounded workers.
+  Future<void> _prepareSelectedNames() async {
+    if(widget.guest) return;
+    final pending=_selected.where((s)=>!_checkedNameDetails.contains(s.id) &&
+      oralStructuredNameParts(_rawById[s.id]??{}).length<3).toList();
+    if(pending.isEmpty) return;
+    final replacements=<String,OralStudent>{};
+    var cursor=0, unresolved=0;
+    Future<void> worker() async {
+      while(cursor<pending.length) {
+        final student=pending[cursor++];
+        try {
+          final uri=Uri.https('emis.moedu.gov.iq',
+            '/api/student/getstudent/'+Uri.encodeComponent(student.id));
+          final response=await EmisRosterRequests.get(uri,_headers);
+          if(response.statusCode!=200) throw StateError('HTTP');
+          final data=EmisOptions.unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
+          if(data is! Map) throw const FormatException('student details');
+          final combined=<dynamic,dynamic>{...?_rawById[student.id]};
+          for(final entry in data.entries) {
+            if(oralText(entry.value).isNotEmpty) combined[entry.key]=entry.value;
+          }
+          _rawById[student.id]=combined;
+          if(oralStructuredNameParts(combined).length==3) {
+            _checkedNameDetails.add(student.id);
+            replacements[student.id]=OralStudent(student.id,oralStudentName(combined),
+              student.stage,student.room);
+          } else {
+            unresolved++;
+          }
+        } catch(_) { unresolved++; }
+      }
+    }
+    await Future.wait(List.generate(pending.length<6?pending.length:6,(_)=>worker()));
+    if(!mounted)return;
+    setState((){
+      _students=_students.map((s)=>replacements[s.id]??s).toList();
+      if(unresolved>0) {
+        _status='تعذر التحقق من الحقول الثلاثية لعدد $unresolved من الطلاب؛ استُخدمت الأسماء المتاحة دون اختراع أسماء ناقصة.';
+      }
+    });
+    if(unresolved>0) _message(_status);
+  }
+
   OralReportRow _row(String subject,OralStudent s) {
     final fields=_fields(subject);
     final saved=_marks[_markKey(subject,s)];
     if(!_blank&&saved!=null&&saved.marks.length==fields.length&&
         List.generate(fields.length,(i)=>saved.marks[i]==null||saved.marks[i]!<=fields[i].max)
-          .every((v)=>v)) return saved;
+          .every((v)=>v)) return OralReportRow(s.name,saved.marks,saved.notes);
     return OralReportRow(s.name,List<int?>.filled(fields.length,null),'');
   }
 
@@ -409,6 +460,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
     if(!_confirmed){_message('أكد توزيع الدرجات وفق تعليمات المدرسة أولاً.');return;}
     setState(()=>_busy=true);
     try {
+      await _prepareSelectedNames();
+      if(!mounted)return;
       final config=OralExamExport(school:_school.text.trim(),year:oralAcademicYear(_year.text),
         principal:_printedPrincipal,
         exam:_exam=='الدور الأول'&&oralMinisterial(_profile)?
