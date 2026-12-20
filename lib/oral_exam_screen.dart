@@ -36,7 +36,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
   final Map<String,OralReportRow> _marks = {};
   final Map<String,Map<dynamic,dynamic>> _rawById = {};
   final Set<String> _checkedNameDetails = {};
-  final Set<String> _subjects = {...oralSubjects.take(3)};
+  final Set<String> _subjects = {...oralDefaultSubjects(0)};
   final List<String> _extraSubjects = [];
   List<OralStudent> _students = [];
   String? _stage, _room;
@@ -50,7 +50,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
       _notes = true, _logo = true, _blank = true, _summary = false,
       _confirmed = false, _profileKnown = false;
 
-  String get _prefKey => 'oral_exam_templates_v1_${widget.schoolId}';
+  String get _prefKey => 'oral_exam_templates_v2_${widget.schoolId}';
   Map<String,String> get _headers => {
     'Authorization': widget.token.toLowerCase().startsWith('bearer ')
         ? widget.token : 'Bearer ${widget.token}',
@@ -179,8 +179,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
         final fields=<OralField>[];
         for(final f in (e.value as List).whereType<Map>()) {
           final label=oralText(f['label']);
-          final max=int.tryParse(oralText(f['max']));
-          if(label.isNotEmpty&&max!=null&&max>0&&max<=100) fields.add(OralField(label,max));
+          final max=int.tryParse(f['max']?.toString()??'');
+          if(label.isNotEmpty&&max!=null&&max>=0&&max<=100) fields.add(OralField(label,max));
         }
         if(fields.isNotEmpty&&fields.length<=8&&fields.fold<int>(0,(a,b)=>a+b.max)<=100) {
           parsed[e.key.toString()]=fields;
@@ -253,7 +253,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
   Future<void> _editTemplate(String subject) async {
     final initial=_fields(subject);
     final labels=initial.map((f)=>TextEditingController(text:f.label)).toList();
-    final maxima=initial.map((f)=>TextEditingController(text:'${f.max}')).toList();
+    final maxima=initial.map((f)=>TextEditingController(text:f.max>0?'${f.max}':'')).toList();
     final trash=<TextEditingController>[];
     String error='';
     final result=await showDialog<List<OralField>>(context:context,builder:(ctx)=>
@@ -261,7 +261,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
         title:Text('توزيع الدرجات — $subject'),
         content:SizedBox(width:500,child:SingleChildScrollView(child:Column(
           mainAxisSize:MainAxisSize.min,children:[
-            const Text('قالب استرشادي؛ عدّله حسب تعليمات المدرسة. الحد الأقصى 8 حقول و100 درجة.'),
+            Text(oralPresetSource(_profile,subject)),
+            const Text('اترك الدرجة القصوى فارغة إن لم تتوفر التعليمات؛ يمكن تصدير الكشف الفارغ دونها. الحد الأقصى 8 حقول و100 درجة.'),
             for(var i=0;i<labels.length;i++) Row(children:[
               Expanded(child:TextField(controller:labels[i],
                 decoration:const InputDecoration(labelText:'الحقل'))),
@@ -285,9 +286,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
             final fields=<OralField>[];
             for(var i=0;i<labels.length;i++){
               final label=labels[i].text.trim();
-              final max=int.tryParse(AppCore.normalizeDigitsOnly(maxima[i].text));
-              if(label.isEmpty||label.length>36||max==null||max<=0||max>100){
-                local(()=>error='أدخل عنواناً مختصراً ودرجة صحيحة موجبة.');return;
+              final raw=AppCore.normalizeDigitsOnly(maxima[i].text.trim());
+              final max=raw.isEmpty?0:int.tryParse(raw);
+              if(label.isEmpty||label.length>36||max==null||max<0||max>100||(raw.isNotEmpty&&max==0)){
+                local(()=>error='أدخل عنواناً مختصراً ودرجة موجبة أو اتركها فارغة.');return;
               }
               fields.add(OralField(label,max));
             }
@@ -330,6 +332,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
 
   Future<void> _editMarks(String subject, OralStudent student) async {
     final fields=_fields(subject);
+    if(oralMaximum(fields)==null){_message('حدد الدرجات القصوى لهذه المادة قبل إدخال الدرجات.');return;}
     final key=_markKey(subject,student);
     final prior=_marks[key];
     final controllers=List.generate(fields.length,(i)=>TextEditingController(
@@ -435,7 +438,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
         for(var start=0;start<subjects.length;start+=6){
           final part=subjects.skip(start).take(6).toList();
           reports.add(OralReport(_stage!,room,'جامع',
-            part.map((s)=>OralField(s,_fields(s).fold<int>(0,(a,b)=>a+b.max))).toList(),
+            part.map((s)=>OralField(s,oralMaximum(_fields(s))??0)).toList(),
             group.map((student)=>OralReportRow(student.name,
               part.map((s)=>_row(s,student).total).toList(),'')).toList(),summary:true));
         }
@@ -457,7 +460,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
       setState((){_profile=detected;_profileKnown=true;_confirmed=false;});
       _message('تم تصحيح القالب وفق الصف؛ أعد تأكيد الدرجات.');return;
     }
-    if(!_confirmed){_message('أكد توزيع الدرجات وفق تعليمات المدرسة أولاً.');return;}
+    if(!_blank&&_subjects.any((s)=>oralMaximum(_fields(s))==null)){
+      _message('حدد الدرجات القصوى للمواد المختارة قبل تصدير كشف متضمن الدرجات.');return;
+    }
+    if(!_confirmed){_message('أكد المواد والتوزيع وفق تعليمات المدرسة أولاً.');return;}
     setState(()=>_busy=true);
     try {
       await _prepareSelectedNames();
@@ -536,7 +542,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
             const Text('للصف المنتهي: هذا الكشف للاستخدام المدرسي فقط ولا تُضاف درجاته إلى الامتحان الوزاري تلقائياً.'),
           const Divider(),
           const Text('المواد والتوزيع',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
-          const Text('اختر المواد التي تجري فيها امتحانات شفوية فعلاً. التوزيعات استرشادية وتحتاج تأكيد التعليمات المحلية.'),
+          const Text('اختر المواد المشمولة فعلاً. القوالب مستندة إلى مصادر متفاوتة التاريخ والتوثيق، وليست تعميماً وزارياً موحداً لعام 2026–2027. المواد الإضافية لا تعتمد تلقائياً.'),
           Row(children:[
             TextButton(onPressed:()=>setState((){_subjects.addAll(_available);_confirmed=false;}),child:const Text('تحديد الكل')),
             TextButton(onPressed:()=>setState((){_subjects.clear();_confirmed=false;}),child:const Text('إلغاء الكل')),
@@ -548,14 +554,18 @@ class _OralExamScreenState extends State<OralExamScreen> {
               if(v==true){_subjects.add(s);}else{_subjects.remove(s);} _confirmed=false;
             })),
             title:Text(s),
-            subtitle:Text(_fields(s).map((f)=>'${f.label} (${f.max})').join(' • ')),
+            subtitle:Text([
+              _fields(s).map((f)=>f.max>0?'${f.label} (${f.max})':f.label).join(' • '),
+              if(oralMaximum(_fields(s))==null) 'الدرجات القصوى تحتاج تحديد المدرسة',
+              _custom.containsKey(_key(s))?'توزيع محلي معدّل':oralPresetSource(_profile,s),
+            ].join('\n')),
             trailing:IconButton(icon:const Icon(Icons.edit),onPressed:()=>_editTemplate(s)),
           )),
           _check('أؤكد أن المواد والتوزيعات مطابقة لتعليمات المدرسة',_confirmed,(v)=>_confirmed=v),
           const Divider(),
           _check('كشف فارغ (للتسجيل اليدوي)',_blank,(v)=>_blank=v),
           if(!_blank) ...[
-            const Text('الدرجات المدخلة محلية لهذه الجلسة فقط ولا تُرسل إلى EMIS.'),
+            const Text('الدرجات المدخلة محلية لهذه الجلسة فقط ولا تُرسل إلى EMIS. يجب تحديد السلم للمواد التي لم تتوفر درجاتها.'),
             for(final subject in _subjects) ExpansionTile(title:Text(subject),children:[
               for(final student in _selected) ListTile(
                 title:Text(student.name),
