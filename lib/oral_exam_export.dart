@@ -29,8 +29,8 @@ class OralExamExport {
   List<String> headers(OralReport report) => [
     'ت', 'اسم الطالب الثلاثي',
     if (report.summary || details)
-      for (final field in report.fields) '${field.label}\n(${field.max})',
-    if (!report.summary) 'المجموع\n(${report.fields.fold<int>(0, (a,b) => a+b.max)})',
+      for (final field in report.fields) oralFieldHeading(field),
+    if (!report.summary) oralFieldHeading(OralField('المجموع',oralMaximum(report.fields)??0)),
     if (!report.summary && words) 'الدرجة كتابةً',
     if (notes) 'الملاحظات',
   ];
@@ -202,7 +202,8 @@ class OralExamExport {
         final chunk=chunks[p];
         final count = report.summary || details ? report.fields.length : 1;
         for (var c=0;c<count;c++) {
-          final max = report.summary || details ? report.fields[c].max : report.fields.fold<int>(0,(a,b)=>a+b.max);
+          final max = report.summary || details ? report.fields[c].max : oralMaximum(report.fields)??0;
+          if(max<=0) continue;
           final letter=column(c+2);
           sheet.addDataValidation('$letter${start+1}:$letter${start+chunk.length}',
             xls.DataValidation.wholeNumber(xls.DataValidationOperator.between,0,max));
@@ -231,7 +232,7 @@ class OralExamExport {
           if (!report.summary && words) {
             final c=2+(details ? report.fields.length : 0);
             final totalRef='${column(c)}${rr+1}';
-            final choices=List.generate(report.fields.fold<int>(0,(a,b)=>a+b.max)+1,
+            final choices=List.generate((oralMaximum(report.fields)??100)+1,
               (i)=>'"${oralNumberWords(i)}"').join(',');
             sheet.cell(at(rr,c+1)).value=xls.FormulaCellValue(
               'IF($totalRef="","",IFERROR(CHOOSE($totalRef+1,$choices),""))',
