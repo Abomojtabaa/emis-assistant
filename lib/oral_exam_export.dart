@@ -241,15 +241,23 @@ class OralExamExport {
         }
         from+=chunk.length;
         start+=chunk.length;
-        final first=(cols.length/3).floor();
-        final second=(cols.length*2/3).floor();
-        final groups=[0,first,second,cols.length];
-        for(var i=0;i<3;i++){
-          final left=groups[i],right=groups[i+1]-1;
-          if(right>left) sheet.merge(at(start,left),at(start,right));
-          put(start,left,signatureLabels[i],info);
+        if(cols.length<5) {
+          // Very narrow reports cannot contain three readable merged boxes.
+          // Keep the same footer budget and use full-width signature lines.
+          for(final label in signatureLabels) {
+            span(start++,label.split('\n').where((v)=>v.isNotEmpty).join(' — '),19);
+          }
+        } else {
+          final first=(cols.length/3).floor();
+          final second=(cols.length*2/3).floor();
+          final groups=[0,first,second,cols.length];
+          for(var i=0;i<3;i++){
+            final left=groups[i],right=groups[i+1]-1;
+            if(right>left) sheet.merge(at(start,left),at(start,right));
+            put(start,left,signatureLabels[i],info);
+          }
+          sheet.setRowHeight(start++,57);
         }
-        sheet.setRowHeight(start++,57);
         span(start,'أعضاء اللجنة: $committee',20);
       }
     }
