@@ -18,7 +18,13 @@ class OralExamExport {
     this.auditor = '', this.committee = '', this.details = true,
     this.words = true, this.notes = true, this.logo = true});
 
-  static const pageRows = 24;
+  static const sideMargin = 12.0;
+  static const verticalMargin = 15.0;
+  static const tableHeaderHeight = 32.0;
+  double get headerHeight => logo ? 108.0 : 78.0;
+  static const footerHeight = 77.0;
+  double pageWidth(bool landscape) => landscape ? 841.89 : 595.28;
+  double pageHeight(bool landscape) => landscape ? 595.28 : 841.89;
 
   List<String> headers(OralReport report) => [
     'ت', 'اسم الطالب الثلاثي',
@@ -37,13 +43,49 @@ class OralExamExport {
     if (notes) row.notes,
   ];
 
+  // Minimum physical column widths in points.
   List<double> widths(OralReport report) => [
-    5, 33,
-    if (report.summary || details) for (final _ in report.fields) 12,
-    if (!report.summary) 12,
-    if (!report.summary && words) 20,
-    if (notes) 18,
+    20, 155,
+    if (report.summary || details) for (final _ in report.fields) 45,
+    if (!report.summary) 48,
+    if (!report.summary && words) 78,
+    if (notes) 70,
   ];
+
+  bool landscapeFor(OralReport report) =>
+      widths(report).fold<double>(0,(a,b)=>a+b) > pageWidth(false)-2*sideMargin-8;
+
+  List<double> physicalWidths(OralReport report) {
+    final minimum=widths(report);
+    final landscape=landscapeFor(report);
+    final scale=(pageWidth(landscape)-2*sideMargin-8)/
+        minimum.fold<double>(0,(a,b)=>a+b);
+    return minimum.map((w)=>w*scale).toList();
+  }
+
+  double rowHeight(OralReportRow row) =>
+      (row.name.length>38 || (notes && row.notes.length>32)) ? 32 : 24;
+
+  /// Pack rows using the space actually reserved for the header and signatures.
+  List<List<OralReportRow>> paginate(OralReport report) {
+    final capacity=pageHeight(landscapeFor(report))-2*verticalMargin
+        -headerHeight-tableHeaderHeight-footerHeight-14;
+    final result=<List<OralReportRow>>[];
+    var current=<OralReportRow>[];
+    var used=0.0;
+    for(final row in report.rows) {
+      final h=rowHeight(row);
+      if(current.isNotEmpty && used+h>capacity) {
+        result.add(current);
+        current=<OralReportRow>[];
+        used=0;
+      }
+      current.add(row);
+      used+=h;
+    }
+    if(current.isNotEmpty) result.add(current);
+    return result;
+  }
 
   String title(OralReport report) => report.summary
       ? 'الكشف الجامع للدرجات الشفوية'
@@ -52,8 +94,11 @@ class OralExamExport {
   String description(OralReport report, int page, int count) =>
       '$exam | الصف: ${report.stage} | الشعبة: ${report.room} | صفحة $page من $count';
 
-  String get signatures => 'مدرس المادة: $teacher       المدقق: $auditor';
-  String get signature2 => 'اللجنة: $committee       مدير المدرسة: $principal';
+  List<String> get signatureLabels => [
+    'مدرس المادة\n$teacher\nالتوقيع: ................',
+    'المدقق\n$auditor\nالتوقيع: ................',
+    'مدير المدرسة\n$principal\nالتوقيع والختم',
+  ];
 
   Future<Uint8List> _logo() async {
     final data = await rootBundle.load('assets/archive/ministry_logo.png');
@@ -77,8 +122,13 @@ class OralExamExport {
     final decoded = emblem == null ? null : img.decodeImage(emblem);
     final border = xls.Border(borderStyle: xls.BorderStyle.Thin,
       borderColorHex: xls.ExcelColor.fromHexString('FF555555'));
-    final normal = xls.CellStyle(fontSize: 10,
+    final normal = xls.CellStyle(fontSize: 11,
       horizontalAlign: xls.HorizontalAlign.Center,
+      verticalAlign: xls.VerticalAlign.Center,
+      textWrapping: xls.TextWrapping.WrapText,
+      leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
+    final nameStyle = xls.CellStyle(fontSize: 11,
+      horizontalAlign: xls.HorizontalAlign.Right,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
@@ -93,13 +143,12 @@ class OralExamExport {
     var serial = 0;
     for (final report in reports) {
       final cols = headers(report);
-      final preferred = widths(report);
-      final landscape = cols.length > 7;
-      final budget = landscape ? 125.0 : 86.0;
-      final scale = budget / preferred.fold<double>(0, (a,b) => a+b);
-      final colWidths = preferred.map((v) => v * scale).toList();
-      final rowsPerPage = landscape ? 16 : pageRows;
-      final pages = (report.rows.length / rowsPerPage).ceil();
+      final landscape = landscapeFor(report);
+      final colWidths = physicalWidths(report).map((v)=>
+        ((v/0.75-5)/8*100).floorToDouble()/100).toList();
+      final chunks = paginate(report);
+      final pages = chunks.length;
+      var from=0;
       for (var p = 0; p < pages; p++) {
         serial++;
         final sheetName = 'كشف $serial';
@@ -109,8 +158,8 @@ class OralExamExport {
         sheet.pageSetup = xls.PageSetup(orientation: landscape ?
           xls.PageOrientation.landscape : xls.PageOrientation.portrait,
           paperSize: xls.PaperSize.a4, fitToPage: true, fitToWidth: 1, fitToHeight: 1);
-        sheet.pageMargins = xls.PageMargins(left: 0.14, right: 0.14,
-          top: 0.22, bottom: 0.22, header: 0.10, footer: 0.10);
+        sheet.pageMargins = xls.PageMargins(left: sideMargin/72, right: sideMargin/72,
+          top: verticalMargin/72, bottom: verticalMargin/72, header: 0.10, footer: 0.10);
         xls.CellIndex at(int r, int c) =>
             xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r);
         void put(int r, int c, String value, xls.CellStyle style) {
@@ -126,16 +175,16 @@ class OralExamExport {
         for (var c=0;c<cols.length;c++) {
           sheet.setColumnWidth(c,colWidths[c]);
         }
-        span(0,'جمهورية العراق — وزارة التربية',21);
+        span(0,'جمهورية العراق — وزارة التربية',17);
         var start = 1;
         if (emblem != null && decoded != null) {
-          span(start,'',45);
-          final size = 52.0;
+          span(start,'',30);
+          final size = 35.0;
           final ratio = decoded.width / decoded.height;
           final w = (ratio >= 1 ? size : size*ratio).round().clamp(1,52).toInt();
           final h = (ratio <= 1 ? size : size/ratio).round().clamp(1,52).toInt();
           final edges = <double>[0];
-          for (final cw in colWidths) { edges.add(edges.last + cw*7+5); }
+          for (final cw in colWidths) { edges.add(edges.last + cw*8+5); }
           final x = (edges.last-w)/2;
           var c=0;
           while (c < cols.length-1 && edges[c+1] <= x) { c++; }
@@ -144,14 +193,13 @@ class OralExamExport {
               colOffsetPixels:(x-edges[c]).round(),rowOffsetPixels:3)));
           start++;
         }
-        span(start++,school,19);
-        span(start++,'العام الدراسي: $year',19);
-        span(start++,title(report),24);
-        span(start++,description(report,p+1,pages),22);
+        span(start++,school,16);
+        span(start++,'العام الدراسي: \u200E${oralAcademicYear(year)}\u200E',14);
+        span(start++,title(report),17);
+        span(start++,description(report,p+1,pages),14);
         for (var c=0;c<cols.length;c++) { put(start,c,cols[c],head); }
-        sheet.setRowHeight(start++,30);
-        final from=p*rowsPerPage;
-        final chunk=report.rows.skip(from).take(rowsPerPage).toList();
+        sheet.setRowHeight(start++,tableHeaderHeight);
+        final chunk=chunks[p];
         final count = report.summary || details ? report.fields.length : 1;
         for (var c=0;c<count;c++) {
           final max = report.summary || details ? report.fields[c].max : report.fields.fold<int>(0,(a,b)=>a+b.max);
@@ -163,7 +211,7 @@ class OralExamExport {
           final row=chunk[i], rr=start+i;
           final vals=rowValues(report,row,from+i+1);
           for(var c=0;c<vals.length;c++) {
-            put(rr,c,vals[c],normal);
+            put(rr,c,vals[c],c==1?nameStyle:normal);
             if(c==0 || (c>=2 && c<2+(report.summary || details ? report.fields.length : 0))) {
               final number=int.tryParse(vals[c]);
               if(number!=null) sheet.cell(at(rr,c)).value=xls.IntCellValue(number);
@@ -189,11 +237,20 @@ class OralExamExport {
               'IF($totalRef="","",IFERROR(CHOOSE($totalRef+1,$choices),""))',
               cachedValue:row.total==null?null:xls.TextCellValue(oralNumberWords(row.total!)));
           }
-          sheet.setRowHeight(rr,landscape?19:24);
+          sheet.setRowHeight(rr,rowHeight(row));
         }
+        from+=chunk.length;
         start+=chunk.length;
-        span(start++,signatures,23);
-        span(start,signature2,23);
+        final first=(cols.length/3).floor();
+        final second=(cols.length*2/3).floor();
+        final groups=[0,first,second,cols.length];
+        for(var i=0;i<3;i++){
+          final left=groups[i],right=groups[i+1]-1;
+          if(right>left) sheet.merge(at(start,left),at(start,right));
+          put(start,left,signatureLabels[i],info);
+        }
+        sheet.setRowHeight(start++,57);
+        span(start,'أعضاء اللجنة: $committee',20);
       }
     }
     final result=workbook.encode();
@@ -223,51 +280,67 @@ class OralExamExport {
     final document=pw.Document();
     for(final report in reports) {
       final cols=headers(report);
-      final landscape=cols.length>7;
-      final perPage=landscape?16:24;
-      final pages=(report.rows.length/perPage).ceil();
-      final rowStyle=pw.TextStyle(font:font,fontSize:landscape?9:10);
+      final landscape=landscapeFor(report);
+      final chunks=paginate(report);
+      final pages=chunks.length;
+      final rowStyle=pw.TextStyle(font:font,fontSize:11);
+      final headerStyle=pw.TextStyle(font:font,fontSize:10);
       final info=pw.TextStyle(font:font,fontSize:12,fontWeight:pw.FontWeight.bold);
+      final w=physicalWidths(report).reversed.toList();
+      var from=0;
       for(var p=0;p<pages;p++) {
         final pageIndex=p;
-        final from=p*perPage;
-        final chunk=report.rows.skip(from).take(perPage).toList();
+        final chunk=chunks[p];
+        final first=from;
+        from+=chunk.length;
         final rows=<List<String>>[cols,
-          for(var i=0;i<chunk.length;i++) rowValues(report,chunk[i],from+i+1)];
-        final w=widths(report).reversed.toList();
+          for(var i=0;i<chunk.length;i++) rowValues(report,chunk[i],first+i+1)];
+        pw.Widget line(String value,double height,pw.TextStyle style) =>
+          pw.SizedBox(height:height,child:pw.Center(child:pw.FittedBox(
+            fit:pw.BoxFit.scaleDown,child:pw.Text(value,style:style,textAlign:pw.TextAlign.center))));
+        pw.Widget signature(String label) => pw.Expanded(child:pw.Padding(
+          padding:const pw.EdgeInsets.symmetric(horizontal:4),
+          child:pw.Column(children:[
+            for(final part in label.split('\n')) line(part,16,rowStyle),
+          ])));
         document.addPage(pw.Page(
           pageFormat:landscape?pdf.PdfPageFormat.a4.landscape:pdf.PdfPageFormat.a4,
-          margin:const pw.EdgeInsets.fromLTRB(13,16,13,16),
+          margin:const pw.EdgeInsets.fromLTRB(sideMargin,verticalMargin,sideMargin,verticalMargin),
           theme:pw.ThemeData.withFont(base:font,bold:font),
           build:(_)=>pw.Directionality(textDirection:pw.TextDirection.rtl,
             child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[
-              pw.Text('جمهورية العراق — وزارة التربية',style:info,textAlign:pw.TextAlign.center),
-              if(image!=null) pw.Center(child:pw.Image(image,width:42,height:42,fit:pw.BoxFit.contain)),
-              pw.Text(school,style:info,textAlign:pw.TextAlign.center),
-              pw.Text('العام الدراسي: $year',style:rowStyle,textAlign:pw.TextAlign.center),
-              pw.Text(title(report),style:info,textAlign:pw.TextAlign.center),
-              pw.Text(description(report,pageIndex+1,pages),style:rowStyle,textAlign:pw.TextAlign.center),
-              pw.SizedBox(height:6),
-              pw.Table(border:pw.TableBorder.all(width:.45),
-                columnWidths:{for(var c=0;c<w.length;c++) c:pw.FlexColumnWidth(w[c])},
+              line('جمهورية العراق — وزارة التربية',17,info),
+              if(image!=null) pw.Center(child:pw.Image(image,width:30,height:30,fit:pw.BoxFit.contain)),
+              line(school,16,info),
+              pw.SizedBox(height:14,child:pw.Row(
+                mainAxisAlignment:pw.MainAxisAlignment.center,
+                children:[
+                  pw.Text('العام الدراسي: ',style:headerStyle),
+                  pw.Text(oralAcademicYear(year),style:headerStyle,textDirection:pw.TextDirection.ltr),
+                ])),
+              line(title(report),17,info),
+              line(description(report,pageIndex+1,pages),14,headerStyle),
+              pw.Table(border:pw.TableBorder.all(width:.5),
+                columnWidths:{for(var c=0;c<w.length;c++) c:pw.FixedColumnWidth(w[c])},
                 children:[
                   for(var i=0;i<rows.length;i++) pw.TableRow(
                     decoration:i==0?const pw.BoxDecoration(color:pdf.PdfColors.grey200):null,
                     children:[
-                      for(final value in rows[i].reversed) pw.Container(
-                        constraints:pw.BoxConstraints(minHeight:i==0?30:landscape?17:23),
-                        alignment:pw.Alignment.center,
-                        padding:const pw.EdgeInsets.symmetric(horizontal:2,vertical:2),
+                      for(var c=rows[i].length-1;c>=0;c--) pw.Container(
+                        height:i==0?tableHeaderHeight:rowHeight(chunk[i-1]),
+                        alignment:c==1&&i>0?pw.Alignment.centerRight:pw.Alignment.center,
+                        padding:const pw.EdgeInsets.symmetric(horizontal:3,vertical:2),
                         child:pw.FittedBox(fit:pw.BoxFit.scaleDown,
-                          child:pw.Text(value,style:rowStyle,textAlign:pw.TextAlign.center,
+                          alignment:c==1&&i>0?pw.Alignment.centerRight:pw.Alignment.center,
+                          child:pw.Text(rows[i][c],style:i==0?headerStyle:rowStyle,
+                            textAlign:c==1&&i>0?pw.TextAlign.right:pw.TextAlign.center,
                             softWrap:false))),
                     ]),
                 ]),
-              pw.SizedBox(height:8),
-              pw.Text(signatures,style:rowStyle,textAlign:pw.TextAlign.center),
-              pw.SizedBox(height:4),
-              pw.Text(signature2,style:info,textAlign:pw.TextAlign.center),
-              pw.Text('التواقيع والختم',style:rowStyle,textAlign:pw.TextAlign.center),
+              pw.Spacer(),
+              pw.Row(textDirection:pw.TextDirection.ltr,children:[for(final label in signatureLabels.reversed) signature(label)]),
+              pw.SizedBox(height:5),
+              line('أعضاء اللجنة: $committee',20,rowStyle),
             ])),
         ));
       }
