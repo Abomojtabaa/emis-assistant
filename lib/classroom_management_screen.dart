@@ -2,7 +2,7 @@ import 'emis_page_design.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_core.dart';
@@ -30,7 +30,7 @@ class ClassroomManagementScreen extends StatefulWidget {
 
 class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
   static const _guestKey = 'guest_classrooms_v1';
-  final _client = http.Client();
+  final _client = http.sessionClient();
   late final ClassroomApi _api = ClassroomApi(widget.token, widget.schoolId, _client);
   bool get _guest => widget.guestTeachers != null;
   bool _busy = true;

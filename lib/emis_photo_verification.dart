@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 
 final _emisOrigin = Uri.parse('https://emis.moedu.gov.iq/');
 

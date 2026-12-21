@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'emis_options.dart';
 import 'emis_api_client.dart';
 import 'emis_data_engine.dart';

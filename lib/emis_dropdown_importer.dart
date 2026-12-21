@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 
 import 'app_core.dart';
 import 'emis_loading_log.dart';

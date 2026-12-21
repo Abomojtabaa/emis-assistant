@@ -2,7 +2,7 @@ import 'emis_page_design.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'employees_list_screen.dart';
 import 'teachers_list_screen.dart';
 import 'app_core.dart';
