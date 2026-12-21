@@ -1007,7 +1007,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إعادة الفحص')),
         ],
       ));
-      if (discard != true || !mounted || _isScanning) return;
+      if (discard != true || !mounted || _scopeLocked) return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     final scope = _scanScope;
@@ -1034,7 +1034,8 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     try {
       await AppCore.ensureLoaded();
       await _loadReferenceCatalogs();
-      if (!mounted || batch.cancelled) return;
+      if (!mounted) return;
+      if (batch.cancelled) throw StateError('تم إلغاء الفحص');
       var phase = 'جاري فحص السجلات...';
       final records = await _scanService.scan(
         scope: scope, reuseRoster: true, control: batch,
@@ -1852,18 +1853,18 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                           child: _buildTopHeader(isDark),
                         ),
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeInOutCubic,
-                          alignment: Alignment.topCenter,
-                          child:
-                              _controlsCollapsed && _allFullStudents.isNotEmpty
+                        Flexible(
+                          flex: 2,
+                          child: SingleChildScrollView(
+                            child: AnimatedSize(
+                              duration: const Duration(milliseconds: 420),
+                              curve: Curves.easeInOutCubic,
+                              alignment: Alignment.topCenter,
+                              child: _controlsCollapsed && _allFullStudents.isNotEmpty
                                   ? _collapsedControlsHandle(cardColor, isDark)
-                                  : _buildControlsPanel(
-                                      cardColor,
-                                      textColor,
-                                      isDark,
-                                    ),
+                                  : _buildControlsPanel(cardColor, textColor, isDark),
+                            ),
+                          ),
                         ),
                         if (_isScanning || _isSavingAll) _buildProgressBar(),
                         Expanded(

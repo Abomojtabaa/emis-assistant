@@ -439,7 +439,13 @@ class EmisStudentScan {
       if (stopped()) throw StateError('تم إلغاء الفحص');
     }
     onPhase?.call('تحميل قائمة الطلاب وتحديد النطاق...');
-    final summaries = await _loadRoster(cancelled: stopped, reuseRoster: reuseRoster, control: control);
+    late final Map<String, Map<String, dynamic>> summaries;
+    try {
+      summaries = await _loadRoster(cancelled: stopped, reuseRoster: reuseRoster, control: control);
+    } catch (_) {
+      ensureCurrent();
+      rethrow;
+    }
     ensureCurrent();
     final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
       final ai = int.tryParse(a), bi = int.tryParse(b);
@@ -494,7 +500,7 @@ class EmisStudentScan {
             if (!abort()) onProgress(loaded, ids.length);
           } catch (e) {
             failed.add(offset + index);
-            if (e is _ScanHttpException && !e.retryable) fatal ??= e;
+            if (!_retryable(e) && !stopped()) fatal ??= e;
           } finally {
             elapsedMs += watch.elapsedMilliseconds;
             measured++;
@@ -525,7 +531,7 @@ class EmisStudentScan {
         loaded++;
         onProgress(loaded, ids.length);
       } catch (e) {
-        if (e is _ScanHttpException && !e.retryable) { fatal = e; break; }
+        if (!_retryable(e) && !stopped()) { fatal = e; break; }
       }
     }
     ensureCurrent();

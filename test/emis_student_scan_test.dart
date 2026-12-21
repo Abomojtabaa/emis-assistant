@@ -62,6 +62,31 @@ void main() {
     expect(report!.recovered, 1);
     expect(report!.failed, 0);
   });
+  test('data revision change invalidates a running detail scan', () async {
+    late EmisStudentScan service;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/getstudents')) {
+        return _jsonResponse(request.url.queryParameters['page'] == '1' ? '[{"id":1}]' : '[]', 200);
+      }
+      service.clearRosterCache();
+      return _jsonResponse('{"id":1}', 200);
+    });
+    addTearDown(client.close);
+    service = EmisStudentScan(schoolId: '12', token: 'test', client: client);
+    await expectLater(service.scan(reuseRoster: true,
+      cancelled: () => false, onProgress: (_, __) {}), throwsStateError);
+  });
+  test('scope factory uses official labels and selects school, stage or room', () {
+    final stages = <Map<String, dynamic>>[{'id':20,'name':'الأول'},{'id':21,'name':'الثاني'}];
+    final rooms = <Map<String, dynamic>>[{'id':3,'name':'أ'},{'id':4,'name':'ب'}];
+    StudentScanScope scope(String stage, String room) => StudentScanScope.fromCatalogs(
+      stageId: stage, roomId: room, stages: stages, rooms: rooms);
+    expect(scope('', '').mayIncludeSummary({'studentStage':'الثاني'}), isTrue);
+    expect(scope('20', '').mayIncludeSummary({'studentStage':'الثاني'}), isFalse);
+    expect(scope('20', '').mayIncludeSummary({'studentStage':'الأول','classRoom':'ب'}), isTrue);
+    expect(scope('20', '3').mayIncludeSummary({'studentStage':'الأول','classRoom':'ب'}), isFalse);
+    expect(scope('20', '3').mayIncludeSummary({'studentStage':'الأول','classRoom':'أ'}), isTrue);
+  });
   test('surname missing condition detects null and placeholders', () {
     for (final value in [null, '', '  ', 'NULL', '-', '0']) {
       expect(missingStudentSurname(value), isTrue);
