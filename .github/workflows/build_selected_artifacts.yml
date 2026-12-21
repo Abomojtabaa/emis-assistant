@@ -108,6 +108,10 @@ jobs:
         with:
           ref: ${{ needs.validate.outputs.android_commit }}
 
+      - name: Enforce shared engine architecture
+        if: ${{ inputs.source_branch != 'main' && inputs.source_branch != 'v28' && inputs.source_branch != 'v28.1' && inputs.source_branch != 'v28.2' }}
+        run: python scripts/check_engine_architecture.py
+
       - name: Verify selected source commit and Android identity
         shell: bash
         run: |
@@ -309,6 +313,10 @@ jobs:
         with:
           ref: ${{ inputs.source_branch }}
 
+      - name: Enforce shared engine architecture
+        if: ${{ inputs.source_branch != 'main' && inputs.source_branch != 'v28' && inputs.source_branch != 'v28.1' && inputs.source_branch != 'v28.2' }}
+        run: python scripts/check_engine_architecture.py
+
       - name: Verify selected source commit
         run: |
           set -euo pipefail
@@ -418,6 +426,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_branch }}
+
+      - name: Enforce shared engine architecture
+        if: ${{ inputs.source_branch != 'main' && inputs.source_branch != 'v28' && inputs.source_branch != 'v28.1' && inputs.source_branch != 'v28.2' }}
+        run: python scripts/check_engine_architecture.py
 
       # The Flutter setup action does not publish a Windows ARM64 SDK mapping
       # for this pinned Flutter release. Bootstrap the tagged Flutter source on

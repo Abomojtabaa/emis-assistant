@@ -7,6 +7,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
 import 'emis_network_image.dart';
+import 'emis_api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'student_management_screen.dart';
@@ -390,15 +391,11 @@ class _DashboardScreenState extends State<DashboardScreen>
       if (teacherId.isEmpty) return;
 
       final prefs = await SharedPreferences.getInstance();
-      final rawCache = prefs.getString(_imageCacheStorageKey);
-      var cacheMap = <String, dynamic>{};
-      if (rawCache != null && rawCache.isNotEmpty) {
-        final decoded = jsonDecode(rawCache);
-        if (decoded is Map) {
-          cacheMap = JsonMap.from(decoded);
-        }
-      }
-
+      await prefs.remove(_imageCacheStorageKey);
+      final engine = EmisApiClient.shared.data;
+      final generation = engine.revision;
+      final hints = engine.displayHints('dashboard-user-image', widget.schoolId, _headers);
+      final cacheMap = hints == null ? <String,dynamic>{} : Map<String,dynamic>.from(hints);
       final cachedImg = '${cacheMap[teacherId] ?? ''}'.trim();
       if (cachedImg.isNotEmpty && cachedImg != '-' && cachedImg != 'null') {
         if (mounted) {
@@ -426,7 +423,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               '${data['imageUrl'] ?? data['ImageUrl'] ?? ''}'.trim();
           if (serverImg.isNotEmpty && serverImg != 'null') {
             cacheMap[teacherId] = serverImg;
-            await prefs.setString(_imageCacheStorageKey, jsonEncode(cacheMap));
+            engine.storeDisplayHints('dashboard-user-image', widget.schoolId, _headers, cacheMap, generation);
             if (mounted) {
               setState(() => _userImageUrl = _formatFullImageUrl(serverImg));
             }
@@ -561,7 +558,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                 SafeArea(
                   bottom: false,
                   child: RefreshIndicator(
-                    onRefresh: _refreshDashboardCounts,
+                    onRefresh: () async {
+                        EmisApiClient.shared.data.invalidate();
+                        await _refreshDashboardCounts();
+                      },
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(
                         parent: BouncingScrollPhysics(),

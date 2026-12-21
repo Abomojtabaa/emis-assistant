@@ -1,0 +1,21 @@
+name: Shared Engine Architecture
+
+on:
+  push:
+    branches: ['v30', 'v3*', 'v4*', 'v5*']
+    paths: ['lib/**', 'test/**', 'architecture/**', 'scripts/check_engine_architecture.py', 'AGENTS.md', '.github/workflows/shared_engine_architecture.yml']
+  pull_request:
+    branches: ['v30', 'v3*', 'v4*', 'v5*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine-architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce shared engines and registered feature modules
+        run: python3 scripts/check_engine_architecture.py

@@ -12,6 +12,9 @@ jobs:
       - name: Checkout selected workflow branch
         uses: actions/checkout@v4
 
+      - name: Enforce shared engine architecture
+        run: python3 scripts/check_engine_architecture.py
+
       - name: Verify selected source and Android package identity
         shell: bash
         run: |

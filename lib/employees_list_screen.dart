@@ -436,7 +436,7 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
   Future<void> _loadEmployees({bool fresh = false}) async {
     if (!mounted || _rosterRequestActive) return;
     _rosterRequestActive = true;
-    if (_hintGeneration != _displayData.revision) {
+    if (fresh || _hintGeneration != _displayData.revision) {
       _imageCache.clear();
       _phoneCache.clear();
       _hintGeneration = _displayData.revision;

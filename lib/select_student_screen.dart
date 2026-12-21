@@ -252,7 +252,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
   Future<void> _loadStudents({bool forceDetails = false}) async {
     if (!mounted || _rosterRequestActive) return;
     _rosterRequestActive = true;
-    if (_hintGeneration != _displayData.revision) {
+    if (forceDetails || _hintGeneration != _displayData.revision) {
       _phoneCache.clear();
       _genderCache.clear();
       _imageCache.clear();
