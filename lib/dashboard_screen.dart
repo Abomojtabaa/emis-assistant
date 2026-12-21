@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'student_management_screen.dart';
+import 'school_local_index.dart';
+import 'school_local_index_screen.dart';
 import 'classroom_management_screen.dart';
 import 'student_school_card_screen.dart';
 import 'teachers_list_screen.dart';
@@ -694,6 +696,25 @@ class _DashboardScreenState extends State<DashboardScreen>
                                       }),
                                     ),
                                   ),
+                                  if (!_isTeacherAccount)
+                                    SizedBox(
+                                      width: cardWidth, height: cardHeight,
+                                      child: _AnimatedServiceCard(
+                                        title: 'البحث الشامل والتدقيق',
+                                        icon: Icons.manage_search,
+                                        accentColor: blueNeon,
+                                        secondaryColor: emeraldNeon,
+                                        isDark: isDark,
+                                        animation: _ambientController,
+                                        effectType: _IconEffectType.orbitalSwirl,
+                                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                                          builder: (_) => SchoolLocalIndexScreen(index: SchoolIndex(
+                                            students: widget.allStudents,
+                                            teachers: widget.allTeachers, employees: _allEmployees,
+                                          )),
+                                        )),
+                                      ),
+                                    ),
                                   if (!_isTeacherAccount)
                                     SizedBox(
                                     width: cardWidth,

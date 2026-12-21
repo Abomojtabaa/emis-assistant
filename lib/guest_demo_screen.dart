@@ -16,6 +16,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_core.dart';
 import 'google_speech_service.dart';
+import 'school_local_index.dart';
+import 'school_local_index_screen.dart';
 import 'platform_permissions.dart';
 import 'voice_result_processor.dart';
 import 'emis_file_storage.dart';
@@ -1063,6 +1065,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     _feature('بطاقة معلومات الطالب','معاينة بيانات طالب تجريبي',Icons.badge_rounded,const Color(0xFF34D399),()=>_active.isEmpty?_toast('لا توجد سجلات نشطة للمعاينة.'): _showStudent(_active.first)),
     _feature('الشكر والتقدير','معاينة شهادة باسم طالب تجريبي',Icons.workspace_premium_rounded,const Color(0xFFFBBF24),()=>_active.isEmpty?_toast('لا توجد سجلات نشطة للمعاينة.'): _showAppreciation(_active.first)),
     _feature('الأدوات الذكية للطلاب','تدقيق البيانات وتوزيع الطلاب والنقل بين المراحل ومعالجة أرقام الهوية',Icons.auto_awesome_rounded,const Color(0xFFA78BFA),()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>GuestAdvancedToolsScreen(students:_active,onSave:_saveRecords,onExportExcel:_exportExcel)))),
+    _feature('البحث الشامل والتدقيق','بحث محلي ومراجعة السجلات المحتملة التكرار',Icons.manage_search,const Color(0xFF22D3EE),()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>SchoolLocalIndexScreen(demo:true,index:SchoolIndex(students:_active,teachers:_activeTeachers,employees:_activeEmployees))))),
     _feature('إضافة الصور جماعياً','التقاط صور الطلاب والمعلمين والموظفين أو استيرادها دفعة واحدة',Icons.photo_library_rounded,const Color(0xFF38BDF8),()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>GuestGroupPhotosScreen(students:_active,teachers:_activeTeachers,employees:_activeEmployees,onSaveRecords:_saveRecords)))),
     _feature('الأرشيف التجريبي','أرشفة السجلات واستعادتها محلياً',Icons.inventory_2_rounded,const Color(0xFFFB923C),()=>setState(()=>_section=4)),
     _feature('الإداريات والأدوات','تصدير الكشوفات وتجربة سجل الحضور',Icons.admin_panel_settings_rounded,const Color(0xFF22D3EE),()=>setState(()=>_section=5)),
