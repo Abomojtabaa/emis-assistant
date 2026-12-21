@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_core.dart';
+import 'emis_api_client.dart';
+import 'emis_grade_verification.dart';
 import 'central_keyboard_navigation.dart';
 import 'emis_live_sync.dart';
 import 'google_speech_service.dart';
@@ -246,9 +248,9 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
   }
 
   Future<dynamic> _getJson(String endpoint) async {
-    final response = await http.get(
+    final response = await EmisApiClient.shared.get(
       Uri.parse('https://emis.moedu.gov.iq/api$endpoint'),
-      headers: h,
+      {...h, 'Cache-Control': 'no-cache, no-store'},
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
@@ -839,7 +841,9 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         final id = int.tryParse('${student['id']}');
         if (id == null) continue;
         final existingValue = _resolveStudentGradeNumber(student, examId!);
-        final initialText = existingValue == null ? '' : '$existingValue';
+        final initialText = existingValue == null
+            ? (emisDirectGrade(student, _examIdCandidatesForExam(_currentExam, examId!)) ?? '')
+            : '$existingValue';
         _originalGrades[id] = initialText;
         grades[id] = TextEditingController(text: initialText);
       }
@@ -1493,10 +1497,10 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
     int examNumber,
     dynamic grade,
   ) async {
-    return http.post(
+    return EmisApiClient.shared.post(
       Uri.parse('https://emis.moedu.gov.iq/api/examscore/updateexamgrade'),
-      headers: h,
-      body: jsonEncode({
+      h,
+      jsonEncode({
         'studentId': studentId,
         'examId': examNumber,
         'grade': grade,
@@ -1505,6 +1509,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
   }
 
   Future<void> _saveGrades() async {
+    if (saving || loadingStudents) return;
     final exam = _currentExam;
     if (exam == null) return;
     if (_isCalculatedExam) {
@@ -1529,11 +1534,19 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
       return;
     }
 
+    final verifyExamId = examId;
+    final verifyStage = stageId;
+    final verifySubject = subjectId;
+    final verifyRoom = roomId;
+    if (verifyExamId == null || verifyStage == null || verifySubject == null) return;
     setState(() => saving = true);
-    int ok = 0, failed = 0, unchanged = 0;
+    int ok = 0, failed = 0, unchanged = 0, unconfirmed = 0;
+    final submitted = <int, String>{};
+    final requested = <int, dynamic>{};
     final failures = <String>[];
     try {
-      for (final student in students) {
+      for (final student in students.toList()) {
+        if (!mounted) return;
         final studentId = int.tryParse('${student['id']}');
         if (studentId == null) continue;
         final raw = grades[studentId]?.text.trim() ?? '';
@@ -1589,69 +1602,65 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
             }
           }
           if (response.statusCode >= 200 && response.statusCode < 300) {
-            ok++;
-            _originalGrades[studentId] = raw;
+            submitted[studentId] = raw;
+            requested[studentId] = parsed;
           } else {
             failed++;
             failures.add(
               'الطالب $studentId: HTTP ${response.statusCode}${body.isEmpty ? '' : ' — $body'}',
             );
           }
-        } catch (e) {
-          failed++;
-          failures.add('الطالب $studentId: $e');
+        } catch (_) {
+          // A timeout may mean the server committed the grade. Never resend
+          // automatically. Include it in the authoritative readback.
+          submitted[studentId] = raw;
+          requested[studentId] = parsed;
         }
       }
       if (!mounted) return;
-      setState(() => saving = false);
+      if (submitted.isNotEmpty) {
+        try {
+          var endpoint = '/examscore/getstudentswithgrades?schoolId=${widget.schoolId}&stageId=$verifyStage&subjectId=$verifySubject';
+          if (verifyRoom != null && verifyRoom.isNotEmpty) endpoint += '&classroomId=$verifyRoom';
+          final fresh = await _getList(endpoint);
+          if (!mounted) return;
+          if (stageId != verifyStage || subjectId != verifySubject ||
+              roomId != verifyRoom || examId != verifyExamId) {
+            throw StateError('تغير نطاق الامتحان');
+          }
+          final candidates = _examIdCandidatesForExam(exam, verifyExamId);
+          for (final entry in submitted.entries) {
+            final matching = fresh.where((row) => '${row['id']}' == '${entry.key}').toList();
+            if (matching.length == 1 && emisGradeMatches(matching.single,
+                candidates, requested[entry.key])) {
+              ok++;
+              _originalGrades[entry.key] = entry.value;
+            } else {
+              unconfirmed++;
+            }
+          }
+        } catch (_) {
+          unconfirmed = submitted.length - ok;
+        }
+      }
+      if (!mounted) return;
       final details =
           failures.isEmpty ? '' : '\n${failures.take(3).join('\n')}';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'تم إرسال $ok تغيير${failed == 0 ? '' : ' — فشل $failed'}${ok == 0 && unchanged > 0 ? ' — لا توجد تغييرات جديدة' : ''}$details',
+            'تم تأكيد حفظ $ok تغيير${unconfirmed == 0 ? '' : ' — غير مؤكد $unconfirmed: أعد جلب السجل قبل المحاولة'}${failed == 0 ? '' : ' — فشل $failed'}${ok == 0 && unchanged > 0 ? ' — لا توجد تغييرات جديدة' : ''}$details',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           backgroundColor:
-              failed == 0 ? const Color(0xFF10B981) : const Color(0xFFF97316),
+              failed == 0 && unconfirmed == 0 ? const Color(0xFF10B981) : const Color(0xFFF97316),
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 8),
         ),
       );
-      if (ok > 0 && mounted) {
-        await _refreshGradesFromEmis();
-      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
-  }
-
-  Future<void> _refreshGradesFromEmis() async {
-    if (stageId == null || subjectId == null || examId == null) return;
-    try {
-      var endpoint =
-          '/examscore/getstudentswithgrades?schoolId=${widget.schoolId}&stageId=$stageId&subjectId=$subjectId';
-      if (roomId != null && roomId!.isNotEmpty)
-        endpoint += '&classroomId=$roomId';
-      final result = await _getList(endpoint);
-      if (!mounted) return;
-      setState(() {
-        students = result;
-        _rememberStudentOrder(result);
-        _applyStudentSorting();
-        for (final student in result) {
-          final id = int.tryParse('${student['id']}');
-          if (id == null || !grades.containsKey(id)) continue;
-          final value = _resolveStudentGradeNumber(student, examId!);
-          if (value != null) {
-            grades[id]!.text = '$value';
-            _originalGrades[id] = '$value';
-          } else if ((_originalGrades[id] ?? '').isEmpty) {
-            grades[id]!.text = '';
-          }
-        }
-      });
-    } catch (_) {}
   }
 
   Widget _buildAmbientGlow({required Color color, required double size}) {
@@ -2242,7 +2251,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
           )
           .where((x) => x.value != null && x.value!.isNotEmpty)
           .toList(),
-      onChanged: data.isEmpty ? null : onChanged,
+      onChanged: data.isEmpty || saving ? null : onChanged,
     );
   }
 

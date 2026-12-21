@@ -10,6 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win_wv;
 
 import 'loading_data_screen.dart';
+import 'emis_api_client.dart';
 
 class EmisWebviewScreen extends StatefulWidget {
   final bool startAtLogin;
@@ -342,6 +343,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
       }
 
       _handoffSent = true;
+      EmisApiClient.resetSession();
       _scanTimer?.cancel();
 
       Navigator.pushReplacement(

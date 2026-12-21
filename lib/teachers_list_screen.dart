@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_core.dart';
 import 'emis_options.dart';
 import 'emis_roster_requests.dart';
+import 'emis_api_client.dart';
 import 'teacher_smart_tools_screen.dart';
 import 'edit_teacher_screen.dart';
 import 'add_teacher_screen.dart';
@@ -278,12 +279,11 @@ class _TeachersListScreenState extends State<TeachersListScreen>
 
   Future<Map<String, dynamic>> _fetchSingleTeacherDetails(String id) async {
     try {
-      final response = await http
-          .get(
+      final response = await EmisApiClient.shared.get(
             Uri.parse('https://emis.moedu.gov.iq/api/employee/getemployee/$id'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 12));
+            _headers, coalesce: true, maxRetries: 0,
+            timeout: const Duration(seconds: 12),
+          );
 
       if (response.statusCode != 200) return {};
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_core.dart';
 import 'emis_options.dart';
 import 'emis_roster_requests.dart';
+import 'emis_api_client.dart';
 import 'edit_student_screen.dart';
 import 'add_student_screen.dart';
 
@@ -306,12 +307,11 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
 
   Future<Map<String, String>?> _fetchSingleStudentDetails(String id) async {
     try {
-      final response = await http
-          .get(
+      final response = await EmisApiClient.shared.get(
             Uri.parse('https://emis.moedu.gov.iq/api/student/getstudent/$id'),
-            headers: _headers,
-          )
-          .timeout(const Duration(seconds: 12));
+            _headers, coalesce: true, maxRetries: 0,
+            timeout: const Duration(seconds: 12),
+          );
 
       if (response.statusCode != 200) return null;
       final decoded = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));

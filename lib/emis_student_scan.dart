@@ -244,6 +244,7 @@ class EmisStudentScan {
   final String schoolId;
   final Map<String, String> headers;
   final http.Client? client;
+  final EmisApiClient _transport = EmisApiClient.shared;
   Map<String, Map<String, dynamic>>? _cachedRoster;
   DateTime? _rosterLoadedAt;
   void clearRosterCache() { _cachedRoster = null; _rosterLoadedAt = null; }
@@ -269,7 +270,7 @@ class EmisStudentScan {
   }
 
   Future<http.Response> _read(Uri uri) =>
-      (client?.get(uri, headers: headers) ?? EmisApiClient.shared.get(uri, headers, maxRetries: 0))
+      (client?.get(uri, headers: headers) ?? _transport.get(uri, headers, maxRetries: 0))
           .timeout(const Duration(seconds: 20));
 
   Future<dynamic> _get(Uri uri) => _retry(() async {
@@ -440,7 +441,7 @@ class EmisStudentScan {
     student['identification'] = doc;
     final uri = Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent');
     final response = await (client?.post(uri, headers: headers, body: jsonEncode(student)) ??
-        EmisApiClient.shared.post(uri, headers, jsonEncode(student))).timeout(const Duration(seconds: 25));
+        _transport.post(uri, headers, jsonEncode(student))).timeout(const Duration(seconds: 25));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}');
     }
@@ -475,7 +476,7 @@ class EmisStudentScan {
     student['address'] = address;
     final uri = Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent');
     final response = await (client?.post(uri, headers: headers, body: jsonEncode(student)) ??
-        EmisApiClient.shared.post(uri, headers, jsonEncode(student))).timeout(const Duration(seconds: 25));
+        _transport.post(uri, headers, jsonEncode(student))).timeout(const Duration(seconds: 25));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}');
     }

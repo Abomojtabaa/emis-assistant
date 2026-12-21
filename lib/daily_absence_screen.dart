@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'emis_api_client.dart';
 
 import 'app_core.dart';
 
@@ -85,12 +85,11 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
   }
 
   Future<dynamic> _getJson(String endpoint) async {
-    final response = await http
-        .get(
+    final response = await EmisApiClient.shared.get(
           Uri.parse('https://emis.moedu.gov.iq/api$endpoint'),
-          headers: _headers,
-        )
-        .timeout(const Duration(seconds: 25));
+          {..._headers, 'Cache-Control': 'no-cache, no-store'},
+          timeout: const Duration(seconds: 25),
+        );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
         'HTTP ${response.statusCode}: ${utf8.decode(response.bodyBytes)}',
@@ -104,13 +103,10 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
     String endpoint,
     Map<String, dynamic> payload,
   ) async {
-    final response = await http
-        .post(
+    final response = await EmisApiClient.shared.post(
           Uri.parse('https://emis.moedu.gov.iq/api$endpoint'),
-          headers: _headers,
-          body: jsonEncode(payload),
-        )
-        .timeout(const Duration(seconds: 25));
+          _headers, jsonEncode(payload),
+        );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
         'HTTP ${response.statusCode}: ${utf8.decode(response.bodyBytes)}',
