@@ -760,7 +760,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       ),
       child: Center(
         child: IconButton(
-          tooltip: 'إظهار أدوات البحث',
+          tooltip: 'إظهار أدوات الفحص',
           icon: Icon(
             Icons.keyboard_arrow_down_rounded,
             size: 32,
@@ -1016,6 +1016,9 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     if (fresh) _scanService.clearRosterCache();
     setState(() {
       _isScanning = true;
+      _controlsCollapsed = true;
+      _searchQuery = '';
+      _searchController.clear();
       _scanSummary = '';
       _scanComplete = false;
       _scanError = '';
@@ -1062,7 +1065,12 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       if (mounted) setState(() => _scanError = batch.cancelled
           ? 'تم إلغاء الفحص. لم تعتمد أي نتائج جزئية.' : 'لم يكتمل الفحص: $e');
     } finally {
-      if (mounted) setState(() { _isScanning = false; _scanBatch = null; });
+      if (mounted) setState(() {
+        _isScanning = false;
+        _scanBatch = null;
+        // Allow immediate retry after a failed or cancelled scan.
+        if (!_scanComplete) _controlsCollapsed = false;
+      });
     }
   }
 
@@ -1855,7 +1863,9 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                         ),
                         // A collapsed handle must not reserve a flex share
                         // of the height needed by the results list.
-                        if (_controlsCollapsed && _allFullStudents.isNotEmpty)
+                        if (_isScanning && _controlsCollapsed)
+                          const SizedBox.shrink()
+                        else if (_controlsCollapsed)
                           _collapsedControlsHandle(cardColor, isDark)
                         else
                           Flexible(
@@ -1867,6 +1877,8 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                             ),
                           ),
                         if (_isScanning || _isSavingAll) _buildProgressBar(),
+                        if (_scanComplete && !_isScanning && _allFullStudents.isNotEmpty)
+                          _buildResultsSearch(textColor, isDark),
                         Expanded(
                           child: _matchedStudents.isEmpty
                               ? _buildEmptyState(cardColor, textColor, isDark)
@@ -1963,11 +1975,11 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_allFullStudents.isNotEmpty)
+          if (_scanComplete)
             Align(
               alignment: Alignment.center,
               child: IconButton(
-                tooltip: 'إخفاء أدوات البحث',
+                tooltip: 'إخفاء أدوات الفحص',
                 icon: const Icon(
                   Icons.keyboard_arrow_up_rounded,
                   size: 30,
@@ -2141,108 +2153,6 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
             icon: const Icon(Icons.refresh), label: const Text('تحديث القائمة وإعادة الفحص')),
           if (_scanSummary.isNotEmpty)
             Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
-          if (_allFullStudents.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: _centralNav.keyForField(
-                      'search_query',
-                      NavigableFieldType.text,
-                    ),
-                    focusNode: _centralNav.focusNodeForText('search_query'),
-                    textInputAction: TextInputAction.next,
-                    controller: _searchController,
-                    onSubmitted: (_) =>
-                        _centralNav.handleFieldSubmitted('search_query'),
-                    onChanged: (val) {
-                      _searchQuery = val;
-                      _applyCriteria();
-                    },
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: textColor,
-                      fontSize: 13,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'بحث بالاسم أو الرقم...',
-                      hintStyle: TextStyle(
-                        color: isDark ? Colors.white38 : Colors.black38,
-                        fontSize: 12,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color: purpleNeon,
-                      ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'مسح البحث',
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                _searchQuery = '';
-                                _applyCriteria();
-                              },
-                            )
-                          : null,
-                      isDense: true,
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF0B0E1A).withOpacity(0.68)
-                          : const Color(0xFFF1F5F9),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: purpleNeon.withOpacity(isDark ? 0.35 : 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: purpleNeon.withOpacity(isDark ? 0.35 : 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(
-                          color: purpleNeon,
-                          width: 1.8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: purpleNeon.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: purpleNeon.withOpacity(0.35)),
-                  ),
-                  child: Text(
-                    'المطابق: ${_matchedStudents.length} / ${_allFullStudents.length}',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12,
-                      color: isDark ? const Color(0xFF6EE7B7) : purpleNeon,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
           if (_matchedStudents.isNotEmpty) ...[
             const SizedBox(height: 12),
             Column(
@@ -2300,6 +2210,112 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultsSearch(Color textColor, bool isDark) {
+    const purpleNeon = Color(0xFFA855F7);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: _centralNav.keyForField(
+                'search_query',
+                NavigableFieldType.text,
+              ),
+              focusNode: _centralNav.focusNodeForText('search_query'),
+              textInputAction: TextInputAction.next,
+              controller: _searchController,
+              onSubmitted: (_) =>
+                  _centralNav.handleFieldSubmitted('search_query'),
+              onChanged: (val) {
+                _searchQuery = val;
+                _applyCriteria();
+              },
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: textColor,
+                fontSize: 13,
+              ),
+              decoration: InputDecoration(
+                hintText: 'بحث بالاسم أو الرقم...',
+                hintStyle: TextStyle(
+                  color: isDark ? Colors.white38 : Colors.black38,
+                  fontSize: 12,
+                ),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: purpleNeon,
+                ),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'مسح البحث',
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          _searchQuery = '';
+                          _applyCriteria();
+                        },
+                      )
+                    : null,
+                isDense: true,
+                filled: true,
+                fillColor: isDark
+                    ? const Color(0xFF0B0E1A).withOpacity(0.68)
+                    : const Color(0xFFF1F5F9),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: purpleNeon.withOpacity(isDark ? 0.35 : 0.25),
+                    width: 1.2,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: purpleNeon.withOpacity(isDark ? 0.35 : 0.25),
+                    width: 1.2,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(
+                    color: purpleNeon,
+                    width: 1.8,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: purpleNeon.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: purpleNeon.withOpacity(0.35)),
+            ),
+            child: Text(
+              'المطابق: ${_matchedStudents.length} / ${_allFullStudents.length}',
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+                color: isDark ? const Color(0xFF6EE7B7) : purpleNeon,
+              ),
+            ),
+          ),
         ],
       ),
     );
