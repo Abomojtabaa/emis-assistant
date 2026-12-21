@@ -382,6 +382,12 @@ class GradeReportExport {
     return result;
   }
 
+  // Use the same physical column width as the A4 budget in _fitColumns.
+  // Subtract padding once, rather than measuring against an artificially
+  // narrow column (which creates extra wrapped lines and excess page breaks).
+  static double _cellTextWidth(double excelWidth) =>
+      math.max(12.0, (excelWidth * 8 + 5) * 0.75 - 7);
+
   static double _textWidth(String value, double fontSize) {
     final painter = TextPainter(
       text: TextSpan(text: value, style: TextStyle(fontSize: fontSize,
@@ -676,12 +682,21 @@ class GradeReportExport {
         if (design.showsAverage) 'معدل السعي لجميع المواد',
       ];
       final landscape = !horizontalSubjects && headers.length > 6;
+      // In a vertical, single-term report the subject column contains
+      // longer text than the numeric grade column. Give that text room
+      // instead of wasting width on numeric marks or forcing line breaks.
+      final singleVerticalTerm = !horizontalSubjects && terms.length == 1;
       final preferredWidths = <double>[
-        horizontalSubjects && subjects.length == 1 && !design.showsAverage ? 24 : 30,
+        horizontalSubjects && subjects.length == 1 && !design.showsAverage ? 24 :
+            singleVerticalTerm ? 27 : 30,
         if (horizontalSubjects)
           for (var i = 0; i < subjects.length; i++)
             subjects.length == 1 && !design.showsAverage ? 24 : subjects.length > 8 ? 6.5 : 8.5
-        else ...[20.0, for (var i = 0; i < terms.length; i++) terms.length > 5 ? 11.0 : 14.0],
+        else ...[
+          singleVerticalTerm ? 28.0 : 20.0,
+          for (var i = 0; i < terms.length; i++)
+            singleVerticalTerm ? 13.0 : terms.length > 5 ? 11.0 : 14.0,
+        ],
         if (design.showsAverage) horizontalSubjects ? 9 : 13,
       ];
       final widths = _fitColumns(preferredWidths, landscape);
@@ -704,7 +719,7 @@ class GradeReportExport {
               .clamp(60.0, 400.0).toDouble()
           : math.max(32.0, terms.asMap().entries.fold<double>(0.0,
               (height, term) => math.max(height,
-                _textHeight(term.value, widths[term.key + 2] * 5.25 - 7, 9.0, bold: true))) + 6.0);
+                _textHeight(term.value, _cellTextWidth(widths[term.key + 2]), 9.0, bold: true))) + 6.0);
       final termHeight = measuredTermHeight.ceilToDouble();
       // Full-width bands are prepared in their final proportions.
       final headerPixels = artwork?.headerHeight ?? 0;
@@ -719,7 +734,7 @@ class GradeReportExport {
       }
       final subjectRowHeights = <double>[
         for (final subject in subjects)
-          math.max(gradeHeight, _textHeight(subject.value, widths[1] * 5.25 - 7,
+          math.max(gradeHeight, _textHeight(subject.value, _cellTextWidth(widths[1]),
               bodyFontSize, bold: true) + 2.0),
       ];
       var logoColumn = 1;
@@ -933,7 +948,7 @@ class GradeReportExport {
       for (var i = 0; i < students.length; i++) {
         final student = students[i];
         final displayName = student.name;
-        final nameHeight = _textHeight(displayName, widths.first * 5.25 - 7,
+        final nameHeight = _textHeight(displayName, _cellTextWidth(widths.first),
             bodyFontSize, bold: true) + 5;
         final rowHeights = horizontalSubjects
             ? <double>[math.max(gradeHeight, nameHeight)]

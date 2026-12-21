@@ -450,9 +450,17 @@ void main() {
       final footerCount = cells.where((row) => row.any((c) =>
           c?.value.toString() == 'مدير المدرسة: علي حسن محمد')).length;
       expect(footerCount, breaks.length + 1);
-      expect(footerCount, lessThan(40));
+      expect(footerCount, lessThan(40),
+          reason: horizontal ? 'horizontal subjects' : 'vertical subjects');
       expect(cells.where((row) => row.any((c) =>
           c?.value.toString().startsWith('طالب حسن ') == true)).length, 40);
+      // Confirm that packing never drops any of the 13 full subject labels.
+      for (final subject in group.subjects.values) {
+        final occurrences = cells.expand((row) => row)
+            .where((cell) => cell?.value.toString() == subject).length;
+        expect(occurrences, horizontal ? footerCount : 40,
+            reason: subject);
+      }
     }
   });
 
