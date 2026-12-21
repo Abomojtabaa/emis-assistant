@@ -26,9 +26,50 @@ void main() {
     await engine.readPage(roster('1'), headers('B'), load);
     await engine.readPage(roster('1', page: '2'), headers('A'), load);
     expect(calls, 4);
-    now = now.add(const Duration(minutes: 3));
+    now = now.add(const Duration(minutes: 14, seconds: 59));
+    await engine.readPage(roster('1'), headers('A'), load);
+    expect(calls, 4);
+    now = now.add(const Duration(seconds: 1));
     await engine.readPage(roster('1'), headers('A'), load);
     expect(calls, 5);
+  });
+  test('teacher and employee roster pages expire at 15 minutes', () async {
+    var now = DateTime(2026);
+    final engine = EmisDataEngine(now: () => now);
+    addTearDown(engine.close);
+    var calls = 0;
+    Future<http.Response> load() async => rows(++calls);
+    final uris = ['true', 'false'].map((teacher) => Uri.https(
+      'emis.moedu.gov.iq', '/api/employee/getemployeesbyentities',
+      {'entityId': '1', 'page': '1', 'rowsPerPage': '500', 'isTeacher': teacher})).toList();
+    for (final uri in uris) {
+      await engine.readPage(uri, headers('A'), load);
+    }
+    expect(calls, 2);
+    now = now.add(const Duration(minutes: 14, seconds: 59));
+    for (final uri in uris) {
+      await engine.readPage(uri, headers('A'), load);
+    }
+    expect(calls, 2);
+    now = now.add(const Duration(seconds: 1));
+    for (final uri in uris) {
+      await engine.readPage(uri, headers('A'), load);
+    }
+    expect(calls, 4);
+  });
+  test('complete student snapshot expires at 15 minutes while display hints expire at 2', () {
+    var now = DateTime(2026);
+    final engine = EmisDataEngine(now: () => now);
+    addTearDown(engine.close);
+    engine.storeStudentSnapshot('1', headers('A'), {'1': {'id': 1}}, engine.revision);
+    engine.storeDisplayHints('students', '1', headers('A'), {'images': {}}, engine.revision);
+    now = now.add(const Duration(minutes: 2));
+    expect(engine.displayHints('students', '1', headers('A')), isNull);
+    expect(engine.studentSnapshot('1', headers('A')), isNotNull);
+    now = now.add(const Duration(minutes: 12, seconds: 59));
+    expect(engine.studentSnapshot('1', headers('A')), isNotNull);
+    now = now.add(const Duration(seconds: 1));
+    expect(engine.studentSnapshot('1', headers('A')), isNull);
   });
   test('fresh, grades, attendance and invalid responses are not cached', () async {
     final engine = EmisDataEngine();

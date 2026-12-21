@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'emis_api_client.dart';
+import 'emis_data_engine.dart';
 
 /// Local-only metadata. No account, token, URL, response body or record ID.
 class EmisDiagnosticsScreen extends StatefulWidget {
@@ -35,6 +36,8 @@ class _EmisDiagnosticsScreenState extends State<EmisDiagnosticsScreen> {
       'إعادة استخدام بيانات القوائم': '${data['dataHits']}',
       'تحميل القوائم من الخادم': '${data['dataMisses']}',
       'دمج طلبات البيانات': '${data['dataMerged']}',
+      'صلاحية القوائم (دقيقة)': '${EmisDataEngine.lifetime.inMinutes}',
+      'صلاحية مؤشرات العرض (دقيقة)': '${EmisDataEngine.displayHintLifetime.inMinutes}',
       'مدخلات الذاكرة المؤقتة': '${data['cachedEntries']}',
       'مراجعة البيانات': '${data['dataRevision']}',
       'آخر حالة HTTP': '${data['lastStatus'] ?? '—'}',

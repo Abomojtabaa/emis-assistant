@@ -19,7 +19,10 @@ class EmisDataEngine {
   final Map<String, _Snapshot> _cache = {};
   final Map<String, Future<http.Response>> _inFlight = {};
   final _changes = StreamController<int>.broadcast();
-  static const lifetime = Duration(minutes: 2);
+  // Roster pages and complete scan snapshots share this policy.
+  static const lifetime = Duration(minutes: 15);
+  // Keep transient display hints (phone, gender and image links) short-lived.
+  static const displayHintLifetime = Duration(minutes: 2);
   static const maxBytes = 12 * 1024 * 1024;
   static const maxEntries = 48;
   int _revision = 0, _writes = 0, _bytes = 0;
@@ -126,7 +129,8 @@ class EmisDataEngine {
     return entry;
   }
 
-  void _store(String key, Object value, int size, int generation) {
+  void _store(String key, Object value, int size, int generation,
+      {Duration ttl = lifetime}) {
     if (_closed || _writes != 0 || generation != _revision || size > maxBytes) return;
     final old = _cache.remove(key);
     if (old != null) _bytes -= old.size;
@@ -134,7 +138,7 @@ class EmisDataEngine {
       final removed = _cache.remove(_cache.keys.first)!;
       _bytes -= removed.size;
     }
-    _cache[key] = _Snapshot(value, _now().add(lifetime), size);
+    _cache[key] = _Snapshot(value, _now().add(ttl), size);
     _bytes += size;
   }
 
@@ -190,7 +194,8 @@ class EmisDataEngine {
     final key = _hintKey(name, school, headers);
     if (key == null) return;
     final encoded = jsonEncode(hints);
-    _store(key, encoded, utf8.encode(encoded).length, generation);
+    _store(key, encoded, utf8.encode(encoded).length, generation,
+      ttl: displayHintLifetime);
   }
 
   String? _snapshotKey(String school, Map<String,String> headers) {

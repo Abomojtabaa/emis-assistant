@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_core.dart';
 import 'emis_page_design.dart';
 import 'emis_student_scan.dart';
+import 'emis_data_engine.dart';
 import 'emis_batch_control.dart';
 
 class StudentQuickIssuingCountryScreen extends StatefulWidget {
@@ -291,7 +292,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
             _service.clearRosterCache();
             _scan();
           }, icon: const Icon(Icons.refresh), label: const Text('تحديث قائمة الطلاب وإعادة الفحص')),
-          const Text('تُعاد استخدام القائمة المختصرة لمدة دقيقتين، وتُجلب البيانات التفصيلية للنطاق المختار عند كل فحص.'),
+          Text('تُعاد استخدام القائمة المختصرة لمدة تصل إلى ${EmisDataEngine.lifetime.inMinutes} دقيقة، وتُجلب البيانات التفصيلية للنطاق المختار عند كل فحص.'),
           if (_busy) ...[
             LinearProgressIndicator(value: _total == 0 ? null : _done / _total),
             Text('$_done / $_total', style: const TextStyle(fontWeight: FontWeight.w800)),

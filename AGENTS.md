@@ -23,6 +23,7 @@ A new function must extend the responsible existing engine. UI screens orchestra
 
 - Never instantiate package:http Client in a screen. Use the session facade or typed service with injectable mock transport for testing.
 - Do not cache grades, attendance, save verification, live catalogs or private images in the shared roster cache. No server, cloud, or persistent storage of personal records in the new engine. Explicit user-generated files are a separate feature.
+- Roster pages and complete student scan snapshots have a maximum TTL of 15 minutes; transient display hints retain a 2-minute TTL. Both remain memory-only and subject to immediate invalidation and cache limits.
 - Use a fresh server read after mutations where authoritative confirmation is required. Never automatically replay ambiguous writes. Invalidate cached data on mutation, account switch, token refresh or logout.
 - Preserve EMIS endpoint payloads and role permissions; do not invent undocumented filter parameters. Use a bounded worker pool and preserve deterministic result ordering.
 - New features must also have a guest/demo implementation when appropriate, and a regression test with synthetic data only.
