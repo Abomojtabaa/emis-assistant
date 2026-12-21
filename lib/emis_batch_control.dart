@@ -1,0 +1,58 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+/// In-memory cooperative control. Pausing or cancelling never aborts an
+/// already dispatched write: its result is still checked before proceeding.
+class EmisBatchControl {
+  bool _cancelled = false;
+  Completer<void>? _pause;
+  bool get cancelled => _cancelled;
+  bool get paused => _pause != null;
+  void pause() {
+    if (!_cancelled) _pause ??= Completer<void>();
+  }
+  void resume() {
+    final current = _pause;
+    _pause = null;
+    current?.complete();
+  }
+  void cancel() {
+    _cancelled = true;
+    resume();
+  }
+  Future<bool> checkpoint({bool Function()? externalCancel}) async {
+    while (paused && !_cancelled && !(externalCancel?.call() ?? false)) {
+      await Future.any<void>([_pause!.future,
+        Future<void>.delayed(const Duration(milliseconds: 200))]);
+    }
+    return !_cancelled && !(externalCancel?.call() ?? false);
+  }
+}
+
+/// Bounded read-only workers; caller owns failure classification and any
+/// verification. The order of results can be preserved using the index.
+Future<void> runEmisBatch({
+  required int count,
+  required Future<void> Function(int index) task,
+  required bool Function() cancelled,
+  required void Function(int completed, int total) onProgress,
+  int concurrency = 3,
+  Duration pace = const Duration(milliseconds: 100),
+  EmisBatchControl? control,
+}) async {
+  if (count < 0 || concurrency < 1) throw ArgumentError('Invalid batch size');
+  var next = 0, done = 0;
+  Future<void> worker() async {
+    while (!cancelled()) {
+      if (control != null &&
+          !await control.checkpoint(externalCancel: cancelled)) return;
+      if (cancelled() || next >= count) return;
+      final index = next++;
+      await task(index);
+      if (cancelled() || (control?.cancelled ?? false)) return;
+      onProgress(++done, count);
+      if (pace > Duration.zero) await Future<void>.delayed(pace);
+    }
+  }
+  await Future.wait(List.generate(math.min(count, concurrency.clamp(1, 5).toInt()), (_) => worker()));
+}

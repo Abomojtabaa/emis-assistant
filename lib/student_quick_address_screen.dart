@@ -4,6 +4,7 @@ import 'app_core.dart';
 import 'emis_dropdown_importer.dart';
 import 'emis_options.dart';
 import 'emis_student_scan.dart';
+import 'emis_batch_control.dart';
 
 class StudentQuickAddressScreen extends StatefulWidget {
   final String token, schoolId;
@@ -29,6 +30,7 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
   List<Map<String, dynamic>> _allRows = [], _rows = [];
   final Map<String, List<dynamic>> _plans = {};
   final Set<String> _selected = {};
+  EmisBatchControl? _batch;
   bool _busy = false, _complete = false, _needsReview = true;
   bool _freshCatalog = false;
   bool _scopeBusy = false;
@@ -396,6 +398,8 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
   Future<void> _scan() async {
     if (_busy || _scopeBusy || !_configured) return;
     final scope = _scope;
+    final batch = EmisBatchControl();
+    _batch = batch;
     setState(() {
       _busy = true;
       _complete = false;
@@ -410,13 +414,14 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
     });
     try {
       final rows = await _service.scan(
-        scope: scope,
-        cancelled: () => !mounted,
+        scope: scope, reuseRoster: true,
+        cancelled: () => !mounted || batch.cancelled,
+        control: batch,
         onProgress: (done, total) {
           if (mounted) setState(() { _done = done; _total = total; });
         },
       );
-      if (!mounted) return;
+      if (!mounted || batch.cancelled) return;
       setState(() {
         _allRows = rows;
         _complete = true;
@@ -425,7 +430,7 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
     } catch (e) {
       if (mounted) setState(() { _error = '$e'; _status = 'لم يكتمل الفحص'; });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _batch = null; });
     }
   }
 
@@ -464,11 +469,13 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
       _error = '';
       _status = 'حفظ المواقع المحددة...';
     });
+    final batch = EmisBatchControl();
+    _batch = batch;
     final saved = <String>{};
     var failed = 0;
     try {
       for (final student in changes) {
-        if (!mounted) return;
+        if (!await batch.checkpoint(externalCancel: () => !mounted)) break;
         final id = _id(student);
         final targetId = targets[id]!;
         try {
@@ -493,12 +500,13 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
         _rebuildResults();
         _status = 'تم تأكيد حفظ ${saved.length}، تعذر حفظ $failed، '
             'المتبقي: ${_rows.length} (منها ${_rows.length - _plans.length} متعارض)';
+        if (batch.cancelled) _status = 'أُوقفت العملية. ' + _status;
         if (failed > 0) {
           _error = 'بقيت السجلات التي لم يؤكد الخادم حفظها. أعد الفحص قبل المحاولة مجدداً.';
         }
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _batch = null; });
     }
   }
 
@@ -543,7 +551,21 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
           icon: const Icon(Icons.manage_search),
           label: Text(_stageId.isEmpty ? 'فحص جميع الطلاب' : _roomId.isEmpty ? 'فحص طلاب الصف المحدد' : 'فحص طلاب الشعبة المحددة'),
         ),
+        TextButton.icon(onPressed: _busy || _scopeBusy || !_configured ? null : () {
+          _service.clearRosterCache(); _scan();
+        }, icon: const Icon(Icons.refresh), label: const Text('تحديث قائمة الطلاب وإعادة الفحص')),
         if (_busy) LinearProgressIndicator(value: _total > 0 ? _done / _total : null),
+        if (_batch != null) Wrap(spacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: _batch!.cancelled ? null : () => setState(() {
+                if (_batch!.paused) { _batch!.resume(); } else { _batch!.pause(); }
+              }),
+              icon: Icon(_batch!.paused ? Icons.play_arrow : Icons.pause),
+              label: Text(_batch!.paused ? 'استئناف' : 'إيقاف مؤقت')),
+            OutlinedButton.icon(
+              onPressed: _batch!.cancelled ? null : () => setState(() => _batch!.cancel()),
+              icon: const Icon(Icons.stop), label: const Text('إلغاء بعد الطلب الحالي')),
+          ]),
         if (_status.isNotEmpty) Text(_status),
         if (_error.isNotEmpty) Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (_complete && _rows.length > _plans.length)

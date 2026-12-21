@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'emis_options.dart';
 import 'emis_api_client.dart';
+import 'emis_batch_control.dart';
 
 bool missingStudentSurname(dynamic value) {
   final text = value?.toString().trim().toLowerCase() ?? '';
@@ -362,6 +362,7 @@ class EmisStudentScan {
     bool reuseRoster = false,
     required void Function(int completed, int total) onProgress,
     required bool Function() cancelled,
+    EmisBatchControl? control,
   }) async {
     final summaries = await _loadRoster(cancelled: cancelled, reuseRoster: reuseRoster);
     final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
@@ -371,8 +372,6 @@ class EmisStudentScan {
     });
     final result = List<Map<String, dynamic>?>.filled(ids.length, null);
     final failed = <int>[];
-    var next = 0;
-    var completed = 0;
     onProgress(0, ids.length);
     Future<void> load(int index) async {
       final id = ids[index];
@@ -387,23 +386,20 @@ class EmisStudentScan {
           detail['classRoomName'] ?? detail['classRoom'] ?? '').toString();
       result[index] = detail;
     }
-    Future<void> worker() async {
-      while (!cancelled()) {
-        final index = next++;
-        if (index >= ids.length) return;
+    await runEmisBatch(count: ids.length, cancelled: cancelled,
+      onProgress: onProgress, control: control,
+      pace: const Duration(milliseconds: 60),
+      task: (index) async {
         try { await load(index); } catch (_) { failed.add(index); }
-        onProgress(++completed, ids.length);
-        await Future<void>.delayed(const Duration(milliseconds: 60));
-      }
-    }
-    await Future.wait(List.generate(math.min(3, ids.length), (_) => worker()));
+      });
     // A final serial recovery pass avoids dropping students under server load.
     final remaining = <int>[];
     for (final index in failed..sort()) {
-      if (cancelled()) break;
+      if (cancelled() || (control?.cancelled ?? false)) break;
+      if (control != null && !await control.checkpoint(externalCancel: cancelled)) break;
       try { await load(index); } catch (_) { remaining.add(index); }
     }
-    if (cancelled()) throw StateError('تم إلغاء الفحص');
+    if (cancelled() || (control?.cancelled ?? false)) throw StateError('تم إلغاء الفحص');
     if (remaining.isNotEmpty) {
       throw Exception('الفحص غير مكتمل: تعذر تحميل أو التحقق من نطاق ${remaining.length} من ${ids.length} سجل. أعد الفحص.');
     }

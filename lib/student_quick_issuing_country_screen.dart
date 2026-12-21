@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_core.dart';
 import 'emis_page_design.dart';
 import 'emis_student_scan.dart';
+import 'emis_batch_control.dart';
 
 class StudentQuickIssuingCountryScreen extends StatefulWidget {
   final String token, schoolId;
@@ -16,6 +17,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
   late final EmisStudentScan _service = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
   List<Map<String, dynamic>> _stages = [], _rooms = [], _countries = [], _rows = [];
   String _stage = '', _room = '', _country = '', _status = '', _error = '', _scopeError = '', _countryError = '';
+  EmisBatchControl? _batch;
   bool _busy = false, _loadingScope = false, _loadingCountries = false, _complete = false;
   int _done = 0, _total = 0, _scanned = 0;
   final Map<String, String> _failures = {};
@@ -127,15 +129,18 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
   Future<void> _scan() async {
     if (_busy || _loadingScope) return;
     final scope = _scope;
+    final batch = EmisBatchControl();
+    _batch = batch;
     setState(() { _invalidate(); _busy = true; _status = 'جاري فحص سجلات الطلاب...'; });
     try {
       final rows = await _service.scan(
-        scope: scope, reuseRoster: true, cancelled: () => !mounted,
+        scope: scope, reuseRoster: true, cancelled: () => !mounted || batch.cancelled,
+        control: batch,
         onProgress: (done, total) {
           if (mounted) setState(() { _done = done; _total = total; });
         },
       );
-      if (!mounted) return;
+      if (!mounted || batch.cancelled) return;
       setState(() {
         _scanned = rows.length;
         _rows = rows.where(missingStudentIssuingCountry).toList();
@@ -145,7 +150,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
     } catch (e) {
       if (mounted) setState(() { _error = '$e'; _status = 'لم يكتمل الفحص. أعد المحاولة.'; });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _batch = null; });
     }
   }
 
@@ -174,11 +179,13 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
     );
     if (!mounted || confirmed != true || _busy) return;
     setState(() { _busy = true; _done = 0; _total = eligible.length; _error = ''; _status = 'جاري الحفظ والتحقق...'; });
+    final batch = EmisBatchControl();
+    _batch = batch;
     final saved = <String>{};
     var failed = 0;
     try {
       for (final student in eligible) {
-        if (!mounted) return;
+        if (!await batch.checkpoint(externalCancel: () => !mounted)) break;
         final id = _id(student);
         try {
           await _service.updateIssuingCountry(id: id, country: country, scope: scope);
@@ -194,10 +201,11 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
       setState(() {
         _rows.removeWhere((student) => saved.contains(_id(student)));
         _status = 'تم تأكيد حفظ ${saved.length}، تعذر حفظ $failed، تم تجاوز $skipped، المتبقي ${_rows.length}.';
+        if (batch.cancelled) _status = 'أُوقفت العملية. ' + _status;
         if (failed > 0) _error = 'بقيت السجلات التي تعذر تأكيد حفظها. أعد الفحص للتحقق من أحدث البيانات.';
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _busy = false; _batch = null; });
     }
   }
 
@@ -288,6 +296,17 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
             LinearProgressIndicator(value: _total == 0 ? null : _done / _total),
             Text('$_done / $_total', style: const TextStyle(fontWeight: FontWeight.w800)),
           ],
+          if (_batch != null) Wrap(spacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: _batch!.cancelled ? null : () => setState(() {
+                if (_batch!.paused) { _batch!.resume(); } else { _batch!.pause(); }
+              }),
+              icon: Icon(_batch!.paused ? Icons.play_arrow : Icons.pause),
+              label: Text(_batch!.paused ? 'استئناف' : 'إيقاف مؤقت')),
+            OutlinedButton.icon(
+              onPressed: _batch!.cancelled ? null : () => setState(() => _batch!.cancel()),
+              icon: const Icon(Icons.stop), label: const Text('إلغاء بعد الطلب الحالي')),
+          ]),
           if (_status.isNotEmpty) Text(_status, style: const TextStyle(fontWeight: FontWeight.w800)),
           if (_error.isNotEmpty) Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w800)),
           if (_complete) Text('المفحوصون: $_scanned  |  المتبقي: ${_rows.length}', style: const TextStyle(fontWeight: FontWeight.w900)),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
+import 'emis_batch_control.dart';
 
 enum PhotoScanStatus { valid, missing, unknown }
 
@@ -244,18 +245,12 @@ class EmisPhotoScanner {
   }) async {
     if (roster != null && roster.length != ids.length) throw ArgumentError('Roster length mismatch');
     final results = List<PhotoScanResult>.filled(ids.length,_unknown);
-    var next=0, done=0;
-    Future<void> worker() async {
-      while (!cancelled()) {
-        final i=next++;
-        if (i>=ids.length) return;
-        results[i]=await check(ids[i],roster:roster?[i]);
-        if (cancelled()) return;
-        onProgress(++done,ids.length);
-        if (paced) await Future<void>.delayed(const Duration(milliseconds:100));
-      }
-    }
-    await Future.wait(List.generate(ids.length < concurrency ? ids.length : concurrency, (_) => worker()));
+    await runEmisBatch(count: ids.length, cancelled: cancelled,
+      onProgress: onProgress, concurrency: concurrency,
+      pace: paced ? const Duration(milliseconds: 100) : Duration.zero,
+      task: (i) async {
+        results[i] = await check(ids[i], roster: roster?[i]);
+      });
     return results;
   }
 }
