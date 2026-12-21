@@ -291,7 +291,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
             _service.clearRosterCache();
             _scan();
           }, icon: const Icon(Icons.refresh), label: const Text('تحديث قائمة الطلاب وإعادة الفحص')),
-          const Text('تُعاد استخدام القائمة المختصرة لمدة خمس دقائق، وتُجلب البيانات التفصيلية للنطاق المختار عند كل فحص.'),
+          const Text('تُعاد استخدام القائمة المختصرة لمدة دقيقتين، وتُجلب البيانات التفصيلية للنطاق المختار عند كل فحص.'),
           if (_busy) ...[
             LinearProgressIndicator(value: _total == 0 ? null : _done / _total),
             Text('$_done / $_total', style: const TextStyle(fontWeight: FontWeight.w800)),

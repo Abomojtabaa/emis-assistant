@@ -6,7 +6,30 @@ import 'emis_data_engine.dart';
 /// Pooled, first-party EMIS transport. No response body or token is persisted.
 /// GET may be retried; mutations are never replayed automatically.
 class EmisApiClient {
-  EmisApiClient({http.Client? client}) : _client = client ?? http.Client();
+  EmisApiClient({http.Client? client, String? token, bool loggedOut = false})
+      : _client = client ?? http.Client(), _sessionToken = _normalizeToken(token),
+        _loggedOut = loggedOut;
+  String? _sessionToken;
+  bool _loggedOut;
+  static String? _normalizeToken(String? value) {
+    final token = value?.trim().replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), '');
+    return token == null || token.isEmpty ? null : token;
+  }
+  void rebindToken(String token) {
+    if (_closed || _loggedOut) throw StateError('EMIS session closed');
+    _sessionToken = _normalizeToken(token);
+    _inFlight.clear();
+    data.invalidate();
+  }
+  void _validateAuth(Map<String,String> headers) {
+    String? auth;
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'authorization') auth = _normalizeToken(entry.value);
+    }
+    if (auth != null && (_loggedOut || (_sessionToken != null && auth != _sessionToken))) {
+      throw StateError('Credentials belong to an inactive EMIS session');
+    }
+  }
   static EmisApiClient shared = EmisApiClient();
   final http.Client _client;
   final EmisDataEngine data = EmisDataEngine();
@@ -15,15 +38,16 @@ class EmisApiClient {
   int requests = 0, coalesced = 0, retries = 0, failures = 0;
   int? lastStatus, lastDurationMs;
 
-  static void resetSession() {
+  static void resetSession({String? token, bool loggedOut = false}) {
     shared.close();
-    shared = EmisApiClient();
+    shared = EmisApiClient(token: token, loggedOut: loggedOut);
   }
 
   void close() {
     _closed = true;
     _inFlight.clear();
     data.close();
+    _sessionToken = null;
     _client.close();
   }
 
@@ -36,8 +60,12 @@ class EmisApiClient {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     _validate(uri);
+    _validateAuth(headers);
+    if (fresh && EmisDataEngine.isRoster(uri)) data.invalidate();
+    final canMerge = coalesce && !fresh && !EmisDataEngine.wantsFresh(headers) &&
+        data.pendingWrites == 0;
     return data.readPage(uri, headers, () => _getUncached(uri, headers,
-      coalesce: coalesce, maxRetries: maxRetries, timeout: timeout), fresh: fresh);
+      coalesce: canMerge, maxRetries: maxRetries, timeout: timeout), fresh: fresh);
   }
 
   Future<http.Response> _getUncached(Uri uri, Map<String, String> headers, {
@@ -46,7 +74,7 @@ class EmisApiClient {
     final entries = headers.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     final key = jsonEncode([uri.toString(), entries.map((e) =>
-      [e.key, e.value]).toList(), maxRetries, timeout.inMicroseconds]);
+      [e.key, e.value]).toList(), maxRetries, timeout.inMicroseconds, data.revision]);
     if (!coalesce) return _get(uri, headers, maxRetries, timeout);
     final active = _inFlight[key];
     if (active != null) {
@@ -79,7 +107,10 @@ class EmisApiClient {
 
   Future<http.Response> _dispatch(http.BaseRequest request, Duration timeout,
       {bool publicAsset = false}) async {
-    if (!publicAsset) _validate(request.url);
+    if (!publicAsset) {
+      _validate(request.url);
+      _validateAuth(request.headers);
+    }
     if (_closed) throw StateError('EMIS session closed');
     request.followRedirects = false;
     final mutation = !publicAsset && !const {'GET','HEAD','OPTIONS'}.contains(request.method.toUpperCase());

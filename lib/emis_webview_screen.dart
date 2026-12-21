@@ -343,7 +343,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
       }
 
       _handoffSent = true;
-      EmisApiClient.resetSession();
+      EmisApiClient.resetSession(token: token);
       _scanTimer?.cancel();
 
       Navigator.pushReplacement(

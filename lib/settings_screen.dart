@@ -711,7 +711,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       debugPrint('تعذر حفظ حالة الإقرار القانوني بعد تسجيل الخروج: $e');
     }
 
-    EmisApiClient.resetSession();
+    EmisApiClient.resetSession(loggedOut: true);
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
 
     // Remove school-scoped photo caches and resumable batch sessions on logout.
     // Keep user preferences/default form values intact.

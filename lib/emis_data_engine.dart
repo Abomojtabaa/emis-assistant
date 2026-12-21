@@ -103,7 +103,7 @@ class EmisDataEngine {
     persistentConnection: r.persistentConnection);
 
   static bool _validRoster(http.Response response) {
-    if (response.statusCode != 200) return false;
+    if (response.statusCode != 200 || (response.headers['cache-control'] ?? '').toLowerCase().contains('no-store')) return false;
     try {
       dynamic raw = jsonDecode(utf8.decode(response.bodyBytes));
       for (var i=0; i<4 && raw is Map; i++) {
@@ -151,7 +151,10 @@ class EmisDataEngine {
     final active = _inFlight[key];
     if (active != null) {
       merged++;
-      return _copy(await active);
+      final generation = _revision;
+      final response = await active;
+      if (_closed || generation != _revision) throw StateError('EMIS roster changed during read');
+      return _copy(response);
     }
     misses++;
     final generation = _revision;
@@ -159,7 +162,7 @@ class EmisDataEngine {
     _inFlight[key] = future;
     try {
       final response = await future;
-      if (_closed) throw StateError('EMIS session closed');
+      if (_closed || generation != _revision) throw StateError('EMIS roster changed during read');
       if (_validRoster(response)) {
         _store(key, _copy(response), response.bodyBytes.length, generation);
       }

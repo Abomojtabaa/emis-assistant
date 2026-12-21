@@ -2,7 +2,7 @@ import 'emis_page_design.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 
 /// Reviewed import in memory. No access keys or raw data groups.
 class NationalIdFormImport {

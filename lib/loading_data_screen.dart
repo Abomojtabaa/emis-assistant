@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'emis_http.dart' as http;
+import 'emis_api_client.dart';
+import 'emis_data_engine.dart';
 
 import 'dashboard_screen.dart';
 import 'app_core.dart';
@@ -36,6 +38,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
 
   Future<bool>? _refreshingTokenFuture;
   bool _hasTriedRefreshOn403 = false;
+  final EmisApiClient _sessionTransport = EmisApiClient.shared;
 
   List<Map<String, dynamic>> _stages = [];
   final List<String> _academicImportFailures = <String>[];
@@ -109,7 +112,9 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
                     : null))
             ?.toString();
         if (next != null && next.trim().isEmpty == false) {
+          if (!mounted || !identical(_sessionTransport, EmisApiClient.shared)) return false;
           _activeToken = next.trim();
+          _sessionTransport.rebindToken(_activeToken);
           return true;
         }
       }
@@ -123,9 +128,13 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
     http.Response? last;
     for (int attempt = 0; attempt < retries; attempt++) {
       try {
-        final response = await http
-            .get(uri, headers: _headers)
-            .timeout(const Duration(seconds: 15));
+        // The two school rosters may be reused by later pages. Live
+        // select-options, account, grades and verification remain fresh.
+        final response = await _sessionTransport.get(uri,
+          EmisDataEngine.isRoster(uri)
+            ? {'Authorization': _headers['Authorization']!, 'Accept': 'application/json'}
+            : _headers,
+          maxRetries: 0, timeout: const Duration(seconds: 15));
         last = response;
 
         if (response.statusCode >= 200 && response.statusCode < 300) {

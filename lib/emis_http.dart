@@ -1,11 +1,12 @@
 /// Compatibility facade: legacy request shapes remain unchanged, but every
 /// production EMIS HTTP request passes through the session's shared engine.
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as raw;
 import 'emis_api_client.dart';
 
 export 'package:http/http.dart' hide get, post, put, patch, delete, head, read,
-    readBytes, MultipartRequest, runWithClient;
+    readBytes, Request, MultipartRequest, StreamedRequest, runWithClient;
 
 class _SessionClient extends raw.BaseClient {
   _SessionClient(this._engine);
@@ -45,7 +46,7 @@ Future<String> read(Uri url, {Map<String,String>? headers}) async {
   if (response.statusCode >= 400) throw raw.ClientException('HTTP ${response.statusCode}', url);
   return response.body;
 }
-Future<List<int>> readBytes(Uri url, {Map<String,String>? headers}) async {
+Future<Uint8List> readBytes(Uri url, {Map<String,String>? headers}) async {
   final response = await get(url, headers: headers);
   if (response.statusCode >= 400) throw raw.ClientException('HTTP ${response.statusCode}', url);
   return response.bodyBytes;
@@ -53,6 +54,13 @@ Future<List<int>> readBytes(Uri url, {Map<String,String>? headers}) async {
 
 class MultipartRequest extends raw.MultipartRequest {
   MultipartRequest(super.method, super.url);
+  final EmisApiClient _engine = EmisApiClient.shared;
+  @override
+  Future<raw.StreamedResponse> send() => _engine.sendRequest(this);
+}
+
+class Request extends raw.Request {
+  Request(super.method, super.url);
   final EmisApiClient _engine = EmisApiClient.shared;
   @override
   Future<raw.StreamedResponse> send() => _engine.sendRequest(this);

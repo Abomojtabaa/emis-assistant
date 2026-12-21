@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;

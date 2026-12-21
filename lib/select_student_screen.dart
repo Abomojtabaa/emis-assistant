@@ -284,7 +284,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
     try {
       final response = await EmisRosterRequests.get(Uri.parse(
         'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=3000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}',
-      ), _headers);
+      ), _headers, fresh: forceDetails);
       final rows = EmisRosterRequests.decodeRoster(response);
       if (!mounted) return;
       _scanGeneration++;
@@ -768,7 +768,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
             ],
           ),
           body: RefreshIndicator(
-            onRefresh: _loadStudents,
+            onRefresh: () => _loadStudents(forceDetails: true),
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [SliverPadding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
