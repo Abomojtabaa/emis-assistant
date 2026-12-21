@@ -1853,19 +1853,19 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                           child: _buildTopHeader(isDark),
                         ),
-                        Flexible(
-                          flex: 2,
-                          child: SingleChildScrollView(
-                            child: AnimatedSize(
-                              duration: const Duration(milliseconds: 420),
-                              curve: Curves.easeInOutCubic,
-                              alignment: Alignment.topCenter,
-                              child: _controlsCollapsed && _allFullStudents.isNotEmpty
-                                  ? _collapsedControlsHandle(cardColor, isDark)
-                                  : _buildControlsPanel(cardColor, textColor, isDark),
+                        // A collapsed handle must not reserve a flex share
+                        // of the height needed by the results list.
+                        if (_controlsCollapsed && _allFullStudents.isNotEmpty)
+                          _collapsedControlsHandle(cardColor, isDark)
+                        else
+                          Flexible(
+                            flex: 2,
+                            child: SingleChildScrollView(
+                              child: _buildControlsPanel(
+                                cardColor, textColor, isDark,
+                              ),
                             ),
                           ),
-                        ),
                         if (_isScanning || _isSavingAll) _buildProgressBar(),
                         Expanded(
                           child: _matchedStudents.isEmpty
