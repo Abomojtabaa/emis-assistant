@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 
 import 'oral_exam_models.dart';
+import 'emis_file_storage.dart';
 
 class OralExamExport {
   final String school, year, principal, exam, teacher, auditor, committee;
@@ -264,7 +265,7 @@ class OralExamExport {
     }
     final result=workbook.encode();
     if(result==null || result.isEmpty) throw StateError('تعذر إنشاء ملف Excel.');
-    return Uint8List.fromList(result);
+    return EmisFileStorage.ensureRtlWorkbook(result);
   }
 
   Future<pw.Font> _font() async {

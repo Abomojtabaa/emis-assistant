@@ -5,6 +5,11 @@ import 'package:http/testing.dart';
 import '../lib/emis_student_scan.dart';
 import '../lib/emis_options.dart';
 
+// Mock the real UTF-8 JSON response, including Arabic labels.
+http.Response _jsonResponse(String body, int statusCode) =>
+    http.Response.bytes(utf8.encode(body), statusCode,
+      headers: {'content-type': 'application/json; charset=utf-8'});
+
 void main() {
   test('surname missing condition detects null and placeholders', () {
     for (final value in [null, '', '  ', 'NULL', '-', '0']) {
@@ -151,11 +156,11 @@ void main() {
             {'id':4,'stageId':20,'classRoomId':3},
             {'id':5,'stageId':20,'classRoomId':4},
           ] : [];
-          return http.Response(jsonEncode(rows), 200);
+          return _jsonResponse(jsonEncode(rows), 200);
         }
         final id = request.url.pathSegments.last;
         fetched.add(id);
-        return http.Response(jsonEncode({
+        return _jsonResponse(jsonEncode({
           'id':int.parse(id), 'stageId':20,
           'classRoomId': id == '4' ? 4 : 3,
           'address': {'countryStructureId':313},
@@ -181,11 +186,11 @@ void main() {
             {'id':2,'studentStage':'الثاني متوسط (متميزون)','classRoom':'أ'},
             {'id':3,'studentStage':'الأول متوسط (متميزون)','classRoom':'ب'},
           ] : [];
-          return http.Response(jsonEncode(rows), 200);
+          return _jsonResponse(jsonEncode(rows), 200);
         }
         final id = request.url.pathSegments.last;
         fetched.add(id);
-        return http.Response(jsonEncode({
+        return _jsonResponse(jsonEncode({
           'id':int.parse(id), 'stageId': id == '2' ? 21 : 20,
           'classRoomId': id == '3' ? 4 : 3,
         }),200);
@@ -223,7 +228,7 @@ void main() {
     test('save refuses a student transferred after scanning', () async {
       final client = MockClient((request) async {
         expect(request.method,'GET');
-        return http.Response(jsonEncode({'id':1,'stageId':20,
+        return _jsonResponse(jsonEncode({'id':1,'stageId':20,
           'classRoomId':4,'address':{'countryStructureId':313}}),200);
       });
       final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
@@ -236,7 +241,7 @@ void main() {
       final client = MockClient((request) async {
         expect(request.url.path,'/api/selectoption/getClassRooms');
         expect(request.url.queryParameters,{'schoolId':'12','stageId':'20'});
-        return http.Response(jsonEncode([{'id':3,'name':'أ'},{'id':4,'name':'ب'}]),200);
+        return _jsonResponse(jsonEncode([{'id':3,'name':'أ'},{'id':4,'name':'ب'}]),200);
       });
       final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
       expect((await service.academicRooms('20')).map(geoOptionId),['3','4']);

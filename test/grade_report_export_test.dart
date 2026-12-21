@@ -176,7 +176,11 @@ void main() {
       expect(cell(5, 2).toString(), 'اعفاء عام');
       if (design.showsAverage) {
         expect(cell(3, 3).toString(), 'معدل السعي لجميع المواد');
-        expect(cell(5, 3), isA<xls.DoubleCellValue>());
+        // OOXML numeric cells can decode as IntCellValue when the exact
+        // value is integral. Verify both numeric storage and the actual mean.
+        final average = cell(5, 3);
+        expect(average, anyOf(isA<xls.IntCellValue>(), isA<xls.DoubleCellValue>()));
+        expect(num.tryParse(average.toString()), 90);
       } else {
         expect(cell(3, 3), isNull);
       }

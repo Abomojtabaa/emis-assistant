@@ -598,8 +598,10 @@ class GradeReportExport {
       leftBorder: headerBorder, rightBorder: headerBorder,
       topBorder: headerBorder, bottomBorder: headerBorder,
     );
+    // Use the same font size for measuring and rendering rotated headings.
+    const rotatedHeadingFontSize = 9;
     final verticalSubjectHeading = xls.CellStyle(
-      bold: true, fontSize: 10, rotation: 90,
+      bold: true, fontSize: rotatedHeadingFontSize, rotation: 90,
       backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -698,7 +700,7 @@ class GradeReportExport {
       // The tallest label determines header height, not a fixed row count.
       final measuredTermHeight = horizontalSubjects
           ? math.max(60.0, subjects.fold<double>(0.0,
-              (height, subject) => math.max(height, _textWidth(subject.value, 10.0))) + 14.0)
+              (height, subject) => math.max(height, _textWidth(subject.value, rotatedHeadingFontSize.toDouble()))) + 14.0)
               .clamp(60.0, 400.0).toDouble()
           : math.max(32.0, terms.asMap().entries.fold<double>(0.0,
               (height, term) => math.max(height,
@@ -1125,13 +1127,7 @@ class GradeReportExport {
         continue;
       }
       if (RegExp(r'^xl/worksheets/sheet\d+\.xml$').hasMatch(file.name)) {
-        var xml = utf8.decode(data).replaceAllMapped(RegExp(r'<sheetView\b[^>]*>'), (match) {
-          var tag = match.group(0)!;
-          tag = tag.replaceAll(RegExp(r'\s+(?:rightToLeft|showGridLines)="[^"]*"'), '');
-          final position = tag.endsWith('/>') ? tag.length - 2 : tag.length - 1;
-          return tag.substring(0, position) +
-              ' rightToLeft="1" showGridLines="0"' + tag.substring(position);
-        });
+        var xml = EmisFileStorage.rtlWorksheetXml(utf8.decode(data));
         final sheetIndex = int.parse(RegExp(r'sheet(\d+)\.xml$').firstMatch(file.name)!.group(1)!);
         final breaks = pageBreaks[sheetIndex];
         if (breaks != null) {

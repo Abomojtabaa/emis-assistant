@@ -6,6 +6,11 @@ import 'package:http/testing.dart';
 
 import '../lib/classroom_api.dart';
 
+// Mock the real UTF-8 JSON response, including Arabic labels.
+http.Response _jsonResponse(String body, int statusCode) =>
+    http.Response.bytes(utf8.encode(body), statusCode,
+      headers: {'content-type': 'application/json; charset=utf-8'});
+
 void main() {
   test('creates classroom with HAR payload and uses returned ID for assignments', () async {
     final calls = <http.Request>[];
@@ -37,7 +42,7 @@ void main() {
       final page = request.url.queryParameters['page']!;
       pages.add(page);
       expect(request.url.queryParameters['schoolId'], '12');
-      return http.Response(jsonEncode({
+      return _jsonResponse(jsonEncode({
         'data': [{'id':int.parse(page)}],
         'meta': {'totalCount':2},
       }), 200);
@@ -86,7 +91,7 @@ void main() {
     final client = MockClient((request) async {
       expect(request.method, 'GET');
       expect(request.url.path, '/api/classroom/getclassroom/123');
-      return http.Response(jsonEncode(fixture()), 200);
+      return _jsonResponse(jsonEncode(fixture()), 200);
     });
     final api = ClassroomApi('test-token', '12', client);
     expect(ClassroomApi.assignmentsFromRoom(await api.classroom('123')), {'78':'56'});
@@ -95,7 +100,7 @@ void main() {
 
   test('detail GET rejects a different school', () async {
     final client = MockClient((request) async =>
-      http.Response(jsonEncode({...fixture(), 'schoolId':99}), 200));
+      _jsonResponse(jsonEncode({...fixture(), 'schoolId':99}), 200));
     await expectLater(ClassroomApi('test-token','12',client).classroom('123'), throwsStateError);
     client.close();
   });
@@ -114,7 +119,7 @@ void main() {
         room = {...room, ...body};
         return http.Response('',200);
       }
-      return http.Response(jsonEncode(room),200);
+      return _jsonResponse(jsonEncode(room),200);
     });
     final api = ClassroomApi('test-token','12',client);
     final result = await api.update(original:fixture(),name:'ب',gender:1,
@@ -142,7 +147,7 @@ void main() {
         restored = true;
         return http.Response('{"message":"ok"}',200);
       }
-      return http.Response(jsonEncode(room),200);
+      return _jsonResponse(jsonEncode(room),200);
     });
     final result = await ClassroomApi('test-token','12',client).update(
       original:fixture(),name:'ب',gender:1,language:1,special:false,
@@ -155,7 +160,7 @@ void main() {
   test('metadata update refuses changed distribution before writing', () async {
     final client = MockClient((request) async {
       expect(request.method,'GET');
-      return http.Response(jsonEncode({...fixture(),
+      return _jsonResponse(jsonEncode({...fixture(),
         'teacherAssignments':[{'subjectId':78,'employeeId':99}]}),200);
     });
     await expectLater(ClassroomApi('test-token','12',client).update(
