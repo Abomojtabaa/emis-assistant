@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 import 'emis_options.dart';
+import 'emis_api_client.dart';
 
 bool missingStudentSurname(dynamic value) {
   final text = value?.toString().trim().toLowerCase() ?? '';
@@ -268,7 +269,7 @@ class EmisStudentScan {
   }
 
   Future<http.Response> _read(Uri uri) =>
-      (client?.get(uri, headers: headers) ?? http.get(uri, headers: headers))
+      (client?.get(uri, headers: headers) ?? EmisApiClient.shared.get(uri, headers, maxRetries: 0))
           .timeout(const Duration(seconds: 20));
 
   Future<dynamic> _get(Uri uri) => _retry(() async {
@@ -443,10 +444,11 @@ class EmisStudentScan {
     student['identification'] = doc;
     final uri = Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent');
     final response = await (client?.post(uri, headers: headers, body: jsonEncode(student)) ??
-        http.post(uri, headers: headers, body: jsonEncode(student))).timeout(const Duration(seconds: 25));
+        EmisApiClient.shared.post(uri, headers, jsonEncode(student))).timeout(const Duration(seconds: 25));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}');
     }
+    clearRosterCache();
     await _retry(() async {
       final saved = await fetchStudent(id);
       final identification = saved['identification'] ?? saved['Identification'];
@@ -461,7 +463,8 @@ class EmisStudentScan {
     StudentScanScope scope = const StudentScanScope(),
   }) async {
     final student = await fetchStudent(id);
-    if (scope.includesDetail(student) != true) {
+    if (scope.includesDetail(student) != true ||
+        (student['schoolId'] != null && student['schoolId'].toString() != schoolId)) {
       throw StateError('تغير صف أو شعبة الطالب بعد الفحص. أعد الفحص.');
     }
     final current = studentGeoId(student);
@@ -474,13 +477,13 @@ class EmisStudentScan {
     address['countryStructureId'] = int.parse(targetId);
     student.remove('Address');
     student['address'] = address;
-    final response = await http.post(
-      Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent'),
-      headers: headers, body: jsonEncode(student),
-    ).timeout(const Duration(seconds: 25));
+    final uri = Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent');
+    final response = await (client?.post(uri, headers: headers, body: jsonEncode(student)) ??
+        EmisApiClient.shared.post(uri, headers, jsonEncode(student))).timeout(const Duration(seconds: 25));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('HTTP ${response.statusCode}');
     }
+    clearRosterCache();
     await _retry(() async {
       if (studentGeoId(await fetchStudent(id)) != targetId) {
         throw Exception('لم يؤكد الخادم حفظ الموقع الجغرافي');

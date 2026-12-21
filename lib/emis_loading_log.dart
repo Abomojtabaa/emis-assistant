@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -119,13 +118,8 @@ class EmisLoadingLog {
     );
     if (statusCode != null) details.write('; status=$statusCode');
     if (durationMs != null) details.write('; durationMs=$durationMs');
-    if (error != null) details.write('; error=$error');
-    if (responseBody != null) {
-      const maxChars = 300000;
-      final clipped = responseBody.length > maxChars ? responseBody.substring(0, maxChars) : responseBody;
-      details.write('; responseChars=${responseBody.length}; response=$clipped');
-      if (responseBody.length > maxChars) details.write('; responseTruncated=true');
-    }
+    if (error != null) details.write('; errorPresent=true');
+    if (responseBody != null) details.write('; responseChars=${responseBody.length}');
     await record(details.toString());
   }
 
@@ -159,7 +153,7 @@ class EmisLoadingLog {
       await record(
         'قائمة معروضة: screen=$screen; key=$key; count=${rows.length}; '
         'uniqueValues=${valueCounts.length}; duplicateValueCount=${duplicateValues.length}; '
-        'emptyLabels=$emptyLabels; emptyValues=$emptyValues; options=${jsonEncode(rows)}',
+        'emptyLabels=$emptyLabels; emptyValues=$emptyValues',
       );
     }
   }
@@ -189,7 +183,7 @@ class EmisLoadingLog {
       if (duplicateValueCount != null) 'duplicateValueCount=$duplicateValueCount',
       if (emptyLabelCount != null) 'emptyLabelCount=$emptyLabelCount',
       if (outcome != null) 'outcome=$outcome',
-      if (error != null) 'error=$error',
+      if (error != null) 'errorPresent=true',
     ];
     await record(parts.join('; '));
   }
@@ -202,8 +196,7 @@ class EmisLoadingLog {
     StackTrace? stack,
   }) async {
     await record(
-      'خطأ وقت التشغيل: source=$source; error=$error'
-      '${stack == null ? '' : '; stack=$stack'}',
+      'خطأ وقت التشغيل: source=$source; errorType=${error.runtimeType}; stackPresent=${stack != null}',
     );
   }
 

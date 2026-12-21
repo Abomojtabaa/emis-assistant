@@ -13,6 +13,8 @@ import 'emis_dropdown_importer.dart';
 import 'google_speech_service.dart';
 import 'platform_permissions.dart';
 import 'privacy_policy_screen.dart';
+import 'emis_api_client.dart';
+import 'emis_diagnostics_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final String? token;
@@ -708,6 +710,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     } catch (e) {
       debugPrint('تعذر حفظ حالة الإقرار القانوني بعد تسجيل الخروج: $e');
     }
+
+    EmisApiClient.resetSession();
 
     // Remove school-scoped photo caches and resumable batch sessions on logout.
     // Keep user preferences/default form values intact.
@@ -2526,6 +2530,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ),
                           ],
                         ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      ListTile(
+                        leading: Icon(Icons.monitor_heart_outlined, color: blueNeon),
+                        title: Text('تشخيص التطبيق', style: TextStyle(
+                          color: textColor, fontWeight: FontWeight.w900)),
+                        subtitle: Text('إحصائيات الاتصال المحلية', style: TextStyle(color: mutedColor)),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const EmisDiagnosticsScreen())),
                       ),
                       const SizedBox(height: 14),
 
