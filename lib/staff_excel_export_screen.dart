@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:image/image.dart' as img;
 
 import 'app_core.dart';
@@ -33,7 +33,7 @@ class StaffExcelExportScreen extends StatefulWidget {
 }
 
 class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
-  final _client = http.Client();
+  final _client = http.sessionClient();
   final Set<String> _selected = {};
   bool _mergeName = false, _busy = false;
   String _status = '';

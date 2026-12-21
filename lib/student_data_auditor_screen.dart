@@ -10,7 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'central_keyboard_navigation.dart';
 
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:speech_to_text/speech_recognition_error.dart';
 
 import 'app_core.dart';
