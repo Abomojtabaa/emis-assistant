@@ -107,6 +107,8 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
   bool loading = true;
   bool loadingStudents = false;
   bool saving = false;
+  bool _gradeReloadRequired = false;
+  int _gradeLoadGeneration = 0;
   String? error;
 
   bool _speechListening = false;
@@ -554,6 +556,8 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
   }
 
   void _clearStudents() {
+    _gradeLoadGeneration++;
+    loadingStudents = false;
     for (final c in grades.values) {
       c.dispose();
     }
@@ -824,17 +828,23 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
 
   Future<void> _loadStudents() async {
     if (stageId == null || subjectId == null || examId == null) return;
+    final generation = ++_gradeLoadGeneration;
+    final selectedStage = stageId, selectedSubject = subjectId,
+        selectedRoom = roomId, selectedExam = examId;
     setState(() {
       loadingStudents = true;
       error = null;
     });
     try {
       var endpoint =
-          '/examscore/getstudentswithgrades?schoolId=${widget.schoolId}&stageId=$stageId&subjectId=$subjectId';
-      if (roomId != null && roomId!.isNotEmpty) {
-        endpoint += '&classroomId=$roomId';
+          '/examscore/getstudentswithgrades?schoolId=${widget.schoolId}&stageId=$selectedStage&subjectId=$selectedSubject';
+      if (selectedRoom != null && selectedRoom.isNotEmpty) {
+        endpoint += '&classroomId=$selectedRoom';
       }
       final result = await _getList(endpoint);
+      if (!mounted || generation != _gradeLoadGeneration ||
+          selectedStage != stageId || selectedSubject != subjectId ||
+          selectedRoom != roomId || selectedExam != examId) return;
       _clearStudents();
 
       for (final student in result) {
@@ -853,11 +863,12 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
           students = result;
           _rememberStudentOrder(result);
           _applyStudentSorting();
+          _gradeReloadRequired = false;
           loadingStudents = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && generation == _gradeLoadGeneration) {
         setState(() {
           loadingStudents = false;
           error = '$e';
@@ -1510,6 +1521,10 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
 
   Future<void> _saveGrades() async {
     if (saving || loadingStudents) return;
+    if (_gradeReloadRequired) {
+      _showVoiceMessage('أعد جلب الدرجات قبل أي إرسال جديد للتحقق من العملية السابقة.');
+      return;
+    }
     final exam = _currentExam;
     if (exam == null) return;
     if (_isCalculatedExam) {
@@ -1644,6 +1659,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         }
       }
       if (!mounted) return;
+      if (unconfirmed > 0) _gradeReloadRequired = true;
       final details =
           failures.isEmpty ? '' : '\n${failures.take(3).join('\n')}';
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1661,6 +1677,46 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
     } finally {
       if (mounted) setState(() => saving = false);
     }
+  }
+
+  Future<void> _confirmGradeReload() async {
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) =>
+      AlertDialog(title: const Text('إعادة جلب الدرجات'),
+        content: const Text('سيتم استبدال القيم المعروضة بقيم EMIS؛ التعديلات غير المحفوظة ستفقد. هل تتابع؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('جلب')),
+        ]));
+    if (confirmed == true && mounted && !saving) await _loadStudents();
+  }
+
+  void _showGradeAudit() {
+    final max = int.tryParse('${_currentExam?['maxAllowedGrade'] ?? _currentExam?['max'] ?? 100}') ?? 100;
+    final missing = <String>[], invalid = <String>[];
+    var special = 0, valid = 0;
+    for (final row in students) {
+      final id = int.tryParse('${row['id']}');
+      final raw = id == null ? '' : (grades[id]?.text.trim() ?? '');
+      if (raw.isEmpty) { missing.add(_studentName(row)); continue; }
+      if (raw == 'م' || raw == 'غ') { special++; continue; }
+      final n = num.tryParse(_normalizeNumber(raw));
+      if (n == null || n < 0 || n > max || (!_isCalculatedExam && n % 1 != 0)) {
+        invalid.add(_studentName(row));
+      } else { valid++; }
+    }
+    showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('تدقيق الدرجات المعروضة'),
+      content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('صحيحة رقمياً: $valid — رموز خاصة: $special'),
+          Text('ناقصة: ${missing.length} — غير صالحة: ${invalid.length}'),
+          if (missing.isNotEmpty) ...[const Divider(), const Text('الناقصة:'), for (final name in missing) Text(name)],
+          if (invalid.isNotEmpty) ...[const Divider(), const Text('غير الصالحة:'), for (final name in invalid) Text(name)],
+          const Divider(),
+          const Text('التدقيق محلي للقيم المعروضة، ولا يعد تأكيداً لحفظها في EMIS.'),
+        ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
+    ));
   }
 
   Widget _buildAmbientGlow({required Color color, required double size}) {
@@ -1857,6 +1913,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
               child: FilledButton.icon(
                 onPressed: loading ||
                         saving ||
+                        _gradeReloadRequired ||
                         loadingStudents ||
                         students.isEmpty ||
                         examId == null ||
@@ -2107,6 +2164,18 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                               ],
                             ),
                             _studentSortingControl(isDark),
+                            if (_gradeReloadRequired)
+                              const Text('توجد عملية حفظ غير مؤكدة. أعد جلب الدرجات قبل الحفظ مجدداً.'),
+                            Wrap(spacing: 8, children: [
+                              OutlinedButton.icon(
+                                onPressed: saving || loadingStudents ? null : _confirmGradeReload,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('إعادة جلب الدرجات')),
+                              OutlinedButton.icon(
+                                onPressed: saving || loadingStudents ? null : _showGradeAudit,
+                                icon: const Icon(Icons.fact_check_outlined),
+                                label: const Text('تدقيق الدرجات')),
+                            ]),
                             if (!_isCalculatedExam)
                               _keyboardShortcutNoticeCard(isDark),
                             const SizedBox(height: 8),

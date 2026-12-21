@@ -316,6 +316,7 @@ class EmisStudentScan {
 
   Future<Map<String, Map<String, dynamic>>> _loadRoster({
     required bool Function() cancelled, required bool reuseRoster,
+    EmisBatchControl? control,
   }) async {
     final loadedAt = _rosterLoadedAt;
     final cached = _cachedRoster;
@@ -327,7 +328,9 @@ class EmisStudentScan {
     final summaries = <String, Map<String, dynamic>>{};
     const pageSize = 500;
     for (var page = 1; ; page++) {
-      if (cancelled()) throw StateError('تم إلغاء الفحص');
+      if (cancelled() || (control != null && !await control.checkpoint(externalCancel: cancelled))) {
+        throw StateError('تم إلغاء الفحص');
+      }
       final uri = Uri.https('emis.moedu.gov.iq', '/api/student/getstudents', {
         'page': '$page', 'rowsPerPage': '$pageSize', 'sortBy': 'id',
         'sortOrder': 'desc', 'entityId': schoolId,
@@ -365,7 +368,7 @@ class EmisStudentScan {
     required bool Function() cancelled,
     EmisBatchControl? control,
   }) async {
-    final summaries = await _loadRoster(cancelled: cancelled, reuseRoster: reuseRoster);
+    final summaries = await _loadRoster(cancelled: cancelled, reuseRoster: reuseRoster, control: control);
     final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
       final ai = int.tryParse(a), bi = int.tryParse(b);
       if (ai != null && bi != null) return ai.compareTo(bi);

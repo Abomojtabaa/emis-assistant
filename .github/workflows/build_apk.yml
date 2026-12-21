@@ -125,6 +125,9 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Run Flutter regression tests before Android build
+        run: flutter test --no-pub
+
       # Patch file_picker in the Pub cache before Gradle configures the plugin.
       - name: Patch file_picker Android compileSdk
         shell: bash
