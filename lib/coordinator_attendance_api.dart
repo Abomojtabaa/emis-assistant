@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -57,7 +57,7 @@ class CoordinatorAttendanceApi {
   final int schoolId;
   final http.Client client;
   CoordinatorAttendanceApi(this.token, String schoolId, {http.Client? client})
-      : schoolId = attendanceId(schoolId), client = client ?? http.Client();
+      : schoolId = attendanceId(schoolId), client = client ?? http.sessionClient();
   Map<String, String> get headers => {
     'Authorization': token.toLowerCase().startsWith('bearer ') ? token : 'Bearer $token',
     'Accept': 'application/json',

@@ -17,7 +17,7 @@ import 'voice_result_processor.dart';
 import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import 'platform_image_picker.dart';

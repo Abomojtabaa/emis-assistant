@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
 import 'package:image/image.dart' as img;
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'platform_image_picker.dart';
 import 'selfie_background_remover.dart';

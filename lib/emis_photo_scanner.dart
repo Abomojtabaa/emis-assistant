@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'emis_batch_control.dart';
 
@@ -33,7 +33,7 @@ class EmisPhotoScanner {
   EmisPhotoScanner({required String token, required this.student,
     this.expectedTeacher, http.Client? client,
     Future<bool> Function(List<int>)? decodeImage,
-  }) : _client = client ?? http.Client(), _ownsClient = client == null,
+  }) : _client = client ?? http.sessionClient(), _ownsClient = client == null,
       _decode = decodeImage ?? _decodeImage,
       _headers = {
         'Authorization': token.trim().toLowerCase().startsWith('bearer ')

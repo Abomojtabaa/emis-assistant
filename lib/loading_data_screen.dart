@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 
 import 'dashboard_screen.dart';
 import 'app_core.dart';

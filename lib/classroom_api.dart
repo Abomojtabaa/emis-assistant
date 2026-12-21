@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
+import 'emis_http.dart' as http;
 
 typedef ClassroomRecord = Map<String, dynamic>;
 
