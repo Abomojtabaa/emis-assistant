@@ -5,8 +5,8 @@ import 'emis_api_client.dart';
 
 /// Coalesce overlapping roster requests without storing personal data on disk.
 class EmisRosterRequests {
-  static Future<http.Response> get(Uri uri, Map<String, String> headers) =>
-      EmisApiClient.shared.get(uri, headers, coalesce: true);
+  static Future<http.Response> get(Uri uri, Map<String, String> headers, {bool fresh = false}) =>
+      EmisApiClient.shared.get(uri, headers, coalesce: true, fresh: fresh);
 
   static List<Map<String, dynamic>> decodeRoster(http.Response response) {
     if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');

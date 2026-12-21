@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'emis_data_engine.dart';
 
 /// Pooled, first-party EMIS transport. No response body or token is persisted.
 /// GET may be retried; mutations are never replayed automatically.
@@ -8,6 +9,7 @@ class EmisApiClient {
   EmisApiClient({http.Client? client}) : _client = client ?? http.Client();
   static EmisApiClient shared = EmisApiClient();
   final http.Client _client;
+  final EmisDataEngine data = EmisDataEngine();
   final Map<String, Future<http.Response>> _inFlight = {};
   bool _closed = false;
   int requests = 0, coalesced = 0, retries = 0, failures = 0;
@@ -21,6 +23,7 @@ class EmisApiClient {
   void close() {
     _closed = true;
     _inFlight.clear();
+    data.close();
     _client.close();
   }
 
@@ -29,10 +32,17 @@ class EmisApiClient {
       uri.userInfo.isEmpty;
 
   Future<http.Response> get(Uri uri, Map<String, String> headers, {
-    bool coalesce = false, int maxRetries = 1,
+    bool coalesce = false, int maxRetries = 1, bool fresh = false,
     Duration timeout = const Duration(seconds: 20),
   }) async {
     _validate(uri);
+    return data.readPage(uri, headers, () => _getUncached(uri, headers,
+      coalesce: coalesce, maxRetries: maxRetries, timeout: timeout), fresh: fresh);
+  }
+
+  Future<http.Response> _getUncached(Uri uri, Map<String, String> headers, {
+    required bool coalesce, required int maxRetries, required Duration timeout,
+  }) async {
     final entries = headers.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
     final key = jsonEncode([uri.toString(), entries.map((e) =>
@@ -57,16 +67,26 @@ class EmisApiClient {
     if (!isTrusted(uri)) throw ArgumentError('Untrusted EMIS destination');
   }
 
-  Future<http.Response> _send(String method, Uri uri,
-      Map<String, String> headers, Duration timeout, {String? body}) async {
-    _validate(uri);
+  /// Only this exact public font family is allowed outside EMIS, without
+  /// credentials. It is not an EMIS data request.
+  static bool isPublicFont(http.BaseRequest request) =>
+      request.method.toUpperCase() == 'GET' &&
+      request.url.scheme == 'https' && request.url.host == 'raw.githubusercontent.com' &&
+      request.url.port == 443 && request.url.userInfo.isEmpty &&
+      request.url.path.startsWith('/google/fonts/main/ofl/notonaskharabic/') &&
+      !request.url.hasQuery &&
+      !request.headers.keys.any((k) => const {'authorization','cookie','proxy-authorization','referer'}.contains(k.toLowerCase()));
+
+  Future<http.Response> _dispatch(http.BaseRequest request, Duration timeout,
+      {bool publicAsset = false}) async {
+    if (!publicAsset) _validate(request.url);
+    if (_closed) throw StateError('EMIS session closed');
+    request.followRedirects = false;
+    final mutation = !publicAsset && !const {'GET','HEAD','OPTIONS'}.contains(request.method.toUpperCase());
+    if (mutation) data.beginMutation();
     final watch = Stopwatch()..start();
     requests++;
     try {
-      final request = http.Request(method, uri)
-        ..followRedirects = false
-        ..headers.addAll(headers);
-      if (body != null) request.body = body;
       final response = await (() async {
         final stream = await _client.send(request);
         return http.Response.fromStream(stream);
@@ -79,8 +99,39 @@ class EmisApiClient {
       failures++;
       rethrow;
     } finally {
+      if (mutation) data.endMutation();
       lastDurationMs = watch.elapsedMilliseconds;
     }
+  }
+
+  Future<http.Response> _send(String method, Uri uri,
+      Map<String, String> headers, Duration timeout, {String? body}) {
+    final request = http.Request(method, uri)..headers.addAll(headers);
+    if (body != null) request.body = body;
+    return _dispatch(request, timeout);
+  }
+
+  /// Compatibility path for existing request payloads and multipart uploads.
+  /// It deliberately does not retry writes or change the original body.
+  Future<http.StreamedResponse> sendRequest(http.BaseRequest request,
+      {Duration timeout = const Duration(seconds: 90)}) async {
+    final http.Response response;
+    if (isPublicFont(request)) {
+      response = await _dispatch(request, timeout, publicAsset: true);
+    } else {
+      _validate(request.url);
+      if (request.method.toUpperCase() == 'GET' &&
+          request is http.Request && request.bodyBytes.isEmpty) {
+        response = await get(request.url, request.headers,
+          coalesce: true, maxRetries: 0, timeout: timeout);
+      } else {
+        response = await _dispatch(request, timeout);
+      }
+    }
+    return http.StreamedResponse(Stream.value(response.bodyBytes), response.statusCode,
+      contentLength: response.bodyBytes.length, headers: response.headers,
+      reasonPhrase: response.reasonPhrase, request: request,
+      isRedirect: response.isRedirect, persistentConnection: response.persistentConnection);
   }
 
   Future<http.Response> _get(Uri uri, Map<String, String> headers,
@@ -118,5 +169,8 @@ class EmisApiClient {
     'requests': requests, 'coalesced': coalesced, 'retries': retries,
     'failures': failures, 'lastStatus': lastStatus,
     'lastDurationMs': lastDurationMs,
+    'dataHits': data.hits, 'dataMisses': data.misses,
+    'dataMerged': data.merged, 'cachedEntries': data.cachedEntries,
+    'dataRevision': data.revision,
   };
 }

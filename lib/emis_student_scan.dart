@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'emis_options.dart';
 import 'emis_api_client.dart';
+import 'emis_data_engine.dart';
 import 'emis_batch_control.dart';
 
 bool missingStudentSurname(dynamic value) {
@@ -245,9 +246,8 @@ class EmisStudentScan {
   final Map<String, String> headers;
   final http.Client? client;
   final EmisApiClient _transport = EmisApiClient.shared;
-  Map<String, Map<String, dynamic>>? _cachedRoster;
-  DateTime? _rosterLoadedAt;
-  void clearRosterCache() { _cachedRoster = null; _rosterLoadedAt = null; }
+  late final EmisDataEngine _data = client == null ? _transport.data : EmisDataEngine();
+  void clearRosterCache() => _data.invalidate();
   EmisStudentScan({required this.schoolId, required String token, this.client})
       : headers = {
           'Authorization': token.toLowerCase().startsWith('bearer ') ? token : 'Bearer $token',
@@ -318,13 +318,12 @@ class EmisStudentScan {
     required bool Function() cancelled, required bool reuseRoster,
     EmisBatchControl? control,
   }) async {
-    final loadedAt = _rosterLoadedAt;
-    final cached = _cachedRoster;
-    if (reuseRoster && cached != null && loadedAt != null &&
-        DateTime.now().difference(loadedAt) < const Duration(minutes: 5)) {
+    final cached = reuseRoster ? _data.studentSnapshot(schoolId, headers) : null;
+    if (cached != null) {
       if (cancelled()) throw StateError('تم إلغاء الفحص');
       return cached;
     }
+    final generation = _data.revision;
     final summaries = <String, Map<String, dynamic>>{};
     const pageSize = 500;
     for (var page = 1; ; page++) {
@@ -354,10 +353,9 @@ class EmisStudentScan {
       if (page >= 100) throw Exception('تعذر إكمال جميع صفحات القائمة');
     }
 
-    if (reuseRoster) {
-      _cachedRoster = summaries;
-      _rosterLoadedAt = DateTime.now();
-    }
+    if (cancelled()) throw StateError('تم إلغاء الفحص');
+    if (generation != _data.revision) throw StateError('تغيرت بيانات المدرسة أثناء الجلب. أعد الفحص.');
+    if (reuseRoster) _data.storeStudentSnapshot(schoolId, headers, summaries, generation);
     return summaries;
   }
 

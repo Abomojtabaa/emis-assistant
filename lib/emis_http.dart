@@ -1,0 +1,59 @@
+/// Compatibility facade: legacy request shapes remain unchanged, but every
+/// production EMIS HTTP request passes through the session's shared engine.
+import 'dart:convert';
+import 'package:http/http.dart' as raw;
+import 'emis_api_client.dart';
+
+export 'package:http/http.dart' hide get, post, put, patch, delete, head, read,
+    readBytes, MultipartRequest, runWithClient;
+
+class _SessionClient extends raw.BaseClient {
+  _SessionClient(this._engine);
+  final EmisApiClient _engine;
+  bool _closed = false;
+  @override
+  Future<raw.StreamedResponse> send(raw.BaseRequest request) {
+    if (_closed) throw StateError('HTTP facade closed');
+    return _engine.sendRequest(request);
+  }
+  @override
+  void close() { _closed = true; }
+}
+
+/// A client facade is bound to the session at creation. Closing it never
+/// closes the pooled transport shared by other pages.
+raw.Client sessionClient() => _SessionClient(EmisApiClient.shared);
+
+Future<raw.Response> _withClient(Future<raw.Response> Function(raw.Client) action) async {
+  final client = sessionClient();
+  try { return await action(client); } finally { client.close(); }
+}
+Future<raw.Response> get(Uri url, {Map<String,String>? headers}) =>
+    _withClient((c) => c.get(url, headers: headers));
+Future<raw.Response> head(Uri url, {Map<String,String>? headers}) =>
+    _withClient((c) => c.head(url, headers: headers));
+Future<raw.Response> post(Uri url, {Map<String,String>? headers, Object? body, Encoding? encoding}) =>
+    _withClient((c) => c.post(url, headers: headers, body: body, encoding: encoding));
+Future<raw.Response> put(Uri url, {Map<String,String>? headers, Object? body, Encoding? encoding}) =>
+    _withClient((c) => c.put(url, headers: headers, body: body, encoding: encoding));
+Future<raw.Response> patch(Uri url, {Map<String,String>? headers, Object? body, Encoding? encoding}) =>
+    _withClient((c) => c.patch(url, headers: headers, body: body, encoding: encoding));
+Future<raw.Response> delete(Uri url, {Map<String,String>? headers, Object? body, Encoding? encoding}) =>
+    _withClient((c) => c.delete(url, headers: headers, body: body, encoding: encoding));
+Future<String> read(Uri url, {Map<String,String>? headers}) async {
+  final response = await get(url, headers: headers);
+  if (response.statusCode >= 400) throw raw.ClientException('HTTP ${response.statusCode}', url);
+  return response.body;
+}
+Future<List<int>> readBytes(Uri url, {Map<String,String>? headers}) async {
+  final response = await get(url, headers: headers);
+  if (response.statusCode >= 400) throw raw.ClientException('HTTP ${response.statusCode}', url);
+  return response.bodyBytes;
+}
+
+class MultipartRequest extends raw.MultipartRequest {
+  MultipartRequest(super.method, super.url);
+  final EmisApiClient _engine = EmisApiClient.shared;
+  @override
+  Future<raw.StreamedResponse> send() => _engine.sendRequest(this);
+}
