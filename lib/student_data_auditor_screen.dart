@@ -15,6 +15,7 @@ import 'package:speech_to_text/speech_recognition_error.dart';
 
 import 'app_core.dart';
 import 'emis_student_scan.dart';
+import 'emis_batch_control.dart';
 import 'google_speech_service.dart';
 import 'legacy_speech_service.dart';
 import 'platform_permissions.dart';
@@ -106,6 +107,17 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
 
   String _selectedStage = '';
   String _selectedRoom = '';
+  List<Map<String, dynamic>> _scanStages = [], _scanRooms = [];
+  bool _scopeLoading = false;
+  String _scopeError = '', _scanSummary = '';
+  EmisBatchControl? _scanBatch;
+  late final EmisStudentScan _scanService =
+      EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
+  bool get _scopeLocked => _isScanning || _isSavingAll ||
+      _savingSingleIds.isNotEmpty || _scopeLoading;
+  StudentScanScope get _scanScope => StudentScanScope.fromCatalogs(
+      stageId: _selectedStage, roomId: _selectedRoom,
+      stages: _scanStages, rooms: _scanRooms);
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
@@ -184,6 +196,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     );
 
     AppCore.ensureLoaded();
+    unawaited(_loadAuditStages());
     _googleSpeechSubscription = GoogleSpeechService.events.listen(
       _handleGoogleSpeechEvent,
     );
@@ -191,6 +204,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
 
   @override
   void dispose() {
+    _scanBatch?.cancel();
     _ambientController.dispose();
     _centralNav.dispose();
     _searchController.dispose();
@@ -871,51 +885,87 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
   }
 
   Map<String, dynamic> _checkPhoneCondition(Map<String, dynamic> s) {
-    final rawPhone = _extractStudentPhone(s);
-    final digits = _extractDigitsOnly(rawPhone);
-    if (digits.isEmpty) {
-      return {'matched': true, 'reason': 'لا يوجد رقم هاتف'};
-    }
-    final zeroCount = '0'.allMatches(digits).length;
-    if (zeroCount >= 5) {
-      return {'matched': true, 'reason': 'يحتوي على $zeroCount أصفار'};
-    }
-    return {'matched': false, 'reason': ''};
+    final reason = studentAuditPhoneReason(_extractStudentPhone(s));
+    return {'matched': reason.isNotEmpty, 'reason': reason};
   }
 
   Map<String, dynamic> _checkAddressCondition(Map<String, dynamic> s) {
-    final addr = s['address'] is Map
-        ? Map<String, dynamic>.from(s['address'])
-        : <String, dynamic>{};
-    int filledCount = 0;
-    int textOnlyCount = 0;
-    final List<String> filledNames = [];
-
+    final addr = s['address'] is Map ? s['address'] as Map : <String, dynamic>{};
+    final filledNames = <String>[];
     final csId = addr['countryStructureId']?.toString().trim() ?? '';
     if (csId.isNotEmpty && csId != '0' && csId.toLowerCase() != 'null') {
-      filledCount++;
       filledNames.add('الموقع الجغرافي');
     }
-
-    for (final f in _addressTextFields) {
-      final val = addr[f.key]?.toString().trim() ?? '';
-      // Treat null, empty strings, and the placeholder value 0 consistently
-      // across the audit screen and the exported Excel report.
-      if (val.isNotEmpty && val != '0' && val.toLowerCase() != 'null') {
-        filledCount++;
-        textOnlyCount++;
-        filledNames.add(f.label);
+    for (final field in _addressTextFields) {
+      final value = addr[field.key]?.toString().trim() ?? '';
+      if (value.isNotEmpty && value != '0' && value != '٠' && value.toLowerCase() != 'null') {
+        filledNames.add(field.label);
       }
     }
-
-    final isMatched = (filledCount >= 1 && filledCount <= 3) ||
-        (textOnlyCount >= 1 && textOnlyCount <= 3);
-
     return {
-      'matched': isMatched,
-      'filledCount': filledCount,
+      'matched': missingStudentClosestLocation(s),
+      'filledCount': filledNames.length,
       'filledNames': filledNames,
     };
+  }
+
+  Future<void> _loadAuditStages() async {
+    if (_scopeLocked) return;
+    setState(() { _scopeLoading = true; _scopeError = ''; });
+    try {
+      final rows = await _scanService.academicStages();
+      if (mounted) setState(() {
+        _scanStages = rows;
+        if (rows.isEmpty) _scopeError = 'لا توجد صفوف متاحة من الخادم.';
+      });
+    } catch (_) {
+      if (mounted) setState(() => _scopeError = 'تعذر تحميل الصفوف. أعد المحاولة.');
+    } finally {
+      if (mounted) setState(() => _scopeLoading = false);
+    }
+  }
+
+  Future<void> _changeAuditScope(String stage, String room) async {
+    if (_scopeLocked) return;
+    if (_modifiedIds.isNotEmpty) {
+      final discard = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('تعديلات غير محفوظة'),
+        content: const Text('تغيير نطاق الفحص يلغي النتائج والتعديلات غير المحفوظة. هل تريد المتابعة؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('متابعة')),
+        ],
+      ));
+      if (discard != true || !mounted || _scopeLocked) return;
+    }
+    final changeStage = stage != _selectedStage;
+    setState(() {
+      _selectedStage = stage;
+      _selectedRoom = changeStage ? '' : room;
+      if (changeStage) _scanRooms = [];
+      _scopeLoading = true;
+      _scopeError = '';
+      _scanComplete = false;
+      _scanError = _scanSummary = '';
+      _matchedStudents = [];
+      _allFullStudents.clear();
+      _modifiedIds.clear();
+      _cardStatusText.clear();
+      _cardStatusSuccess.clear();
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    _clearFieldControllers();
+    try {
+      if (stage.isNotEmpty && (changeStage || _scanRooms.isEmpty)) {
+        final rooms = await _scanService.academicRooms(stage);
+        if (mounted) setState(() => _scanRooms = rooms);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _scopeError = 'تعذر تحميل شعب الصف. أعد المحاولة.');
+    } finally {
+      if (mounted) setState(() => _scopeLoading = false);
+    }
   }
 
   Future<void> _loadReferenceCatalogs() async {
@@ -942,8 +992,8 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     }
   }
 
-  Future<void> _scanAllStudents() async {
-    if (_isScanning || _isSavingAll || _savingSingleIds.isNotEmpty) return;
+  Future<void> _scanAllStudents({bool fresh = false}) async {
+    if (_scopeLocked) return;
     if (!_chkId && !_chkPhone && !_chkAddr && !_chkSurname) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار شرط واحد على الأقل من الشروط الأربعة.')));
       return;
@@ -960,8 +1010,13 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       if (discard != true || !mounted || _isScanning) return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
+    final scope = _scanScope;
+    final batch = EmisBatchControl();
+    _scanBatch = batch;
+    if (fresh) _scanService.clearRosterCache();
     setState(() {
       _isScanning = true;
+      _scanSummary = '';
       _scanComplete = false;
       _scanError = '';
       _progressValue = .05;
@@ -979,25 +1034,34 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     try {
       await AppCore.ensureLoaded();
       await _loadReferenceCatalogs();
-      final service = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
-      final records = await service.scan(cancelled: () => !mounted,
+      if (!mounted || batch.cancelled) return;
+      var phase = 'جاري فحص السجلات...';
+      final records = await _scanService.scan(
+        scope: scope, reuseRoster: true, control: batch,
+        cancelled: () => !mounted || batch.cancelled,
+        onPhase: (value) {
+          phase = value;
+          if (mounted) setState(() => _progressText = value);
+        },
+        onReport: (report) {
+          if (mounted) setState(() => _scanSummary = report.summary);
+        },
         onProgress: (completed, total) {
           if (mounted) setState(() {
             _progressValue = total == 0 ? 1 : .15 + completed / total * .85;
-            _progressText = 'جاري فحص بيانات الطلاب الكاملة: $completed من $total...';
+            _progressText = '$phase: $completed من $total';
           });
         },
       );
-      if (!mounted) return;
+      if (!mounted || batch.cancelled) return;
       _allFullStudents.addAll(records);
-      if (!_availableStages.contains(_selectedStage)) _selectedStage = '';
-      if (!_availableRooms.contains(_selectedRoom)) _selectedRoom = '';
       _scanComplete = true;
       _applyCriteria();
     } catch (e) {
-      if (mounted) setState(() => _scanError = 'لم يكتمل الفحص: $e');
+      if (mounted) setState(() => _scanError = batch.cancelled
+          ? 'تم إلغاء الفحص. لم تعتمد أي نتائج جزئية.' : 'لم يكتمل الفحص: $e');
     } finally {
-      if (mounted) setState(() => _isScanning = false);
+      if (mounted) setState(() { _isScanning = false; _scanBatch = null; });
     }
   }
 
@@ -1006,12 +1070,6 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     final q = _searchQuery.trim().toLowerCase();
 
     for (final student in _allFullStudents) {
-      final stageName = (student['_stageName'] ?? '').toString();
-      final roomName = (student['_classRoomName'] ?? '').toString();
-
-      if (_selectedStage.isNotEmpty && stageName != _selectedStage) continue;
-      if (_selectedRoom.isNotEmpty && roomName != _selectedRoom) continue;
-
       final fullName = _getStudentFullName(student);
       if (q.isNotEmpty) {
         final hay =
@@ -1096,7 +1154,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
 
     final addressCheck = _checkAddressCondition(student);
     if (addressCheck['matched'] == true) {
-      missing.add('العنوان');
+      missing.add('أقرب نقطة دالة');
     }
 
     return missing.join('، ');
@@ -1507,26 +1565,51 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     return result;
   }
 
-  List<String> get _availableStages {
-    return _allFullStudents
-        .map((s) => (s['_stageName'] ?? '').toString())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList();
-  }
-
-  List<String> get _availableRooms {
-    return _allFullStudents
-        .where(
-          (s) =>
-              _selectedStage.isEmpty ||
-              (s['_stageName'] ?? '').toString() == _selectedStage,
-        )
-        .map((s) => (s['_classRoomName'] ?? '').toString())
-        .where((r) => r.isNotEmpty)
-        .toSet()
-        .toList();
-  }
+  Widget _auditScopePicker() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('نطاق الفحص', style: TextStyle(fontWeight: FontWeight.w900)),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        key: ValueKey('audit-stage-$_selectedStage'),
+        value: _selectedStage, isExpanded: true,
+        decoration: const InputDecoration(labelText: 'الصف الدراسي'),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('جميع الصفوف')),
+          for (final item in _scanStages)
+            DropdownMenuItem(value: geoOptionId(item),
+              child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: _scopeLocked ? null : (value) {
+          if (value != null && value != _selectedStage) _changeAuditScope(value, '');
+        },
+      ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        key: ValueKey('audit-room-$_selectedStage-$_selectedRoom'),
+        value: _selectedRoom, isExpanded: true,
+        decoration: const InputDecoration(labelText: 'الشعبة'),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('جميع الشعب')),
+          for (final item in _scanRooms)
+            DropdownMenuItem(value: geoOptionId(item),
+              child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: _scopeLocked || _selectedStage.isEmpty || _scanRooms.isEmpty
+            ? null : (value) {
+          if (value != null && value != _selectedRoom) _changeAuditScope(_selectedStage, value);
+        },
+      ),
+      if (_scopeLoading) const LinearProgressIndicator(),
+      if (_scopeError.isNotEmpty) ...[
+        Text(_scopeError),
+        TextButton(onPressed: _scopeLocked ? null : () {
+          if (_selectedStage.isEmpty) { _loadAuditStages(); }
+          else { _changeAuditScope(_selectedStage, _selectedRoom); }
+        }, child: const Text('إعادة تحميل النطاق')),
+      ],
+    ],
+  );
 
   Widget _buildAmbientGlow({required Color color, required double size}) {
     return Container(
@@ -1818,8 +1901,6 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
   }
 
   Widget _buildControlsPanel(Color cardColor, Color textColor, bool isDark) {
-    final stages = _availableStages;
-    final rooms = _availableRooms;
     const purpleNeon = Color(0xFFA855F7);
     const blueNeon = Color(0xFF3B82F6);
     final mutedColor =
@@ -1894,6 +1975,8 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 onPressed: () => setState(() => _controlsCollapsed = true),
               ),
             ),
+          _auditScopePicker(),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1913,7 +1996,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               ),
               FilterChip(
                 label: const Text(
-                  '٢- بدون هاتف أو 5 أصفار',
+                  '٢- الهاتف: ليس 11 رقماً أو بادئة غير 077/078',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                 ),
                 selected: _chkPhone,
@@ -1926,7 +2009,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               ),
               FilterChip(
                 label: const Text(
-                  '٣- العنوان مملوء (1 إلى 3 حقول)',
+                  '٣- أقرب نقطة دالة فارغة أو صفر',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                 ),
                 selected: _chkAddr,
@@ -2032,7 +2115,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               ),
               const SizedBox(width: 10),
               FilledButton.icon(
-                onPressed: _isScanning || _isSavingAll || _savingSingleIds.isNotEmpty ? null : _scanAllStudents,
+                onPressed: _scopeLocked ? null : () => _scanAllStudents(),
                 style: FilledButton.styleFrom(
                   backgroundColor: purpleNeon,
                   padding: const EdgeInsets.symmetric(
@@ -2053,175 +2136,11 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               ),
             ],
           ),
+          TextButton.icon(onPressed: _scopeLocked ? null : () => _scanAllStudents(fresh: true),
+            icon: const Icon(Icons.refresh), label: const Text('تحديث القائمة وإعادة الفحص')),
+          if (_scanSummary.isNotEmpty)
+            Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
           if (_allFullStudents.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    value:
-                        stages.contains(_selectedStage) ? _selectedStage : '',
-                    isExpanded: true,
-                    dropdownColor:
-                        isDark ? const Color(0xFF181D32) : Colors.white,
-                    iconEnabledColor: blueNeon,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: textColor,
-                      fontSize: 12,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'الصف الدراسي',
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                        color: mutedColor,
-                      ),
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF0B0E1A).withOpacity(0.68)
-                          : const Color(0xFFF1F5F9),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: blueNeon.withOpacity(isDark ? 0.35 : 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: blueNeon.withOpacity(isDark ? 0.35 : 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(
-                          color: blueNeon,
-                          width: 1.8,
-                        ),
-                      ),
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: '',
-                        child: Text(
-                          'كل الصفوف (${stages.length})',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      ...stages.map(
-                        (st) => DropdownMenuItem(
-                          value: st,
-                          child: Text(
-                            st,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      setState(() {
-                        _selectedStage = v ?? '';
-                        _selectedRoom = '';
-                      });
-                      _applyCriteria();
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    value: rooms.contains(_selectedRoom) ? _selectedRoom : '',
-                    isExpanded: true,
-                    dropdownColor:
-                        isDark ? const Color(0xFF181D32) : Colors.white,
-                    iconEnabledColor: blueNeon,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: textColor,
-                      fontSize: 12,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'الشعبة',
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                        color: mutedColor,
-                      ),
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF0B0E1A).withOpacity(0.68)
-                          : const Color(0xFFF1F5F9),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: blueNeon.withOpacity(isDark ? 0.35 : 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: blueNeon.withOpacity(isDark ? 0.35 : 0.25),
-                          width: 1.2,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(
-                          color: blueNeon,
-                          width: 1.8,
-                        ),
-                      ),
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: '',
-                        child: Text(
-                          'كل الشعب (${rooms.length})',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      ...rooms.map(
-                        (rm) => DropdownMenuItem(
-                          value: rm,
-                          child: Text(
-                            rm,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      setState(() => _selectedRoom = v ?? '');
-                      _applyCriteria();
-                    },
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -2412,6 +2331,18 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               valueColor: const AlwaysStoppedAnimation<Color>(purpleNeon),
             ),
           ),
+          if (_scanBatch != null) Wrap(spacing: 8, children: [
+            TextButton.icon(
+              onPressed: _scanBatch!.cancelled ? null : () => setState(() {
+                if (_scanBatch!.paused) { _scanBatch!.resume(); }
+                else { _scanBatch!.pause(); }
+              }),
+              icon: Icon(_scanBatch!.paused ? Icons.play_arrow : Icons.pause),
+              label: Text(_scanBatch!.paused ? 'استئناف' : 'إيقاف مؤقت')),
+            TextButton.icon(onPressed: _scanBatch!.cancelled ? null :
+                () => setState(() => _scanBatch!.cancel()),
+              icon: const Icon(Icons.stop_circle_outlined), label: const Text('إلغاء الفحص')),
+          ]),
         ],
       ),
     );
@@ -2473,8 +2404,8 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
             const SizedBox(height: 14),
             Text(
               _scanError.isNotEmpty ? _scanError : _isScanning
-                  ? 'جاري فحص جميع السجلات...' : !_scanComplete
-                  ? 'اختر الشروط المطلوبة من الأعلى ثم اضغط على "بدء فحص الطلاب" ليقوم التطبيق بجلب وفحص الملف الكامل لكل طالب.'
+                  ? 'جاري فحص سجلات النطاق المحدد...' : !_scanComplete
+                  ? 'اختر الصف والشعبة والشروط المطلوبة من الأعلى ثم اضغط على "بدء فحص الطلاب" ليقوم التطبيق بجلب وفحص الملف الكامل لكل طالب.'
                   : 'لا يوجد طلاب مطابقون للشروط والفلاتر المحددة حالياً.',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -2625,7 +2556,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                             _buildBadge('اللقب غير موجود', const Color(0xFF3B82F6)),
                           if (_chkAddr && item.addrMatched)
                             _buildBadge(
-                              '📍 العنوان: مملوء (${item.addrFilledCount})',
+                              '📍 أقرب نقطة دالة فارغة أو صفر',
                               purpleNeon,
                             ),
                         ],
@@ -2969,7 +2900,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
     final fieldId = '${sId}_phone_homePhoneNumber';
     final ctrl = _getController(fieldId, currentPhone);
     final digits = _extractDigitsOnly(ctrl.text);
-    final zeros = '0'.allMatches(digits).length;
+    final phoneValid = studentAuditPhoneReason(ctrl.text).isEmpty;
     const redNeon = Color(0xFFEF4444);
     const goldNeon = Color(0xFFF59E0B);
     final isDark = AppCore.themeNotifier.value == ThemeMode.dark;
@@ -3006,11 +2937,11 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               Text(
                 digits.isEmpty
                     ? 'فارغ'
-                    : 'الأرقام: ${digits.length} (الأصفار: $zeros)',
+                    : 'الأرقام: ${digits.length} — ${phoneValid ? "صحيح" : "غير مطابق"}',
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w900,
-                  color: (digits.length >= 10 && zeros < 5)
+                  color: phoneValid
                       ? const Color(0xFF10B981)
                       : goldNeon,
                 ),
@@ -3043,7 +2974,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               fontSize: 13.5,
             ),
             decoration: InputDecoration(
-              labelText: 'رقم الهاتف الجديد / المعدل (07XXXXXXXXX)',
+              labelText: 'رقم الهاتف الجديد (077 أو 078 — 11 رقماً)',
               labelStyle: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 12.5,
@@ -3163,7 +3094,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '📍 ٣- استكمال عنوان الطالب (المملوء حالياً: ${item.addrFilledCount} حقول: ${item.addrFilledNames.isEmpty ? "لا يوجد" : item.addrFilledNames.join("، ")})',
+            '📍 ٣- أقرب نقطة دالة فارغة أو صفر (المملوء حالياً: ${item.addrFilledCount} حقول: ${item.addrFilledNames.isEmpty ? "لا يوجد" : item.addrFilledNames.join("، ")})',
             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
           ),
           const SizedBox(height: 10),

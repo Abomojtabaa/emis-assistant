@@ -31,15 +31,15 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
   final Map<String, List<dynamic>> _plans = {};
   final Set<String> _selected = {};
   EmisBatchControl? _batch;
+  String _scanSummary = '';
   bool _busy = false, _complete = false, _needsReview = true;
   bool _freshCatalog = false;
   bool _scopeBusy = false;
   String _scopeError = '';
   List<Map<String, dynamic>> _stages = [], _rooms = [];
   String _stageId = '', _roomId = '';
-  StudentScanScope get _scope => StudentScanScope(
-    stageId: _stageId.isEmpty ? null : _stageId,
-    roomId: _roomId.isEmpty ? null : _roomId,
+  StudentScanScope get _scope => StudentScanScope.fromCatalogs(
+    stageId: _stageId, roomId: _roomId, stages: _stages, rooms: _rooms,
   );
 
   String _academicLabel(List<Map<String, dynamic>> options, String id) {
@@ -68,6 +68,7 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
   }
 
   void _invalidateScopeResults() {
+    _scanSummary = '';
     _complete = false;
     _allRows = [];
     _rows = [];
@@ -400,6 +401,7 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
     final scope = _scope;
     final batch = EmisBatchControl();
     _batch = batch;
+    _scanSummary = '';
     setState(() {
       _busy = true;
       _complete = false;
@@ -417,6 +419,8 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
         scope: scope, reuseRoster: true,
         cancelled: () => !mounted || batch.cancelled,
         control: batch,
+        onPhase: (phase) { if (mounted) setState(() => _status = phase); },
+        onReport: (report) { if (mounted) setState(() => _scanSummary = report.summary); },
         onProgress: (done, total) {
           if (mounted) setState(() { _done = done; _total = total; });
         },
@@ -567,6 +571,7 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
               icon: const Icon(Icons.stop), label: const Text('إلغاء بعد الطلب الحالي')),
           ]),
         if (_status.isNotEmpty) Text(_status),
+          if (_scanSummary.isNotEmpty) Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
         if (_error.isNotEmpty) Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (_complete && _rows.length > _plans.length)
           const Text('السجلات المتعارضة تحتاج اختيار الحقول المرتبطة أو تصحيح الموقع؛ لا يمكن حفظها دون تغيير حقل غير مختار.'),

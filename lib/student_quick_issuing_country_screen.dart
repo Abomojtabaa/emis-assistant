@@ -19,13 +19,12 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
   List<Map<String, dynamic>> _stages = [], _rooms = [], _countries = [], _rows = [];
   String _stage = '', _room = '', _country = '', _status = '', _error = '', _scopeError = '', _countryError = '';
   EmisBatchControl? _batch;
+  String _scanSummary = '';
   bool _busy = false, _loadingScope = false, _loadingCountries = false, _complete = false;
   int _done = 0, _total = 0, _scanned = 0;
   final Map<String, String> _failures = {};
-  StudentScanScope get _scope => StudentScanScope(
-    stageId: _stage.isEmpty ? null : _stage, roomId: _room.isEmpty ? null : _room,
-    stageLabels: StudentScanScope.uniqueCatalogLabels(_stages),
-    roomLabels: StudentScanScope.uniqueCatalogLabels(_rooms),
+  StudentScanScope get _scope => StudentScanScope.fromCatalogs(
+    stageId: _stage, roomId: _room, stages: _stages, rooms: _rooms,
   );
   String _id(Map<String, dynamic> student) => student['id'].toString();
   String _name(Map<String, dynamic> student) {
@@ -63,6 +62,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
   void _invalidate() {
     _rows = [];
     _failures.clear();
+    _scanSummary = '';
     _complete = false;
     _scanned = _done = _total = 0;
     _error = '';
@@ -132,11 +132,14 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
     final scope = _scope;
     final batch = EmisBatchControl();
     _batch = batch;
+    _scanSummary = '';
     setState(() { _invalidate(); _busy = true; _status = 'جاري فحص سجلات الطلاب...'; });
     try {
       final rows = await _service.scan(
         scope: scope, reuseRoster: true, cancelled: () => !mounted || batch.cancelled,
         control: batch,
+        onPhase: (phase) { if (mounted) setState(() => _status = phase); },
+        onReport: (report) { if (mounted) setState(() => _scanSummary = report.summary); },
         onProgress: (done, total) {
           if (mounted) setState(() { _done = done; _total = total; });
         },
@@ -309,6 +312,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
               icon: const Icon(Icons.stop), label: const Text('إلغاء بعد الطلب الحالي')),
           ]),
           if (_status.isNotEmpty) Text(_status, style: const TextStyle(fontWeight: FontWeight.w800)),
+          if (_scanSummary.isNotEmpty) Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
           if (_error.isNotEmpty) Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w800)),
           if (_complete) Text('المفحوصون: $_scanned  |  المتبقي: ${_rows.length}', style: const TextStyle(fontWeight: FontWeight.w900)),
         ]),
