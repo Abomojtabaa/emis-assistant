@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win_wv;
 import 'emis_options.dart';
 import 'emis_loading_log.dart';
+import 'emis_api_client.dart';
 
 class EmisLiveSync extends StatefulWidget {
   final String url;
@@ -47,6 +48,8 @@ class EmisLiveSync extends StatefulWidget {
 }
 
 class EmisLiveSyncState extends State<EmisLiveSync> {
+  final _sessionData = EmisApiClient.shared.data;
+  final Set<String> _webMutations = {};
   WebViewController? _mobileController;
   win_wv.WebviewController? _windowsController;
   StreamSubscription<dynamic>? _windowsMessageSubscription;
@@ -82,6 +85,16 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
       final decoded = jsonDecode(message);
       if (decoded is! Map) return;
       final type = '${decoded['type'] ?? ''}';
+      if (type == 'mutation') {
+        final id = '${decoded['requestId'] ?? ''}';
+        if (id.isEmpty || id.length > 100) return;
+        if (decoded['phase'] == 'begin' && _webMutations.add(id)) {
+          _sessionData.beginMutation();
+        } else if (decoded['phase'] == 'end' && _webMutations.remove(id)) {
+          _sessionData.endMutation();
+        }
+        return;
+      }
       if (type == 'status') {
         final statusMessage = '${decoded['message'] ?? ''}';
         widget.onStatus?.call(statusMessage);
@@ -924,12 +937,31 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
     const installNetworkCapture = () => {
       if (window.__EMIS_NETWORK_CAPTURE_INSTALLED__) return;
       window.__EMIS_NETWORK_CAPTURE_INSTALLED__ = true;
+      let mutationCounter = 0;
+      const mutationId = (method, url) => {
+        try {
+          const parsed = new URL(url, location.href);
+          if (parsed.origin !== 'https://emis.moedu.gov.iq' ||
+              !parsed.pathname.toLowerCase().startsWith('/api/') ||
+              ['GET','HEAD','OPTIONS'].includes(String(method || 'GET').toUpperCase())) return null;
+          return String(Date.now()) + '-' + String(++mutationCounter);
+        } catch(e) { return null; }
+      };
+      const mutationSignal = (id, phase) => {
+        if (id) send('mutation', {requestId: id, phase: phase});
+      };
       try {
         const originalFetch = window.fetch;
         if (typeof originalFetch === 'function') {
           window.fetch = function() {
             const args = arguments;
-            return originalFetch.apply(this, args).then(response => {
+            const id = mutationId((args[1] && args[1].method) || (args[0] && args[0].method),
+                (args[0] && args[0].url) || args[0]);
+            mutationSignal(id, 'begin');
+            let pending;
+            try { pending = originalFetch.apply(this, args); }
+            catch(e) { mutationSignal(id, 'end'); throw e; }
+            return pending.then(response => {
               try {
                 const url = response.url || (args[0] && args[0].url) || args[0];
                 const contentType = response.headers && response.headers.get('content-type') || '';
@@ -942,7 +974,7 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
                 }
               } catch(e) {}
               return response;
-            });
+            }).finally(() => mutationSignal(id, 'end'));
           };
         }
       } catch(e) {}
@@ -952,9 +984,13 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
         const originalSend = proto.send;
         proto.open = function(method, url) {
           this.__emisCaptureUrl = url;
+          this.__emisCaptureMethod = method;
           return originalOpen.apply(this, arguments);
         };
         proto.send = function() {
+          const id = mutationId(this.__emisCaptureMethod, this.__emisCaptureUrl);
+          mutationSignal(id, 'begin');
+          try { this.addEventListener('loadend', () => mutationSignal(id, 'end'), {once: true}); } catch(e) {}
           try {
             this.addEventListener('loadend', function() {
               try {
@@ -968,7 +1004,8 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
               } catch(e) {}
             }, {once: true});
           } catch(e) {}
-          return originalSend.apply(this, arguments);
+          try { return originalSend.apply(this, arguments); }
+          catch(e) { mutationSignal(id, 'end'); throw e; }
         };
       } catch(e) {}
     };
@@ -1682,6 +1719,8 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
 
   @override
   void dispose() {
+    for (final _ in _webMutations) { _sessionData.endMutation(); }
+    _webMutations.clear();
     _windowsBridgeRetry?.cancel();
     final messageSubscription = _windowsMessageSubscription;
     if (messageSubscription != null) {

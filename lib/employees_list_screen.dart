@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_core.dart';
@@ -138,49 +139,31 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
     return normalized.isNotEmpty && !failures.contains('employeeCatalog');
   }
 
+  final _displayData = EmisApiClient.shared.data;
+  int _hintGeneration = -1;
+
   Future<void> _restoreCaches() async {
+    // Remove personal display caches left by older app releases.
     try {
       final prefs = await SharedPreferences.getInstance();
-
-      final rawImg = prefs.getString(_imageCacheStorageKey);
-      if (rawImg != null && rawImg.isNotEmpty) {
-        final decoded = jsonDecode(rawImg);
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            final key = k.toString().trim();
-            final val = v?.toString().trim() ?? '';
-            if (key.isNotEmpty && val.isNotEmpty) {
-              _imageCache[key] = val;
-            }
-          });
-        }
-      }
-
-      final rawPhone = prefs.getString(_phoneCacheStorageKey);
-      if (rawPhone != null && rawPhone.isNotEmpty) {
-        final decodedPhone = jsonDecode(rawPhone);
-        if (decodedPhone is Map) {
-          decodedPhone.forEach((k, v) {
-            final key = k.toString().trim();
-            final val = v?.toString().trim() ?? '';
-            if (key.isNotEmpty && val.isNotEmpty) {
-              _phoneCache[key] = val;
-            }
-          });
-        }
-      }
-
-      _applyCachedDataToEmployees();
-      if (mounted) setState(() {});
+      await prefs.remove(_imageCacheStorageKey);
+      await prefs.remove(_phoneCacheStorageKey);
     } catch (_) {}
+    if (!mounted) return;
+    _hintGeneration = _displayData.revision;
+    final hints = _displayData.displayHints('employees', widget.schoolId, _headers);
+    _imageCache.clear();
+    final images = hints?['images'];
+    if (images is Map) _imageCache.addAll(images.map((k,v) => MapEntry(k.toString(), v.toString())));
+    _phoneCache.clear();
+    final phones = hints?['phones'];
+    if (phones is Map) _phoneCache.addAll(phones.map((k,v) => MapEntry(k.toString(), v.toString())));
   }
 
   Future<void> _persistCaches() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_imageCacheStorageKey, jsonEncode(_imageCache));
-      await prefs.setString(_phoneCacheStorageKey, jsonEncode(_phoneCache));
-    } catch (_) {}
+    if (!mounted || _hintGeneration != _displayData.revision) return;
+    _displayData.storeDisplayHints('employees', widget.schoolId, _headers,
+      {'images': _imageCache, 'phones': _phoneCache}, _hintGeneration);
   }
 
   void _applyCachedDataToEmployees() {
@@ -450,9 +433,14 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
     }
   }
 
-  Future<void> _loadEmployees() async {
+  Future<void> _loadEmployees({bool fresh = false}) async {
     if (!mounted || _rosterRequestActive) return;
     _rosterRequestActive = true;
+    if (_hintGeneration != _displayData.revision) {
+      _imageCache.clear();
+      _phoneCache.clear();
+      _hintGeneration = _displayData.revision;
+    }
     final generation = ++_summaryGeneration;
     setState(() { _loading = true; _error = null; });
     final uri = Uri.parse(
@@ -462,7 +450,8 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
     );
     unawaited(_loadRosterSummary(generation));
     try {
-      final response = await EmisRosterRequests.get(uri, _headers);
+      final response = await EmisRosterRequests.get(uri, _headers, fresh: fresh);
+      _hintGeneration = _displayData.revision;
       final rows = EmisRosterRequests.decodeRoster(response);
       if (!mounted) return;
       _scanGeneration++;
@@ -883,7 +872,7 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
                   maxWidth: 320,
                 ),
                 child: InteractiveViewer(
-                  child: Image.network(
+                  child: EmisNetworkImage(
                     imageUrl,
                     headers: {'Authorization': widget.token},
                     fit: BoxFit.contain,
@@ -1186,7 +1175,7 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
                 ),
                 SafeArea(
                   child: RefreshIndicator(
-                    onRefresh: _loadEmployees,
+                    onRefresh: () => _loadEmployees(fresh: true),
                     color: purpleNeon,
                     child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -1655,7 +1644,7 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
         ),
         child: ClipOval(
           child: imgUrl.isNotEmpty
-              ? Image.network(
+              ? EmisNetworkImage(
                   imgUrl,
                   headers: {'Authorization': widget.token},
                   fit: BoxFit.cover,
@@ -2031,7 +2020,7 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
                 borderRadius: BorderRadius.circular(14),
               ),
             ),
-            onPressed: _loadEmployees,
+            onPressed: () => _loadEmployees(fresh: true),
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text(
               'إعادة المحاولة',

@@ -18,6 +18,7 @@ import 'package:image/image.dart' as img;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'platform_image_picker.dart';
@@ -2984,7 +2985,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
                                                             fit: BoxFit.cover,
                                                           )
                                                         : imgUrl.isNotEmpty
-                                                            ? Image.network(
+                                                            ? EmisNetworkImage(
                                                                 imgUrl,
                                                                 headers: {
                                                                   'Authorization':

@@ -172,6 +172,27 @@ class EmisDataEngine {
     }
   }
 
+  String? _hintKey(String name, String school, Map<String,String> headers) {
+    final scope = scopeKey(headers);
+    return scope == null ? null : jsonEncode(['display-hints', scope, school, name]);
+  }
+
+  Map<String,dynamic>? displayHints(String name, String school, Map<String,String> headers) {
+    if (_closed || _writes != 0) return null;
+    final key = _hintKey(name, school, headers);
+    if (key == null) return null;
+    final cached = _lookup(key);
+    return cached == null ? null : Map<String,dynamic>.from(jsonDecode(cached.value as String) as Map);
+  }
+
+  void storeDisplayHints(String name, String school, Map<String,String> headers,
+      Map<String,dynamic> hints, int generation) {
+    final key = _hintKey(name, school, headers);
+    if (key == null) return;
+    final encoded = jsonEncode(hints);
+    _store(key, encoded, utf8.encode(encoded).length, generation);
+  }
+
   String? _snapshotKey(String school, Map<String,String> headers) {
     final scope = scopeKey(headers);
     return scope == null ? null : jsonEncode(['complete-students',scope,school]);

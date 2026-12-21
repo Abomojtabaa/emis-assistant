@@ -91,7 +91,7 @@ class EmisApiClient {
   }
 
   void _validate(Uri uri) {
-    if (_closed) throw StateError('EMIS session closed');
+    if (_closed || _loggedOut) throw StateError('EMIS session closed');
     if (!isTrusted(uri)) throw ArgumentError('Untrusted EMIS destination');
   }
 
@@ -118,10 +118,15 @@ class EmisApiClient {
     final watch = Stopwatch()..start();
     requests++;
     try {
-      final response = await (() async {
+      final operation = (() async {
         final stream = await _client.send(request);
         return http.Response.fromStream(stream);
-      })().timeout(timeout);
+      })();
+      // If the caller times out, the server may still commit the write.
+      // Keep the cache blocked until the underlying request has settled.
+      final response = await (mutation
+          ? operation.whenComplete(data.endMutation)
+          : operation).timeout(timeout);
       lastStatus = response.statusCode;
       if (response.statusCode >= 400) failures++;
       if (_closed) throw StateError('EMIS session closed');
@@ -130,7 +135,6 @@ class EmisApiClient {
       failures++;
       rethrow;
     } finally {
-      if (mutation) data.endMutation();
       lastDurationMs = watch.elapsedMilliseconds;
     }
   }

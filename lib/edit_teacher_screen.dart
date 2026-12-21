@@ -13,6 +13,7 @@ import 'google_speech_service.dart';
 import 'voice_result_processor.dart';
 
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'platform_image_picker.dart';
@@ -2831,7 +2832,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                                                       fit: BoxFit.cover,
                                                     )
                                                   : imgUrl.isNotEmpty
-                                                      ? Image.network(
+                                                      ? EmisNetworkImage(
                                                           imgUrl,
                                                           headers: {
                                                             'Authorization':

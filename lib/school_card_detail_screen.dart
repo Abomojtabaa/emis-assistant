@@ -8,6 +8,7 @@ import 'platform_permissions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'platform_image_picker.dart';
@@ -1872,7 +1873,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                         ? const Color(0xFF0F172A)
                         : const Color(0xFFEEF2FF),
                     child: imgUrl.isNotEmpty
-                        ? Image.network(
+                        ? EmisNetworkImage(
                             imgUrl,
                             headers: <String, String>{
                               'Authorization': widget.token,
@@ -2561,7 +2562,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
             if (url.isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.network(
+                child: EmisNetworkImage(
                   url,
                   height: 120,
                   headers: <String, String>{'Authorization': widget.token},

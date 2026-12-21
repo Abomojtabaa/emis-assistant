@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 
 import 'emis_options.dart';
 
@@ -796,12 +797,12 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
           children: [
             CircleAvatar(
               radius: 34,
-              backgroundImage: photo.isNotEmpty && photo != 'null'
-                  ? NetworkImage(imageUrl)
-                  : null,
               child: photo.isEmpty || photo == 'null'
                   ? const Icon(Icons.person, size: 32)
-                  : null,
+                  : ClipOval(child: EmisNetworkImage(imageUrl,
+                      headers: {'Authorization': widget.token}, width: 68,
+                      height: 68, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 32))),
             ),
             const SizedBox(width: 12),
             Expanded(

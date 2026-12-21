@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_core.dart';
@@ -84,64 +85,35 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
     if (mounted) await _loadStudents();
   }
 
+  final _displayData = EmisApiClient.shared.data;
+  int _hintGeneration = -1;
+
   Future<void> _restoreCaches() async {
+    // Remove personal display caches left by older app releases.
     try {
       final prefs = await SharedPreferences.getInstance();
-
-      final rawPhones = prefs.getString(_cacheStorageKey);
-      if (rawPhones != null && rawPhones.isNotEmpty) {
-        final decoded = jsonDecode(rawPhones);
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            final key = k.toString().trim();
-            final val = v?.toString().trim() ?? '';
-            if (key.isNotEmpty && val.isNotEmpty) {
-              _phoneCache[key] = val;
-            }
-          });
-        }
-      }
-
-      final rawGenders = prefs.getString(_genderCacheStorageKey);
-      if (rawGenders != null && rawGenders.isNotEmpty) {
-        final decoded = jsonDecode(rawGenders);
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            final key = k.toString().trim();
-            final val = v?.toString().trim() ?? '';
-            if (key.isNotEmpty && val.isNotEmpty) {
-              _genderCache[key] = val;
-            }
-          });
-        }
-      }
-
-      final rawImages = prefs.getString(_imageCacheStorageKey);
-      if (rawImages != null && rawImages.isNotEmpty) {
-        final decoded = jsonDecode(rawImages);
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            final key = k.toString().trim();
-            final val = v?.toString().trim() ?? '';
-            if (key.isNotEmpty && val.isNotEmpty) {
-              _imageCache[key] = val;
-            }
-          });
-        }
-      }
-
-      _applyCachedDataToStudents();
-      if (mounted) setState(() {});
+      await prefs.remove(_cacheStorageKey);
+      await prefs.remove(_genderCacheStorageKey);
+      await prefs.remove(_imageCacheStorageKey);
     } catch (_) {}
+    if (!mounted) return;
+    _hintGeneration = _displayData.revision;
+    final hints = _displayData.displayHints('students', widget.schoolId, _headers);
+    _phoneCache.clear();
+    final phones = hints?['phones'];
+    if (phones is Map) _phoneCache.addAll(phones.map((k,v) => MapEntry(k.toString(), v.toString())));
+    _genderCache.clear();
+    final genders = hints?['genders'];
+    if (genders is Map) _genderCache.addAll(genders.map((k,v) => MapEntry(k.toString(), v.toString())));
+    _imageCache.clear();
+    final images = hints?['images'];
+    if (images is Map) _imageCache.addAll(images.map((k,v) => MapEntry(k.toString(), v.toString())));
   }
 
   Future<void> _persistCaches() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cacheStorageKey, jsonEncode(_phoneCache));
-      await prefs.setString(_genderCacheStorageKey, jsonEncode(_genderCache));
-      await prefs.setString(_imageCacheStorageKey, jsonEncode(_imageCache));
-    } catch (_) {}
+    if (!mounted || _hintGeneration != _displayData.revision) return;
+    _displayData.storeDisplayHints('students', widget.schoolId, _headers,
+      {'phones': _phoneCache, 'genders': _genderCache, 'images': _imageCache}, _hintGeneration);
   }
 
   void _applyCachedDataToStudents() {
@@ -280,11 +252,18 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
   Future<void> _loadStudents({bool forceDetails = false}) async {
     if (!mounted || _rosterRequestActive) return;
     _rosterRequestActive = true;
+    if (_hintGeneration != _displayData.revision) {
+      _phoneCache.clear();
+      _genderCache.clear();
+      _imageCache.clear();
+      _hintGeneration = _displayData.revision;
+    }
     setState(() { _loading = true; _error = null; });
     try {
       final response = await EmisRosterRequests.get(Uri.parse(
         'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=3000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}',
       ), _headers, fresh: forceDetails);
+      _hintGeneration = _displayData.revision;
       final rows = EmisRosterRequests.decodeRoster(response);
       if (!mounted) return;
       _scanGeneration++;
@@ -697,7 +676,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                   maxWidth: 320,
                 ),
                 child: InteractiveViewer(
-                  child: Image.network(
+                  child: EmisNetworkImage(
                     imageUrl,
                     headers: {'Authorization': widget.token},
                     fit: BoxFit.contain,
@@ -1064,7 +1043,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
           ),
           child: ClipOval(
             child: imgUrl.isNotEmpty
-                ? Image.network(
+                ? EmisNetworkImage(
                     imgUrl,
                     headers: {'Authorization': widget.token},
                     fit: BoxFit.cover,

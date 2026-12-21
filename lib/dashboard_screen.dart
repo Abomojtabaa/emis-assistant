@@ -6,6 +6,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'student_management_screen.dart';
@@ -453,7 +454,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   maxWidth: 320,
                 ),
                 child: InteractiveViewer(
-                  child: Image.network(
+                  child: EmisNetworkImage(
                     _userImageUrl,
                     headers: {'Authorization': widget.token},
                     fit: BoxFit.contain,
@@ -1074,7 +1075,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                               ? const Color(0xFF0F172A)
                               : const Color(0xFFEEF2FF),
                           child: _userImageUrl.isNotEmpty
-                              ? Image.network(
+                              ? EmisNetworkImage(
                                   _userImageUrl,
                                   headers: {'Authorization': widget.token},
                                   fit: BoxFit.cover,
