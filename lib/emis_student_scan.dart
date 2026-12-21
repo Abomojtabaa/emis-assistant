@@ -6,6 +6,31 @@ import 'emis_api_client.dart';
 import 'emis_data_engine.dart';
 import 'emis_batch_control.dart';
 
+String studentAuditPhoneReason(Object? value) {
+  const arabic = '٠١٢٣٤٥٦٧٨٩', eastern = '۰۱۲۳۴۵۶۷۸۹';
+  final digits = (value?.toString() ?? '').replaceAllMapped(
+    RegExp(r'[٠-٩۰-۹]'), (m) {
+      final ch = m.group(0)!;
+      final i = arabic.indexOf(ch);
+      return (i >= 0 ? i : eastern.indexOf(ch)).toString();
+    }).replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.isEmpty) return 'لا يوجد رقم هاتف';
+  final wrongLength = digits.length != 11;
+  final wrongPrefix = !digits.startsWith('078') && !digits.startsWith('077');
+  if (wrongLength && wrongPrefix) return 'عدد الأرقام غير 11 والبادئة غير 077 أو 078';
+  if (wrongLength) return 'عدد الأرقام ليس 11';
+  if (wrongPrefix) return 'البادئة ليست 077 أو 078';
+  return '';
+}
+
+bool missingStudentClosestLocation(Map<String, dynamic> student) {
+  final address = student['address'] ?? student['Address'];
+  if (address is! Map) return true;
+  final value = (address['closestLocation'] ?? address['ClosestLocation'])
+      ?.toString().trim() ?? '';
+  return value.isEmpty || value == '0' || value == '٠';
+}
+
 bool missingStudentSurname(dynamic value) {
   final text = value?.toString().trim().toLowerCase() ?? '';
   return text.isEmpty || const {'null', '-', '0'}.contains(text);
@@ -171,6 +196,17 @@ class StudentScanScope {
     this.stageLabels = const {}, this.roomLabels = const {}})
       : assert(stageId != null || roomId == null);
 
+  factory StudentScanScope.fromCatalogs({
+    required String stageId, required String roomId,
+    required List<Map<String, dynamic>> stages,
+    required List<Map<String, dynamic>> rooms,
+  }) => StudentScanScope(
+    stageId: stageId.isEmpty ? null : stageId,
+    roomId: stageId.isEmpty || roomId.isEmpty ? null : roomId,
+    stageLabels: uniqueCatalogLabels(stages),
+    roomLabels: uniqueCatalogLabels(rooms),
+  );
+
   final String? stageId, roomId;
   final Map<String, String> stageLabels, roomLabels;
 
@@ -239,6 +275,24 @@ class StudentScanScope {
   }
 }
 
+class StudentScanReport {
+  const StudentScanReport({required this.total, required this.loaded,
+    required this.recovered, required this.failed, required this.inScope});
+  final int total, loaded, recovered, failed, inScope;
+  String get summary => 'تم التحقق من $loaded/$total سجل، المستدركة: $recovered، '
+      'المتعذر فحصها: $failed، داخل النطاق: $inScope.';
+}
+
+class _ScanHttpException implements Exception {
+  const _ScanHttpException(this.status);
+  final int status;
+  bool get retryable => const {408, 429, 500, 502, 503, 504}.contains(status);
+  @override
+  String toString() => status == 401 || status == 403
+      ? 'انتهت الجلسة أو لا توجد صلاحية للقراءة (HTTP $status)'
+      : 'HTTP $status';
+}
+
 /// Only publishes a complete scan. Every requested student is fetched once
 /// successfully, or the whole operation is reported as incomplete.
 class EmisStudentScan {
@@ -257,12 +311,19 @@ class EmisStudentScan {
           'Pragma': 'no-cache',
         };
 
-  Future<T> _retry<T>(Future<T> Function() action) async {
+  static bool _retryable(Object error) =>
+      error is TimeoutException || error is http.ClientException ||
+      error is FormatException ||
+      (error is _ScanHttpException && error.retryable);
+
+  Future<T> _retry<T>(Future<T> Function() action,
+      {bool Function()? cancelled}) async {
     for (var attempt = 0; attempt < 4; attempt++) {
+      if (cancelled?.call() ?? false) throw StateError('تم إلغاء الفحص');
       try {
         return await action();
-      } catch (_) {
-        if (attempt == 3) rethrow;
+      } catch (error) {
+        if (attempt == 3 || !_retryable(error) || (cancelled?.call() ?? false)) rethrow;
         await Future<void>.delayed(Duration(milliseconds: 350 * (attempt + 1)));
       }
     }
@@ -273,22 +334,22 @@ class EmisStudentScan {
       (client?.get(uri, headers: headers) ?? _transport.get(uri, headers, maxRetries: 0))
           .timeout(const Duration(seconds: 20));
 
-  Future<dynamic> _get(Uri uri) => _retry(() async {
+  Future<dynamic> _get(Uri uri, {bool Function()? cancelled}) => _retry(() async {
     final res = await _read(uri);
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    if (res.statusCode != 200) throw _ScanHttpException(res.statusCode);
     return EmisOptions.unwrap(jsonDecode(utf8.decode(res.bodyBytes)));
-  });
+  }, cancelled: cancelled);
 
-  Future<Map<String, dynamic>> fetchStudent(String id) => _retry(() async {
+  Future<Map<String, dynamic>> fetchStudent(String id, {bool Function()? cancelled}) => _retry(() async {
     final uri = Uri.https('emis.moedu.gov.iq', '/api/student/getstudent/$id');
     final res = await _read(uri);
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    if (res.statusCode != 200) throw _ScanHttpException(res.statusCode);
     final data = EmisOptions.unwrap(jsonDecode(utf8.decode(res.bodyBytes)));
     if (data is! Map || data['id']?.toString() != id) {
-      throw Exception('استجابة سجل غير مطابقة');
+      throw const FormatException('استجابة سجل غير مطابقة');
     }
     return Map<String, dynamic>.from(data);
-  });
+  }, cancelled: cancelled);
 
   Future<List<Map<String, dynamic>>> academicStages() async =>
       _academicOptions(await _get(Uri.https('emis.moedu.gov.iq',
@@ -334,7 +395,7 @@ class EmisStudentScan {
         'page': '$page', 'rowsPerPage': '$pageSize', 'sortBy': 'id',
         'sortOrder': 'desc', 'entityId': schoolId,
       });
-      final data = await _get(uri);
+      final data = await _get(uri, cancelled: cancelled);
       if (data is! List) throw Exception('تعذر قراءة قائمة الطلاب');
       if (data.isEmpty) break;
       var added = 0;
@@ -365,8 +426,21 @@ class EmisStudentScan {
     required void Function(int completed, int total) onProgress,
     required bool Function() cancelled,
     EmisBatchControl? control,
+    void Function(String phase)? onPhase,
+    void Function(StudentScanReport report)? onReport,
   }) async {
-    final summaries = await _loadRoster(cancelled: cancelled, reuseRoster: reuseRoster, control: control);
+    final generation = _data.revision;
+    bool stopped() => cancelled() || (control?.cancelled ?? false) ||
+        generation != _data.revision;
+    void ensureCurrent() {
+      if (generation != _data.revision) {
+        throw StateError('تغيرت بيانات المدرسة أثناء الفحص. أعد الفحص.');
+      }
+      if (stopped()) throw StateError('تم إلغاء الفحص');
+    }
+    onPhase?.call('تحميل قائمة الطلاب وتحديد النطاق...');
+    final summaries = await _loadRoster(cancelled: stopped, reuseRoster: reuseRoster, control: control);
+    ensureCurrent();
     final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
       final ai = int.tryParse(a), bi = int.tryParse(b);
       if (ai != null && bi != null) return ai.compareTo(bi);
@@ -374,36 +448,91 @@ class EmisStudentScan {
     });
     final result = List<Map<String, dynamic>?>.filled(ids.length, null);
     final failed = <int>[];
+    var loaded = 0, recovered = 0;
+    Object? fatal;
+    bool abort() => stopped() || fatal != null;
     onProgress(0, ids.length);
     Future<void> load(int index) async {
+      ensureCurrent();
       final id = ids[index];
-      final detail = await fetchStudent(id);
+      final detail = await fetchStudent(id, cancelled: abort);
+      ensureCurrent();
+      if (detail['schoolId'] != null && detail['schoolId'].toString() != schoolId) {
+        throw const FormatException('سجل لا ينتمي إلى المدرسة المحددة');
+      }
       final inScope = scope.includesDetail(detail);
-      if (inScope == null) throw StateError('تعذر التحقق من صف أو شعبة الطالب');
+      if (inScope == null) throw const FormatException('تعذر التحقق من صف أو شعبة الطالب');
       if (!inScope) return;
       final summary = summaries[id]!;
-      detail['_stageName'] = (summary['studentStage'] ?? summary['stageName'] ??
-          detail['studentStage'] ?? detail['stageName'] ?? '').toString();
-      detail['_classRoomName'] = (summary['classRoomName'] ?? summary['classRoom'] ??
-          detail['classRoomName'] ?? detail['classRoom'] ?? '').toString();
+      detail['_stageName'] = (detail['studentStage'] ?? detail['stageName'] ??
+          summary['studentStage'] ?? summary['stageName'] ?? '').toString();
+      detail['_classRoomName'] = (detail['classRoomName'] ?? detail['classRoom'] ??
+          summary['classRoomName'] ?? summary['classRoom'] ?? '').toString();
       result[index] = detail;
     }
-    await runEmisBatch(count: ids.length, cancelled: cancelled,
-      onProgress: onProgress, control: control,
-      pace: const Duration(milliseconds: 60),
-      task: (index) async {
-        try { await load(index); } catch (_) { failed.add(index); }
-      });
-    // A final serial recovery pass avoids dropping students under server load.
-    final remaining = <int>[];
-    for (final index in failed..sort()) {
-      if (cancelled() || (control?.cancelled ?? false)) break;
-      if (control != null && !await control.checkpoint(externalCancel: cancelled)) break;
-      try { await load(index); } catch (_) { remaining.add(index); }
+    void report() => onReport?.call(StudentScanReport(total: ids.length,
+      loaded: loaded, recovered: recovered, failed: ids.length - loaded,
+      inScope: result.whereType<Map<String, dynamic>>().length));
+    var workers = 3;
+    const window = 12;
+    for (var offset = 0; offset < ids.length; offset += window) {
+      ensureCurrent();
+      if (fatal != null) break;
+      final count = (ids.length - offset).clamp(0, window).toInt();
+      final failedBefore = failed.length;
+      var elapsedMs = 0;
+      var measured = 0;
+      onPhase?.call('فحص التفاصيل — $workers مسارات');
+      await runEmisBatch(count: count, cancelled: abort, control: control,
+        concurrency: workers, pace: const Duration(milliseconds: 60),
+        onProgress: (_, __) {},
+        task: (index) async {
+          final watch = Stopwatch()..start();
+          try {
+            await load(offset + index);
+            loaded++;
+            if (!abort()) onProgress(loaded, ids.length);
+          } catch (e) {
+            failed.add(offset + index);
+            if (e is _ScanHttpException && !e.retryable) fatal ??= e;
+          } finally {
+            elapsedMs += watch.elapsedMilliseconds;
+            measured++;
+          }
+        });
+      ensureCurrent();
+      if (fatal != null) break;
+      final slow = measured > 0 && elapsedMs / measured > 1800;
+      if (failed.length > failedBefore || slow) {
+        workers = (workers - 1).clamp(1, 4).toInt();
+      } else if (measured == count && elapsedMs / measured < 700) {
+        workers = (workers + 1).clamp(1, 4).toInt();
+      }
     }
-    if (cancelled() || (control?.cancelled ?? false)) throw StateError('تم إلغاء الفحص');
-    if (remaining.isNotEmpty) {
-      throw Exception('الفحص غير مكتمل: تعذر تحميل أو التحقق من نطاق ${remaining.length} من ${ids.length} سجل. أعد الفحص.');
+    if (fatal != null) { report(); throw fatal!; }
+    var recoveryIndex = 0;
+    for (final index in failed..sort()) {
+      ensureCurrent();
+      if (control != null && !await control.checkpoint(externalCancel: stopped)) {
+        ensureCurrent();
+        throw StateError('تم إلغاء الفحص');
+      }
+      recoveryIndex++;
+      onPhase?.call('الاستدراك التسلسلي: $recoveryIndex من ${failed.length}');
+      try {
+        await load(index);
+        recovered++;
+        loaded++;
+        onProgress(loaded, ids.length);
+      } catch (e) {
+        if (e is _ScanHttpException && !e.retryable) { fatal = e; break; }
+      }
+    }
+    ensureCurrent();
+    report();
+    if (fatal != null) throw fatal!;
+    if (loaded != ids.length) {
+      throw Exception('الفحص غير مكتمل: تعذر تحميل أو التحقق من نطاق ${ids.length - loaded} من ${ids.length} سجل. أعد الفحص.');
     }
     return result.whereType<Map<String, dynamic>>().toList();
   }
@@ -452,7 +581,7 @@ class EmisStudentScan {
       final identification = saved['identification'] ?? saved['Identification'];
       if (identification is! Map ||
           (identification['issuingCountry'] ?? identification['IssuingCountry'])?.toString().trim() != country) {
-        throw StateError('لم يؤكد الخادم حفظ بلد الإصدار');
+        throw const FormatException('لم يؤكد الخادم حفظ بلد الإصدار');
       }
     });
   }
@@ -484,7 +613,7 @@ class EmisStudentScan {
     clearRosterCache();
     await _retry(() async {
       if (studentGeoId(await fetchStudent(id)) != targetId) {
-        throw Exception('لم يؤكد الخادم حفظ الموقع الجغرافي');
+        throw const FormatException('لم يؤكد الخادم حفظ الموقع الجغرافي');
       }
     });
   }

@@ -11,6 +11,57 @@ http.Response _jsonResponse(String body, int statusCode) =>
       headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  test('phone audit accepts eleven digits with 077 or 078 prefix', () {
+    for (final value in ['07700000000', '07812345678', '٠٧٨١٢٣٤٥٦٧٨', '۰۷۷۰۰۰۰۰۰۰۰']) {
+      expect(studentAuditPhoneReason(value), isEmpty, reason: value);
+    }
+    for (final value in [null, '', '07912345678', '07512345678', '0771234567', '078123456789', '12345678901']) {
+      expect(studentAuditPhoneReason(value), isNotEmpty, reason: '$value');
+    }
+  });
+  test('address audit checks only closest location', () {
+    for (final value in [null, '', '  ', 0, '0', '٠']) {
+      expect(missingStudentClosestLocation({'address': {'countryStructureId': 313, 'closestLocation': value}}), isTrue);
+    }
+    for (final value in ['قرب المدرسة', '00', '٠٠', '0 شارع', '1']) {
+      expect(missingStudentClosestLocation({'address': {'closestLocation': value}}), isFalse);
+    }
+    expect(missingStudentClosestLocation({}), isTrue);
+  });
+  test('authentication failure stops scan without retry', () async {
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      return _jsonResponse('{}', 401);
+    });
+    addTearDown(client.close);
+    final service = EmisStudentScan(schoolId: '12', token: 'test', client: client);
+    await expectLater(service.scan(cancelled: () => false, onProgress: (_, __) {}), throwsA(anything));
+    expect(requests, 1);
+  });
+  test('serial recovery advances only successfully read records', () async {
+    var attempts = 0;
+    final progress = <int>[];
+    final phases = <String>[];
+    StudentScanReport? report;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/getstudents')) {
+        return _jsonResponse(request.url.queryParameters['page'] == '1' ? '[{"id":1}]' : '[]', 200);
+      }
+      attempts++;
+      return attempts <= 4 ? _jsonResponse('{}', 503) : _jsonResponse('{"id":1}', 200);
+    });
+    addTearDown(client.close);
+    final service = EmisStudentScan(schoolId: '12', token: 'test', client: client);
+    final records = await service.scan(cancelled: () => false,
+      onProgress: (done, _) => progress.add(done),
+      onPhase: phases.add, onReport: (value) => report = value);
+    expect(records.length, 1);
+    expect(progress, [0, 1]);
+    expect(phases.any((phase) => phase.contains('الاستدراك')), isTrue);
+    expect(report!.recovered, 1);
+    expect(report!.failed, 0);
+  });
   test('surname missing condition detects null and placeholders', () {
     for (final value in [null, '', '  ', 'NULL', '-', '0']) {
       expect(missingStudentSurname(value), isTrue);
