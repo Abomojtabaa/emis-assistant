@@ -246,7 +246,7 @@ class GradeReportExport {
       if (text == null) throw StateError('تعذر قراءة عنوان الكشف.');
       // A central solid plaque prevents the enlarged lettering from being
       // lost against the multicoloured ribbon. Keep the side artwork visible.
-      final w = (canvasWidth * 0.38).round(), hh = design.monochrome ? 54 : 60;
+      final w = (canvasWidth * 0.50).round(), hh = design.monochrome ? 66 : 76;
       final x0 = (canvasWidth - w) ~/ 2, y0 = cy - hh ~/ 2;
       final plaque = int.parse(design.accentHex, radix: 16);
       for (var y = math.max(0, y0); y < math.min(header.height, y0 + hh); y++) {
@@ -385,8 +385,13 @@ class GradeReportExport {
   // Use the same physical column width as the A4 budget in _fitColumns.
   // Subtract padding once, rather than measuring against an artificially
   // narrow column (which creates extra wrapped lines and excess page breaks).
+  // OOXML stored column widths include padding. Convert once using the
+  // standard Calibri 11 maximum digit width (7px at 96dpi).
+  static int columnPixels(double excelWidth) =>
+      math.max(1, (excelWidth * 7 + 0.5).floor());
+
   static double _cellTextWidth(double excelWidth) =>
-      math.max(12.0, (excelWidth * 8 + 5) * 0.75 - 7);
+      math.max(12.0, columnPixels(excelWidth) * 0.75 - 7);
 
   static double _textWidth(String value, double fontSize) {
     final painter = TextPainter(
@@ -496,9 +501,10 @@ class GradeReportExport {
   static double _printableHeight(bool landscape) =>
       (landscape ? 595.28 : 841.89) - 2 * _verticalMargin * 72 - 28;
 
-  // Conservative budget: 8px per character plus 5px padding at 96dpi.
+  // Same column units as drawings and text measurements; reserve one pixel
+  // per column for rounding and use the additional A4 safety margins above.
   static List<double> _fitColumns(List<double> preferred, bool landscape) {
-    final available = (_printableWidth(landscape) / 0.75 - preferred.length * 5) / 8;
+    final available = (_printableWidth(landscape) / 0.75 - preferred.length) / 7;
     final total = preferred.fold<double>(0, (sum, width) => sum + width);
     if (available <= 0 || total <= 0) {
       throw StateError('عدد الأعمدة أكبر من مساحة ورقة A4.');
@@ -568,7 +574,7 @@ class GradeReportExport {
     final headerBorder = xls.Border(borderStyle: xls.BorderStyle.Thin,
       borderColorHex: xls.ExcelColor.fromHexString(design.border));
     final title = xls.CellStyle(
-      bold: true, fontSize: design == GradeReportDesign.modern ? 17 : 15,
+      bold: true, fontSize: design == GradeReportDesign.modern ? 19 : 17, fontFamily: 'Arial',
       backgroundColorHex: xls.ExcelColor.fromHexString(compact ? 'FFFFFFFF' : paleTitle ? design.tint : design.accentHex),
       fontColorHex: xls.ExcelColor.fromHexString(paleTitle ? design.ink : 'FFFFFFFF'),
       topBorder: headerBorder, bottomBorder: headerBorder,
@@ -577,7 +583,7 @@ class GradeReportExport {
       textWrapping: xls.TextWrapping.WrapText,
     );
     final info = xls.CellStyle(
-      bold: true, fontSize: 11,
+      bold: true, fontSize: 12, fontFamily: 'Arial',
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       backgroundColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -585,7 +591,7 @@ class GradeReportExport {
       textWrapping: xls.TextWrapping.WrapText,
     );
     final heading = xls.CellStyle(
-      bold: true, fontSize: 10,
+      bold: true, fontSize: 12, fontFamily: 'Arial',
       leftBorder: headerBorder, rightBorder: headerBorder,
       topBorder: headerBorder, bottomBorder: headerBorder,
       backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : design.accentHex),
@@ -595,7 +601,7 @@ class GradeReportExport {
       textWrapping: xls.TextWrapping.WrapText,
     );
     final termHeading = xls.CellStyle(
-      bold: true, fontSize: 9,
+      bold: true, fontSize: 11, fontFamily: 'Arial',
       backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -605,9 +611,9 @@ class GradeReportExport {
       topBorder: headerBorder, bottomBorder: headerBorder,
     );
     // Use the same font size for measuring and rendering rotated headings.
-    const rotatedHeadingFontSize = 9;
+    const rotatedHeadingFontSize = 11;
     final verticalSubjectHeading = xls.CellStyle(
-      bold: true, fontSize: rotatedHeadingFontSize, rotation: 90,
+      bold: true, fontSize: rotatedHeadingFontSize, rotation: 90, fontFamily: 'Arial',
       backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -624,7 +630,7 @@ class GradeReportExport {
         borderColorHex: xls.ExcelColor.fromHexString(design.border),
       );
       return xls.CellStyle(
-        bold: name || average || subject, fontSize: compact ? 10 : 11,
+        bold: true, fontSize: compact ? 12 : 13, fontFamily: 'Arial',
         fontColorHex: xls.ExcelColor.fromHexString(design.ink),
         backgroundColorHex: xls.ExcelColor.fromHexString(
           average || (name && design == GradeReportDesign.cards) ||
@@ -658,7 +664,7 @@ class GradeReportExport {
     final averageEnd = bodyStyle(false, name: true, average: true,
         outerRight: true, mergedEnd: true);
     xls.CellStyle exemptStyle({bool outer = false, bool middle = false, bool end = false}) => xls.CellStyle(
-      bold: true, fontSize: 11,
+      bold: true, fontSize: 12, fontFamily: 'Arial',
       fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FF176534'),
       backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : 'FFDDF4E1'),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -700,17 +706,20 @@ class GradeReportExport {
         if (design.showsAverage) horizontalSubjects ? 9 : 13,
       ];
       final widths = _fitColumns(preferredWidths, landscape);
-      final artworkWidth = (widths.fold<double>(0, (sum, width) => sum + width * 7 + 5) - 4)
-          .floor().clamp(100, 3000).toInt();
+      final columnEdges = <int>[0];
+      for (final width in widths) {
+        columnEdges.add(columnEdges.last + columnPixels(width));
+      }
+      final artworkWidth = math.max(1, columnEdges.last - 4);
       final artwork = frameArtwork == null ? null :
           _prepareArtwork(frameArtwork, design, artworkWidth, titleArtwork);
       final headerOffset = artwork == null ? 0 : 1;
       // Physical dimensions fit A4 without requiring print scaling.
-      final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 24.0;
-      final institutionHeight = artwork != null ? 49.0 : compact ? 46.0 : 58.0;
-      const stageHeight = 21.0, headingHeight = 20.0, principalHeight = 24.0;
-      final gradeHeight = horizontalSubjects ? 19.0 : 14.0;
-      final bodyFontSize = compact ? 10.0 : 11.0;
+      final titleHeight = titleArtwork != null && artwork != null ? 2.0 : 29.0;
+      final institutionHeight = artwork != null ? 58.0 : compact ? 54.0 : 62.0;
+      const stageHeight = 27.0, headingHeight = 25.0, principalHeight = 29.0;
+      final gradeHeight = horizontalSubjects ? 24.0 : 18.0;
+      final bodyFontSize = compact ? 12.0 : 13.0;
       // Rotate whole Arabic subject labels, not individual Arabic letters.
       // The tallest label determines header height, not a fixed row count.
       final measuredTermHeight = horizontalSubjects
@@ -719,7 +728,7 @@ class GradeReportExport {
               .clamp(60.0, 400.0).toDouble()
           : math.max(32.0, terms.asMap().entries.fold<double>(0.0,
               (height, term) => math.max(height,
-                _textHeight(term.value, _cellTextWidth(widths[term.key + 2]), 9.0, bold: true))) + 6.0);
+                _textHeight(term.value, _cellTextWidth(widths[term.key + 2]), 11.0, bold: true))) + 6.0);
       final termHeight = measuredTermHeight.ceilToDouble();
       // Full-width bands are prepared in their final proportions.
       final headerPixels = artwork?.headerHeight ?? 0;
@@ -744,10 +753,6 @@ class GradeReportExport {
         logoColumn = col;
         if (offset + widths[col] >= half) break;
         offset += widths[col];
-      }
-      final columnEdges = <int>[0];
-      for (final width in widths) {
-        columnEdges.add(columnEdges.last + (width * 7 + 5).round());
       }
       final centerX = columnEdges.last / 2;
       var emblemFirst = logoColumn;
@@ -833,12 +838,12 @@ class GradeReportExport {
         final emblemLeft = twoColumns ? 0 : columnEdges[emblemFirst];
         final emblemRight = twoColumns ? columnEdges.last : columnEdges[emblemLast + 1];
         if (twoColumns) {
-          final rightInfo = xls.CellStyle(bold: true, fontSize: 11,
+          final rightInfo = xls.CellStyle(bold: true, fontSize: 12, fontFamily: 'Arial',
             fontColorHex: xls.ExcelColor.fromHexString(design.ink),
             horizontalAlign: xls.HorizontalAlign.Right,
             verticalAlign: xls.VerticalAlign.Center,
             textWrapping: xls.TextWrapping.WrapText);
-          final leftInfo = xls.CellStyle(bold: true, fontSize: 11,
+          final leftInfo = xls.CellStyle(bold: true, fontSize: 12, fontFamily: 'Arial',
             fontColorHex: xls.ExcelColor.fromHexString(design.ink),
             horizontalAlign: xls.HorizontalAlign.Left,
             verticalAlign: xls.VerticalAlign.Center,
@@ -850,8 +855,8 @@ class GradeReportExport {
           span(institutionRow, emblemFirst, emblemLast, '', info);
           span(institutionRow, emblemLast + 1, headers.length - 1, schoolLines, info);
         }
-        final maxWidth = math.min(58, math.max(1, emblemRight - emblemLeft - 8));
-        final fitted = _fitImage(separateEmblem, maxWidth, 58);
+        final maxWidth = math.min(68, math.max(1, emblemRight - emblemLeft - 8));
+        final fitted = _fitImage(separateEmblem, maxWidth, 68);
         final x = ((emblemLeft + emblemRight - fitted.width) / 2).round();
         var anchorCol = 0;
         while (anchorCol < headers.length - 1 && columnEdges[anchorCol + 1] <= x) {
