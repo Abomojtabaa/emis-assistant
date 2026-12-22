@@ -682,6 +682,11 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
         horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
+      final studentNameStyle=xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:ExcelA4Layout.studentNameFontSize,
+        horizontalAlign:xls.HorizontalAlign.Center,
+        verticalAlign:xls.VerticalAlign.Center,
+        textWrapping:xls.TextWrapping.WrapText);
+      final studentNameIndex=columns.indexWhere((label)=>label=='اسم الطالب'||label=='الاسم الرباعي واللقب');
       for(var p=0;p<panels.length;p++){
         final selected=panels[p];
         final labels=[for(final c in selected) columns[c]];
@@ -704,8 +709,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
         for(var r=0;r<records.length;r++){
           final all=values(records[r]);
           final row=[for(final c in selected) all[c]];
-          for(var c=0;c<row.length;c++){put(r+2,c,row[c],normal);}
-          sheet.setRowHeight(r+2,ExcelA4Layout.rowHeight(row,widths));
+          for(var c=0;c<row.length;c++){put(r+2,c,row[c],selected[c]==studentNameIndex?studentNameStyle:normal);}
+          sheet.setRowHeight(r+2,ExcelA4Layout.rowHeight(row,widths,studentNameColumns: {selected.indexOf(studentNameIndex)}));
         }
       }
       final bytes=book.encode();
