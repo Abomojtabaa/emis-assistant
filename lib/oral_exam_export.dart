@@ -146,7 +146,7 @@ class OralExamExport {
     for (final report in reports) {
       final cols = headers(report);
       final landscape = landscapeFor(report);
-      final colWidths = ExcelA4Layout.fit(widths(report),landscape,margin:sideMargin/72);
+      final colWidths = ExcelA4Layout.fit(widths(report),landscape);
       // Excel pagination uses the new bold font; PDF pagination remains unchanged.
       final capacity=pageHeight(landscape)-2*verticalMargin-headerHeight-42-footerHeight-24;
       final chunks=<List<OralReportRow>>[];
@@ -165,12 +165,7 @@ class OralExamExport {
         final sheetName = 'كشف $serial';
         if (serial == 1) workbook.rename('Sheet1', sheetName);
         final sheet = workbook[sheetName];
-        sheet.isRTL = true;
-        sheet.pageSetup = xls.PageSetup(orientation: landscape ?
-          xls.PageOrientation.landscape : xls.PageOrientation.portrait,
-          paperSize: xls.PaperSize.a4, fitToPage: false, fitToWidth: 1, fitToHeight: 0);
-        sheet.pageMargins = xls.PageMargins(left: sideMargin/72, right: sideMargin/72,
-          top: verticalMargin/72, bottom: verticalMargin/72, header: 0.10, footer: 0.10);
+        ExcelA4Layout.apply(sheet,colWidths,landscape);
         xls.CellIndex at(int r, int c) =>
             xls.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r);
         void put(int r, int c, String value, xls.CellStyle style) {
@@ -182,9 +177,6 @@ class OralExamExport {
           sheet.merge(at(r,0), at(r,cols.length-1));
           put(r,0,value,info);
           sheet.setRowHeight(r,h);
-        }
-        for (var c=0;c<cols.length;c++) {
-          sheet.setColumnWidth(c,colWidths[c]);
         }
         span(0,'جمهورية العراق — وزارة التربية',17);
         var start = 1;
