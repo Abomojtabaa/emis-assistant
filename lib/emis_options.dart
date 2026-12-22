@@ -19,13 +19,21 @@ class EmisOptions {
   /// لا تُعرّف هذه الفئة أي قوائم خيارات ثابتة؛ الخيارات تأتي من المصدر الحي.
   /// Official teacher/employee catalogs copied from the EMIS web bundle
   /// index-DJdQRVYR.js (release referenced by TeacherFormPage-tPZYs2ka.js).
-  /// These are fixed UI catalogs, not API fallbacks.
+  /// Employment type additionally includes the current visible EMIS labels.
+  /// The six new text candidates are screenshot-backed, not verified payloads.
+  /// Live values take precedence over these candidates.
   static const Map<String, List<Map<String, dynamic>>> officialTeacherOptions = {
     'employmentType': [
       {'value': 'ملاك', 'displayName': 'ملاك', 'key': 'Permanent'},
       {'value': 'عقد', 'displayName': 'عقد', 'key': 'Contract'},
       {'value': 'محاضر مجاني', 'displayName': 'محاضر مجاني', 'key': 'FreeLecturer'},
       {'value': 'محاضر بآجر', 'displayName': 'محاضر بآجر', 'key': 'PaidLecturer'},
+      {'value': 'مكلف من خارج وزارة التربية (عقد)', 'displayName': 'مكلف من خارج وزارة التربية (عقد)', '_src': 'observedLabel'},
+      {'value': 'منسب من خارج وزارة التربية (عقد)', 'displayName': 'منسب من خارج وزارة التربية (عقد)', '_src': 'observedLabel'},
+      {'value': 'مكلف من خارج وزارة التربية (ملاك)', 'displayName': 'مكلف من خارج وزارة التربية (ملاك)', '_src': 'observedLabel'},
+      {'value': 'منسب من خارج وزارة التربية (ملاك)', 'displayName': 'منسب من خارج وزارة التربية (ملاك)', '_src': 'observedLabel'},
+      {'value': 'منسب إلى الكلية التربوية المفتوحة', 'displayName': 'منسب إلى الكلية التربوية المفتوحة', '_src': 'observedLabel'},
+      {'value': 'مكلف إلى الكلية التربوية المفتوحة', 'displayName': 'مكلف إلى الكلية التربوية المفتوحة', '_src': 'observedLabel'},
     ],
     'employeeCategory': [
       {'value': 'تدريسي', 'displayName': 'تدريسي', 'key': 'Teaching'},
@@ -471,7 +479,7 @@ class EmisOptions {
   ]);
 
   /// The former combined external assignment option was replaced by distinct
-  /// options in EMIS. Do not synthesize their submitted values from screenshots.
+  /// options in EMIS. Never synthesize numeric IDs or enum keys.
   static bool isLegacyEmploymentType(Object? raw) {
     final value = norm(raw);
     return const [
@@ -491,6 +499,39 @@ class EmisOptions {
       options.add(item);
     }
     return options;
+  }
+
+  /// Complete older cached catalogs with the current observed text choices.
+  /// The four legacy values are known text values. The six additional values
+  /// are provisional text candidates (not invented IDs); an authoritative
+  /// REST/Vue value with the same label always wins.
+  static List<Map<String, dynamic>> employmentTypeWithFallback(Iterable<dynamic> raw) {
+    final current = employmentTypeCatalog(raw);
+    final bundled = employmentTypeCatalog(officialTeacherOptions['employmentType'] ?? const []);
+    String labelKey(Map<String, dynamic> option) {
+      final label = norm(option['displayName']);
+      return label == norm('ملاك دائم') ? norm('ملاك') : label;
+    }
+    final result = <Map<String, dynamic>>[];
+    final usedLabels = <String>{};
+    final usedValues = <String>{};
+    void add(Map<String, dynamic> option) {
+      final label = labelKey(option);
+      final value = option['value'].toString();
+      if (usedLabels.contains(label) || usedValues.contains(value)) return;
+      usedLabels.add(label);
+      usedValues.add(value);
+      result.add({...option, if (label == norm('ملاك')) 'displayName': 'ملاك'});
+    }
+    // Retain the official visual order, selecting a real value before a
+    // provisional label candidate for every matching option.
+    for (final item in bundled) {
+      final matches = current.where((c) => labelKey(c) == labelKey(item)).toList();
+      final verified = matches.where((c) => c['_src'] != 'observedLabel').toList();
+      add(verified.isNotEmpty ? verified.first : matches.isNotEmpty ? matches.first : item);
+    }
+    for (final item in current) { add(item); }
+    return result;
   }
 
   static List<Map<String, dynamic>> mergeFieldLive(
