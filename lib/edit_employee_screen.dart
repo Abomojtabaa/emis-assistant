@@ -66,7 +66,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
 
   static const Map<String, String> _optionEndpoints = {
     'countryOfBirth': '/selectoption/بلد الولادة',
-    'nationality': '/selectoption/الجنسية',
+    'nationality': '/selectoption/بلد الولادة',
     'idType': '/selectoption/IdentificationType',
     'issuingCountry': '/selectoption/بلد الإصدار',
     'gender': '/selectoption/Gender',
@@ -228,7 +228,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
       final safe = EmisOptions.filterSelectableLiveOptions(raw);
       final unverified = raw.length - placeholders - safe.length;
       final existingCount = _options[entry.key]?.length ?? 0;
-      final merged = EmisOptions.mergeLive(
+      final merged = EmisOptions.mergeFieldLive(entry.key,
         _options[entry.key] ?? const <Map<String, dynamic>>[],
         safe,
       );
@@ -246,6 +246,9 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
         changed = true;
       }
     }
+    _options['nationality'] = EmisOptions.nationalityCatalog(
+      _options['nationality'] ?? const [], _options['countryOfBirth'] ?? const [],
+    );
     unawaited(AppCore.mergeLiveDropdownOptions(safeIncoming));
     if (changed && mounted) setState(() {});
   }
@@ -287,6 +290,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
     bool changed = false;
     for (final entry in values.entries) {
       final key = entry.key;
+      if (key == 'nationality') continue;
       final value = entry.value;
 
       dynamic currentValue;
@@ -2059,6 +2063,10 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
 
   Future<void> _saveEmployeeData() async {
     if (_employeeData == null) return;
+    if (EmisOptions.isNationalityClassification(_employeeData!['nationality'])) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
+      return;
+    }
     setState(() => _isSaving = true);
 
     try {
