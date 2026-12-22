@@ -47,12 +47,19 @@ class StudentGenderPolicy {
         if (result != StudentSchoolGender.unknown) return result;
       }
       final gender = raw['gender'] ?? raw['Gender'];
-      if (gender is Map) {
-        final result = schoolTypeFromResponse(gender);
+      // Only explicit gender fields or a gender option's own value are used.
+      // A generic root id may be the school id and must never classify a school.
+      for (final label in [raw['genderName'], raw['genderDisplayName']]) {
+        final result = schoolType(label);
         if (result != StudentSchoolGender.unknown) return result;
       }
-      for (final value in [gender, raw['genderName'], raw['genderDisplayName'], raw['displayName'], raw['value'], raw['id']]) {
-        final result = schoolType(value);
+      if (gender is Map) {
+        for (final value in [gender['displayName'], gender['name'], gender['label'], gender['value'], gender['id'], gender['code']]) {
+          final result = schoolType(value);
+          if (result != StudentSchoolGender.unknown) return result;
+        }
+      } else {
+        final result = schoolType(gender);
         if (result != StudentSchoolGender.unknown) return result;
       }
       return StudentSchoolGender.unknown;
