@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 
 import 'app_core.dart';
 import 'emis_file_storage.dart';
+import 'excel_a4_layout.dart';
 import 'student_name_formatter.dart';
 
 /// Print-ready workbook styles. All use the same grade and exemption rules.
@@ -387,8 +388,7 @@ class GradeReportExport {
   // narrow column (which creates extra wrapped lines and excess page breaks).
   // OOXML stored column widths include padding. Convert once using the
   // standard Calibri 11 maximum digit width (7px at 96dpi).
-  static int columnPixels(double excelWidth) =>
-      math.max(1, (excelWidth * 7 + 0.5).floor());
+  static int columnPixels(double excelWidth) => ExcelA4Layout.columnPixels(excelWidth);
 
   static double _cellTextWidth(double excelWidth) =>
       math.max(12.0, columnPixels(excelWidth) * 0.75 - 7);
@@ -496,21 +496,13 @@ class GradeReportExport {
   static const _sideMargin = 0.14;
   static const _verticalMargin = 0.22;
   static const _headerFooterMargin = 0.10;
-  static double _printableWidth(bool landscape) =>
-      (landscape ? 841.89 : 595.28) - 2 * _sideMargin * 72 - 20;
   static double _printableHeight(bool landscape) =>
       (landscape ? 595.28 : 841.89) - 2 * _verticalMargin * 72 - 28;
 
   // Same column units as drawings and text measurements; reserve one pixel
   // per column for rounding and use the additional A4 safety margins above.
   static List<double> _fitColumns(List<double> preferred, bool landscape) {
-    final available = (_printableWidth(landscape) / 0.75 - preferred.length) / 7;
-    final total = preferred.fold<double>(0, (sum, width) => sum + width);
-    if (available <= 0 || total <= 0) {
-      throw StateError('عدد الأعمدة أكبر من مساحة ورقة A4.');
-    }
-    final fitted = preferred.map((width) =>
-        (width * available / total * 100).floorToDouble() / 100).toList();
+    final fitted = ExcelA4Layout.fit(preferred, landscape, margin: _sideMargin);
     if (fitted.any((width) => width < 2.7)) {
       throw StateError('عدد الأعمدة كبير جداً لورقة A4. قلل الفصول أو المواد المختارة.');
     }
