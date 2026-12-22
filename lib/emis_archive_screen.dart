@@ -17,6 +17,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'app_core.dart';
 import 'emis_options.dart';
 import 'emis_file_storage.dart';
+import 'excel_a4_layout.dart';
 
 enum EmisArchiveType { students, teachers, employees }
 enum _StudentArchiveScope { section, stage, school }
@@ -745,36 +746,56 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
       final detailed = await _loadAllDetails(selected, strict: true);
       if (!mounted) return;
       final book = xls.Excel.createExcel();
-      book.rename('Sheet1', _entityLabel);
-      final sheet = book[_entityLabel];
-      sheet.isRTL = true;
-      final style = xls.CellStyle(bold: true, fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
-          backgroundColorHex: xls.ExcelColor.fromHexString('FF168FC2'),
-          textWrapping: xls.TextWrapping.WrapText);
       final fields = detailed.map(_employeeExcelFields).toList();
-      for (var col = 0; col < fields.first.length; col++) {
-        final cell = sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0));
-        cell.value = xls.TextCellValue(fields.first[col].label);
-        cell.cellStyle = style;
-        sheet.setColumnWidth(col, 24);
-      }
-      sheet.setRowHeight(0, 36);
-      for (var row = 0; row < fields.length; row++) {
-        for (var col = 0; col < fields[row].length; col++) {
-          sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row + 1))
-              .value = xls.TextCellValue(fields[row][col].value);
+      if(fields.isEmpty) throw StateError('لا توجد بيانات للتصدير');
+      // Add repeatable identity columns without dropping any archive field.
+      final labels = ['ت','الاسم الكامل',...fields.first.map((f)=>f.label)];
+      final weights = [for(var i=0;i<labels.length;i++) ExcelA4Layout.weightFor(labels[i],i)];
+      const landscape = true;
+      final panels = ExcelA4Layout.panels(weights,landscape);
+      final style = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+        fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
+        backgroundColorHex:xls.ExcelColor.fromHexString('FF168FC2'),
+        horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
+        textWrapping:xls.TextWrapping.WrapText);
+      final body = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+        horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
+        textWrapping:xls.TextWrapping.WrapText);
+      for(var p=0;p<panels.length;p++) {
+        final selected=panels[p];
+        final cols=[for(final c in selected) labels[c]];
+        final widths=ExcelA4Layout.fit([for(final c in selected) weights[c]],landscape);
+        final sheetName=panels.length==1?_entityLabel:'$_entityLabel ${p+1}';
+        if(p==0) book.rename('Sheet1',sheetName);
+        final sheet=book[sheetName];
+        ExcelA4Layout.apply(sheet,widths,landscape);
+        void put(int row,int col,String value,xls.CellStyle cellStyle) {
+          final cell=sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:col,rowIndex:row));
+          cell.value=xls.TextCellValue(value);
+          cell.cellStyle=cellStyle;
         }
-        if (mounted) setState(() {
-          _progress = .5 + .45 * (row + 1) / fields.length;
-          _status = 'إنشاء ملف Excel: ${row + 1} / ${fields.length}';
-        });
+        for(var c=0;c<cols.length;c++) {put(0,c,cols[c],style);}
+        sheet.setRowHeight(0,ExcelA4Layout.rowHeight(cols,widths,minimum:42));
+        sheet.frozenRows=1;
+        for(var row=0;row<fields.length;row++) {
+          final fullName=[for(final i in [0,1,2,3,4]) fields[row][i].value]
+            .where((v)=>v.trim().isNotEmpty).join(' ');
+          final allValues=['${row+1}',fullName,...fields[row].map((f)=>f.value)];
+          final values=[for(final c in selected) allValues[c]];
+          for(var c=0;c<values.length;c++) {put(row+1,c,values[c],body);}
+          sheet.setRowHeight(row+1,ExcelA4Layout.rowHeight(values,widths));
+          if(mounted) setState(() {
+            _progress=.5+.45*(p+(row+1)/fields.length)/panels.length;
+            _status='إنشاء الجزء ${p+1} / ${panels.length}: ${row+1} / ${fields.length}';
+          });
+        }
       }
       final bytes = book.encode();
       if (bytes == null) throw Exception('تعذر إنشاء ملف Excel');
       final saved = await EmisFileStorage.saveBytes(
         dialogTitle: 'اختر مكان حفظ ملف Excel',
         fileName: 'EMIS_Archive_${_entityLabel}_${DateTime.now().millisecondsSinceEpoch}.xlsx',
-        bytes: Uint8List.fromList(bytes),
+        bytes: EmisFileStorage.ensureRtlWorkbook(bytes),
       );
       if (saved == null || saved.trim().isEmpty) {
         _toast('تم إلغاء حفظ ملف Excel.', false);
