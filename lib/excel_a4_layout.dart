@@ -6,6 +6,7 @@ import 'package:excel_community/excel_community.dart' as xls;
 class ExcelA4Layout {
   ExcelA4Layout._();
 
+  static const int studentNameFontSize = 14;
   static const sideMargin = 0.14;
   static const verticalMargin = 0.22;
   static const headerFooterMargin = 0.10;
@@ -88,13 +89,15 @@ class ExcelA4Layout {
   }
 
   static double rowHeight(List<String> values, List<double> widths,
-      {double minimum = 29, double fontSize = 12}) {
+      {double minimum = 29, double fontSize = 12,
+      Set<int> studentNameColumns = const <int>{}}) {
     var height = minimum;
     for (var i=0; i<values.length; i++) {
-      final capacity = math.max(1,(columnPixels(widths[i])*0.75/(fontSize*0.72)).floor());
+      final size = studentNameColumns.contains(i) ? studentNameFontSize.toDouble() : fontSize;
+      final capacity = math.max(1,(columnPixels(widths[i])*0.75/(size*0.72)).floor());
       final lines = values[i].split('\n').fold<int>(0,(n,line)=>
           n+math.max(1,(line.length/capacity).ceil()));
-      height = math.max(height,lines*fontSize*1.42+7);
+      height = math.max(height,lines*size*1.42+7);
     }
     return height.clamp(minimum,409.0).toDouble();
   }
