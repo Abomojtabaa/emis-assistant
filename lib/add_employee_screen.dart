@@ -1564,7 +1564,9 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
   }
 
   List<dynamic> _values(String key) {
-    final raw = options[key] ?? <dynamic>[];
+    final raw = key == 'employmentType'
+        ? EmisOptions.employmentTypeWithFallback(options[key] ?? const [])
+        : (options[key] ?? <Map<String, dynamic>>[]);
     final unique = <Map<String, dynamic>>[];
 
     for (final item in raw) {

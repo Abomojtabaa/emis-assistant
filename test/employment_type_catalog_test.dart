@@ -69,6 +69,18 @@ void main() {
     ]);
     expect(result.single['value'], 'verified-value');
   });
+  test('display fallback restores all ten after a four-option live capture', () {
+    final partial = [
+      for (var i = 0; i < 4; i++)
+        {'value': 'verified-$i', 'displayName': labels[i], '_src': 'vue'},
+    ];
+    final display = EmisOptions.employmentTypeWithFallback(partial);
+    expect(display.map((e) => e['displayName']).toList(), labels);
+    expect(display.take(4).map((e) => e['value']).toList(),
+        partial.map((e) => e['value']).toList());
+    expect(EmisOptions.officialOptionsForEmploymentType('ملاك')
+        .map((e) => e['displayName']).toList(), ['موظف', 'معلم']);
+  });
   test('employment type and employment status remain distinct aliases', () {
     expect(EmisOptions.resolveFieldKey('نوع التعيين', EmisOptions.dropdownFieldAliases), 'employmentType');
     expect(EmisOptions.resolveFieldKey('الحالة الوظيفية', EmisOptions.dropdownFieldAliases), 'employmentStatus');

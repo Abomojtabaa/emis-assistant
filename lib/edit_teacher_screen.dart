@@ -969,7 +969,9 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
     required bool isDark,
     required Color textColor,
   }) {
-    final rawItems = _options[key] ?? const <Map<String, dynamic>>[];
+    final rawItems = key == 'employmentType'
+        ? EmisOptions.employmentTypeWithFallback(_options[key] ?? const [])
+        : (_options[key] ?? const <Map<String, dynamic>>[]);
     final value = owner[key];
 
     final uniqueItems = <Map<String, dynamic>>[];
