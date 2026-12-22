@@ -499,7 +499,13 @@ class EmisOptions {
     if (field == 'employmentType') {
       final current = employmentTypeCatalog(existing);
       final live = employmentTypeCatalog(filterSelectableLiveOptions(incoming));
-      return live.isEmpty ? current : employmentTypeCatalog(mergeLive(current, live));
+      if (live.isEmpty) return current;
+      // The visible official catalog contains ten entries. Never replace a
+      // richer catalog with a shorter capture (filtered/virtualized popup).
+      final complete = live.length >= 10 && live.length >= current.length;
+      return employmentTypeCatalog(mergeLive(current, [
+        for (final item in live) {...item, if (!complete) '_complete': false},
+      ]));
     }
     if (field != 'nationality') return mergeLive(existing, incoming);
     final current = nationalityOptions(existing);
