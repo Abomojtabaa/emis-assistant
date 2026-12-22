@@ -317,7 +317,7 @@ class AppCore {
       );
       if (fallback.isNotEmpty) result['classification'] = fallback;
     }
-    result['employmentType'] = EmisOptions.employmentTypeCatalog(result['employmentType'] ?? const []);
+    result['employmentType'] = EmisOptions.employmentTypeWithFallback(result['employmentType'] ?? const []);
     result['nationality'] = EmisOptions.nationalityCatalog(
       result['nationality'] ?? const [], result['countryOfBirth'] ?? const [],
     );
@@ -326,8 +326,7 @@ class AppCore {
 
   static List<Map<String, dynamic>> getTeacherDropdownOptions(String key) {
     if (key == 'employmentType') {
-      final live = EmisOptions.employmentTypeCatalog(cachedTeacherDropdownOptions[key] ?? const []);
-      return live.isNotEmpty ? live : EmisOptions.employmentTypeCatalog(EmisOptions.officialTeacherOptions[key] ?? const []);
+      return EmisOptions.employmentTypeWithFallback(cachedTeacherDropdownOptions[key] ?? const []);
     }
     if (key == 'nationality') {
       return EmisOptions.nationalityCatalog(
