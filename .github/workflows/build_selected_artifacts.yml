@@ -8,12 +8,13 @@ on:
         required: true
         type: choice
         options:
+          - V31
           - v30
           - v28.2
           - v28.1
           - v28
           - main
-        default: v30
+        default: V31
       build_apk:
         description: "إنشاء ملف Android APK"
         required: false
@@ -58,8 +59,8 @@ jobs:
             echo "ERROR: اختر ملفاً واحداً على الأقل قبل بدء البناء."
             exit 1
           fi
-          if [[ "$SOURCE_BRANCH" != "v30" && "$SOURCE_BRANCH" != "v28.2" && "$SOURCE_BRANCH" != "v28.1" && "$SOURCE_BRANCH" != "v28" && "$SOURCE_BRANCH" != "main" ]]; then
-            echo "ERROR: اختر فرعاً صالحاً: v30 أو v28.2 أو v28.1 أو v28 أو main."
+          if [[ "$SOURCE_BRANCH" != "V31" && "$SOURCE_BRANCH" != "v30" && "$SOURCE_BRANCH" != "v28.2" && "$SOURCE_BRANCH" != "v28.1" && "$SOURCE_BRANCH" != "v28" && "$SOURCE_BRANCH" != "main" ]]; then
+            echo "ERROR: اختر فرعاً صالحاً: V31 أو v30 أو v28.2 أو v28.1 أو v28 أو main."
             exit 1
           fi
           echo "Selected outputs: APK=$BUILD_APK AAB=$BUILD_AAB IPA=$BUILD_IPA EXE=$BUILD_EXE"
@@ -496,6 +497,13 @@ jobs:
           flutter pub get
           if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
 
+      - name: Exclude guest-only content from V31 Windows build
+        if: ${{ inputs.source_branch == 'V31' }}
+        shell: pwsh
+        run: |
+          python scripts/prepare_windows_no_guest.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guest exclusion failed.' }
+
       - name: Build Windows application
         shell: pwsh
         run: |
@@ -504,7 +512,11 @@ jobs:
           # scoped to the Windows build until the plugin is upgraded.
           $env:CXXFLAGS = '-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
           Write-Host "Using CXXFLAGS=$env:CXXFLAGS"
-          flutter build windows --release --verbose
+          if ('${{ inputs.source_branch }}' -eq 'V31') {
+            flutter build windows --release --verbose --dart-define=EMIS_ENABLE_GUEST=false
+          } else {
+            flutter build windows --release --verbose
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows build failed.' }
 
       - name: Verify architecture and runtime files
@@ -532,6 +544,10 @@ jobs:
           $pluginDlls = Get-ChildItem $releaseDir -Filter '*.dll' -File
           if (-not ($pluginDlls | Where-Object { $_.Name -match 'webview' })) {
             throw 'The Windows WebView plugin DLL was not packaged.'
+          }
+          if ('${{ inputs.source_branch }}' -eq 'V31') {
+            python scripts/prepare_windows_no_guest.py --verify-release "$releaseDir"
+            if ($LASTEXITCODE -ne 0) { throw 'Guest exclusion verification failed.' }
           }
           Write-Host "Verified $arch executable and $($pluginDlls.Count) DLL files."
 
