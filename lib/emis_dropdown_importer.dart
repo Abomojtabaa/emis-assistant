@@ -199,6 +199,11 @@ class EmisDropdownImporter {
 
     // getemployeesoptions contains the employee/teacher catalog arrays.
     for (final entry in catalogOptions.entries) {
+      if (entry.key == 'employmentType') {
+        final current = EmisOptions.employmentTypeCatalog(entry.value);
+        if (current.isNotEmpty) loaded[entry.key] = current;
+        continue;
+      }
       loaded[entry.key] = EmisOptions.mergeCatalogs(<Iterable<dynamic>>[
         entry.value,
         loaded[entry.key] ?? const <Map<String, dynamic>>[],
@@ -217,6 +222,11 @@ class EmisDropdownImporter {
     // Merge the official bundled catalogs as fallback values, without
     // replacing options already returned by EMIS.
     for (final entry in EmisOptions.officialTeacherOptions.entries) {
+      if (entry.key == 'employmentType') {
+        final current = EmisOptions.employmentTypeCatalog(loaded[entry.key] ?? const []);
+        loaded[entry.key] = current.isNotEmpty ? current : EmisOptions.employmentTypeCatalog(entry.value);
+        continue;
+      }
       loaded[entry.key] = EmisOptions.mergeCatalogs(<Iterable<dynamic>>[
         loaded[entry.key] ?? const <Map<String, dynamic>>[],
         entry.value,
