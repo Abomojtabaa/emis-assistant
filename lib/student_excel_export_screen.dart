@@ -364,30 +364,52 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
     book.rename('Sheet1', 'الطلاب');
     final sheet = book['الطلاب'];
     sheet.isRTL = true;
-    sheet.pageSetup = xls.PageSetup(orientation: _orientation, paperSize: xls.PaperSize.a4, fitToPage: true, fitToWidth: _columns().length > 12 ? 0 : 1, fitToHeight: 0);
     sheet.pageMargins = xls.PageMargins(left: 0.25, right: 0.25, top: 0.45, bottom: 0.45, header: 0.2, footer: 0.2);
     final cols = _columns();
-    final title = xls.CellStyle(bold: true, fontSize: 16, fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'), backgroundColorHex: xls.ExcelColor.fromHexString('FF312E81'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
-    final info = xls.CellStyle(bold: true, fontSize: 10, fontColorHex: xls.ExcelColor.fromHexString('FF334155'), backgroundColorHex: xls.ExcelColor.fromHexString('FFEEF2FF'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center);
-    final head = xls.CellStyle(bold: true, fontSize: 10, fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'), backgroundColorHex: xls.ExcelColor.fromHexString('FF4F46E5'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
-    final normal = xls.CellStyle(fontSize: 9, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
-    final alternate = xls.CellStyle(fontSize: 9, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), backgroundColorHex: xls.ExcelColor.fromHexString('FFF8FAFC'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
+    // Keep the body readable instead of letting Excel shrink wide sheets.
+    // Large/all-field exports remain full-size and can span horizontal pages.
+    final preferredWidths = <double>[
+      for (final label in cols)
+        label == 'ت' ? 5.0 : label == 'الصورة' ? 12.0 :
+        label == 'اسم الطالب' || label == 'الاسم الرباعي واللقب' ? 33.0 :
+        label == 'العنوان' || label == 'اسم الأم الثلاثي' ? 27.0 :
+        label.length > 22 ? 23.0 : 16.0,
+    ];
+    final availablePixels = ((_orientation == xls.PageOrientation.landscape
+        ? 841.89 : 595.28) - 36.0 - 12.0) / 0.75;
+    final preferredPixels = preferredWidths.fold<double>(0, (a, b) => a + b * 7 + 5);
+    final ratio = math.min(1.0, (availablePixels - cols.length * 5) /
+        preferredWidths.fold<double>(0, (a, b) => a + b * 7));
+    final fitSinglePage = cols.length <= 12 && (preferredPixels <= availablePixels || ratio >= 0.78);
+    final widths = [
+      for (final width in preferredWidths)
+        fitSinglePage && ratio > 0 ? (width * ratio * 100).floorToDouble() / 100 : width,
+    ];
+    sheet.pageSetup = xls.PageSetup(
+      orientation: _orientation, paperSize: xls.PaperSize.a4,
+      fitToPage: fitSinglePage, fitToWidth: fitSinglePage ? 1 : 0, fitToHeight: 0,
+    );
+    final title = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 18, fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'), backgroundColorHex: xls.ExcelColor.fromHexString('FF312E81'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
+    final info = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FF334155'), backgroundColorHex: xls.ExcelColor.fromHexString('FFEEF2FF'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center);
+    final head = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'), backgroundColorHex: xls.ExcelColor.fromHexString('FF4F46E5'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
+    final normal = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
+    final alternate = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), backgroundColorHex: xls.ExcelColor.fromHexString('FFF8FAFC'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
     void put(int r,int c,String value,xls.CellStyle style) {
       final cell = sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:c,rowIndex:r));
       cell.value = xls.TextCellValue(value);
       cell.cellStyle = style;
     }
     sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:0),xls.CellIndex.indexByColumnRow(columnIndex:cols.length-1,rowIndex:0));
-    put(0,0,'كشف بيانات الطلاب',title); sheet.setRowHeight(0,34);
+    put(0,0,'كشف بيانات الطلاب',title); sheet.setRowHeight(0,38);
     sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:1),xls.CellIndex.indexByColumnRow(columnIndex:cols.length-1,rowIndex:1));
-    put(1,0,group,info); sheet.setRowHeight(1,24);
+    put(1,0,group,info); sheet.setRowHeight(1,28);
     sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:2),xls.CellIndex.indexByColumnRow(columnIndex:cols.length-1,rowIndex:2));
-    put(2,0,'عدد الطلاب: ${rows.length}    |    تاريخ التصدير: ${DateTime.now().toIso8601String().substring(0,10)}',info); sheet.setRowHeight(2,22);
+    put(2,0,'عدد الطلاب: ${rows.length}    |    تاريخ التصدير: ${DateTime.now().toIso8601String().substring(0,10)}',info); sheet.setRowHeight(2,26);
     for (var c=0;c<cols.length;c++) {
       put(3,c,cols[c],head);
-      sheet.setColumnWidth(c, cols[c] == 'ت' ? 7 : cols[c] == 'الصورة' ? 14 : cols[c] == 'اسم الطالب' || cols[c] == 'الاسم الرباعي واللقب' || cols[c] == 'العنوان' || cols[c].length > 22 ? 30 : 22);
+      sheet.setColumnWidth(c, widths[c]);
     }
-    sheet.setRowHeight(3,28); sheet.frozenRows = 4;
+    sheet.setRowHeight(3,42); sheet.frozenRows = 4;
     final photoBytes = List<Uint8List?>.filled(rows.length, null);
     if (_photos) {
       var nextPhoto = 0;
@@ -428,7 +450,17 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
       if (_welfare) put(row,c++,_welfareOf(s),style);
       if (_economic) put(row,c++,_values.lookup('economicLevel', s['economicLevel']),style);
       for (final field in _extraFields) { put(row,c++,_values.read(field,s),style); }
-      sheet.setRowHeight(row,_photos?54:25);
+      // Estimate wrapping at the actual allocated width, preserving long names
+      // and addresses without clipping larger bold Arabic text.
+      double height = _photos ? 58 : 29;
+      for (var j = 0; j < cols.length; j++) {
+        if (cols[j] == 'الصورة') continue;
+        final value = sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:j,rowIndex:row)).value?.toString() ?? '';
+        final capacity = math.max(1, (widths[j] * 0.85).floor());
+        final lines = value.split('\n').fold<int>(0, (n, line) => n + math.max(1, (line.length / capacity).ceil()));
+        height = math.max(height, lines * 17.0 + 7);
+      }
+      sheet.setRowHeight(row,height.clamp(29.0, 409.0).toDouble());
       if (mounted && i%8==0) setState(() { _progress=0.48+(i+1)/rows.length*0.47; _status='إنشاء الملف: ${i+1} / ${rows.length}'; });
     }
     final bytes=book.encode();
@@ -955,7 +987,7 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
           _card(dark,'إعدادات ورقة A4',Icons.print_outlined,[
             SegmentedButton<xls.PageOrientation>(segments:const[ButtonSegment(value:xls.PageOrientation.portrait,label:Text('عمودي'),icon:Icon(Icons.stay_current_portrait)),ButtonSegment(value:xls.PageOrientation.landscape,label:Text('أفقي'),icon:Icon(Icons.stay_current_landscape))],selected:{_orientation},onSelectionChanged:_exporting?null:(v)=>setState(()=>_orientation=v.first)),
             const SizedBox(height:7),
-            Text('حجم الورق A4، واتجاه ورقة Excel من اليمين إلى اليسار، مع ضبط عرض الأعمدة للطباعة.',style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
+            Text('حجم الورق A4، واتجاه ورقة Excel من اليمين إلى اليسار، مع ضبط عرض الأعمدة للطباعة. عند اختيار حقول كثيرة يمتد الكشف على عدة صفحات بدلاً من تصغير الخط.',style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
           ]),
           if(_exporting)...[LinearProgressIndicator(value:_progress==0?null:_progress,minHeight:7,borderRadius:BorderRadius.circular(10)),const SizedBox(height:7),Text(_status,textAlign:TextAlign.center,style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12,fontWeight:FontWeight.w700)),const SizedBox(height:8)],
           SizedBox(
