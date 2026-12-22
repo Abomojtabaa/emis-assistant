@@ -622,7 +622,7 @@ class GradeReportExport {
         borderColorHex: xls.ExcelColor.fromHexString(design.border),
       );
       return xls.CellStyle(
-        bold: true, fontSize: compact ? 12 : 13, fontFamily: 'Arial',
+        bold: true, fontSize: name && !average ? ExcelA4Layout.studentNameFontSize : (compact ? 12 : 13), fontFamily: 'Arial',
         fontColorHex: xls.ExcelColor.fromHexString(design.ink),
         backgroundColorHex: xls.ExcelColor.fromHexString(
           average || (name && design == GradeReportDesign.cards) ||
@@ -946,7 +946,7 @@ class GradeReportExport {
         final student = students[i];
         final displayName = student.name;
         final nameHeight = _textHeight(displayName, _cellTextWidth(widths.first),
-            bodyFontSize, bold: true) + 5;
+            ExcelA4Layout.studentNameFontSize.toDouble(), bold: true) + 5;
         final rowHeights = horizontalSubjects
             ? <double>[math.max(gradeHeight, nameHeight)]
             : List<double>.from(subjectRowHeights);
