@@ -198,6 +198,7 @@ void main() {
     for (final design in GradeReportDesign.values) {
       final bytes = GradeReportExport.workbook([group], ['معدل النصف الأول'], design: design);
       final sheet = xls.Excel.decodeBytes(bytes)['الأول المتوسط - أ'];
+      expect(sheet.cell(xls.CellIndex.indexByString('A6')).cellStyle!.fontSize, 14, reason: design.name);
       for (final cell in [sheet.cell(xls.CellIndex.indexByString('A6')),
                            sheet.cell(xls.CellIndex.indexByString('C6'))]) {
         final style = cell.cellStyle!;
