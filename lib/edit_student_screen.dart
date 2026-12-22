@@ -7,6 +7,7 @@ import 'platform_permissions.dart';
 
 import 'selfie_background_remover.dart';
 import 'app_core.dart';
+import 'student_gender_policy.dart';
 import 'national_id_form_import.dart';
 import 'national_id_nfc_test_screen.dart';
 import 'emis_loading_log.dart';
@@ -69,15 +70,10 @@ class _EditStudentScreenState extends State<EditStudentScreen>
   // متغير تفعيل قسم هوية الأب في شاشة التعديل
   bool _includeFatherId = false;
 
-  // جنس المدرسة كما يرد من واجهة EMIS الرسمية (1 ذكر، 2 أنثى).
-  int? _schoolGender;
+  StudentSchoolGender _schoolGender = StudentSchoolGender.unknown;
 
-  bool get _genderRequiresExceptionReason {
-    final selectedGender = int.tryParse(_studentData?['gender']?.toString() ?? '');
-    return _schoolGender != null &&
-        selectedGender != null &&
-        selectedGender != _schoolGender;
-  }
+  bool get _genderRequiresExceptionReason => StudentGenderPolicy.requiresException(
+      _schoolGender, StudentGenderPolicy.studentCode(_studentData?['gender']));
 
   late final AnimationController _ambientController;
 
@@ -308,6 +304,10 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     for (final entry in incoming.entries) {
       if (entry.value.isEmpty) continue;
       accepted[entry.key] = entry.value;
+      if (entry.key == 'gender') {
+        _options[entry.key] = StudentGenderPolicy.studentOptions(entry.value);
+        continue;
+      }
       _options[entry.key] = EmisOptions.mergeLive(
         _options[entry.key] ?? const <Map<String, dynamic>>[],
         entry.value,
@@ -332,6 +332,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     bool changed = false;
     for (final entry in values.entries) {
       final key = entry.key;
+      if (key == 'gender' || key == 'genderExceptionReason') continue;
       if (_fatherNfcLocal && ['fatherIdentification', 'fathersGrandFatherName', 'fatherNationalId', 'fatherIdNumber', 'fatherIdType', 'fatherIssuingCountry'].contains(key)) continue;
       if (data.containsKey(key)) {
         final next = _liveCoerce(data[key], entry.value);
@@ -371,6 +372,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
   }
 
   Future<void> _loadSchoolGender(dynamic schoolId) async {
+    _schoolGender = StudentSchoolGender.unknown;
     final id = schoolId?.toString().trim() ?? '';
     if (id.isEmpty) return;
     try {
@@ -380,14 +382,13 @@ class _EditStudentScreenState extends State<EditStudentScreen>
           'Authorization': widget.token,
           'Accept': 'application/json',
         },
-      );
-      if (response.statusCode != 200) return;
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is Map) {
-        _schoolGender = int.tryParse(decoded['gender']?.toString() ?? '');
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        _schoolGender = StudentGenderPolicy.schoolTypeFromResponse(jsonDecode(utf8.decode(response.bodyBytes)));
       }
-    } catch (e) {
-      debugPrint('تعذر جلب جنس المدرسة من EMIS: $e');
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=edit_student; schoolType=${_schoolGender.name}; lookupHttp=${response.statusCode}'));
+    } catch (_) {
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=edit_student; schoolType=unknown; lookup=failed'));
     }
   }
 
@@ -405,6 +406,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         throw Exception('HTTP ${response.statusCode}');
       final student = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
       await _loadSchoolGender(student['schoolId']);
+      student['gender'] = StudentGenderPolicy.studentCode(student['gender']);
       student['genderExceptionReason'] ??= '';
       await AppCore.loadTeacherDropdownOptions(
         student['schoolId']?.toString() ?? '',
@@ -412,6 +414,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       _options
         ..clear()
         ..addAll(AppCore.getDropdownCatalogSnapshot());
+      _options['gender'] = StudentGenderPolicy.studentOptions(_options['gender']);
       unawaited(EmisLoadingLog.recordDropdownSnapshot(screen: 'edit_student', options: _options));
 
       if (AppCore.cachedAvailableStages.isNotEmpty) {
@@ -1010,7 +1013,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         onChanged: (newValue) async {
           setState(() {
             final oldCountry = owner['issuingCountry']?.toString().trim() ?? '';
-            owner[key] = newValue;
+            owner[key] = key == 'gender' ? StudentGenderPolicy.studentCode(newValue) : newValue;
             if (key == 'issuingCountry' && oldCountry != (newValue?.toString() ?? '')) {
               final nextCountry = newValue?.toString() ?? '';
               if (oldCountry.isNotEmpty || (nextCountry != 'العراق' && owner['idType']?.toString() != '16')) {
@@ -1028,9 +1031,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
                 owner['idType'] = null;
               }
             }
-            if (key == 'gender' &&
-                _schoolGender != null &&
-                int.tryParse(newValue?.toString() ?? '') == _schoolGender) {
+            if (key == 'gender' && !_genderRequiresExceptionReason) {
               owner['genderExceptionReason'] = '';
             }
             if (key == 'stageId') owner['classRoomId'] = null;
@@ -2529,6 +2530,13 @@ class _EditStudentScreenState extends State<EditStudentScreen>
 
   Future<void> _saveStudentData() async {
     if (_studentData == null || _fatherNfcImporting || _isSaving) return;
+    final gender = StudentGenderPolicy.studentCode(_studentData!['gender']);
+    if (gender == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('يرجى اختيار جنس الطالب (ذكر أو أنثى)'), backgroundColor: Colors.red,
+      ));
+      return;
+    }
     for (final key in ['identification', if (_includeFatherId) 'fatherIdentification']) {
       final doc = _studentData![key];
       final country = doc is Map ? (doc['issuingCountry']?.toString().trim() ?? '') : '';
@@ -2548,9 +2556,9 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       );
       return;
     }
-    if (!_genderRequiresExceptionReason) {
-      _studentData!['genderExceptionReason'] = null;
-    }
+    final genderException = _genderRequiresExceptionReason
+        ? _studentData!['genderExceptionReason']?.toString().trim()
+        : null;
     setState(() => _isSaving = true);
 
     try {
@@ -2572,6 +2580,8 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       }
 
       final studentPayload = Map<String, dynamic>.from(_studentData!);
+      studentPayload['gender'] = gender;
+      studentPayload['genderExceptionReason'] = genderException;
       String? dateOnly(dynamic value) {
         if (value == null) return null;
         final raw = value.toString().trim();
@@ -2640,6 +2650,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         body: jsonEncode(studentPayload),
       );
 
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=edit_student; schoolType=${_schoolGender.name}; studentGenderValid=true; exceptionProvided=${genderException != null}; saveHttp=${response.statusCode}'));
       if (!mounted) return;
 
       if (response.statusCode == 200 || response.statusCode == 204) {
@@ -2653,9 +2664,12 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         _pickedImage = null;
         Navigator.pop(context, true);
       } else {
+        dynamic decoded;
+        try { decoded = jsonDecode(utf8.decode(response.bodyBytes)); } catch (_) {}
+        final message = StudentGenderPolicy.serverMessage(decoded) ?? 'HTTP ${response.statusCode}';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('فشل الحفظ (HTTP ${response.statusCode})'),
+            content: Text('رفض EMIS الحفظ: $message'),
             backgroundColor: Colors.red,
           ),
         );
