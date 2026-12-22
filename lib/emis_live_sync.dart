@@ -1247,7 +1247,8 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
       optTimer = setTimeout(async () => {
         optTimer = null;
         const b = window.__EMIS_APP_BRIDGE__;
-        if (b.collecting || b.singlePassOptionCapture) return;
+        if (b.singlePassOptionCapture) return;
+        if (b.collecting) { scheduleOptionCollection(); return; }
         if (Date.now() - (b.lastPush || 0) < 4000) { scheduleOptionCollection(); return; }
         const groups = readOptionGroups();
         const gs = JSON.stringify(groups);
@@ -1333,8 +1334,17 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
     window.__EMIS_APP_BRIDGE__.scanNow = () => scan();
 
     window.__EMIS_APP_BRIDGE__.setFields = (values) => {
-      window.__EMIS_APP_BRIDGE__.lastPush = Date.now();
+      const bridge = window.__EMIS_APP_BRIDGE__;
       const vals = values || {};
+      // Avoid starving option collection with identical periodic form pushes.
+      // Restrict the change to forms explicitly requesting employment types.
+      if ((bridge.requestedOptionKeys || []).includes('employmentType')) {
+        if (bridge.collecting) return;
+        const serial = JSON.stringify(vals);
+        if (serial === bridge.lastEmploymentPush && Date.now() - (bridge.lastPush || 0) < 12000) return;
+        bridge.lastEmploymentPush = serial;
+      }
+      bridge.lastPush = Date.now();
       for (const [key, value] of Object.entries(vals)) {
         const best = findField(key);
         if (!best) continue;
