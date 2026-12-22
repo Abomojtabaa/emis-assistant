@@ -1235,6 +1235,26 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
         verticalAlign: VerticalAlign.Center,
         textWrapping: TextWrapping.WrapText,
       );
+      final nameStyle = CellStyle(
+        fontSize: ExcelA4Layout.studentNameFontSize,
+        bold: true,
+        fontFamily: 'Arial',
+        fontColorHex: ExcelColor.fromHexString('FF1F2937'),
+        backgroundColorHex: ExcelColor.fromHexString('FFF8FAFC'),
+        horizontalAlign: HorizontalAlign.Right,
+        verticalAlign: VerticalAlign.Center,
+        textWrapping: TextWrapping.WrapText,
+      );
+      final alternateNameStyle = CellStyle(
+        fontSize: ExcelA4Layout.studentNameFontSize,
+        bold: true,
+        fontFamily: 'Arial',
+        fontColorHex: ExcelColor.fromHexString('FF1F2937'),
+        backgroundColorHex: ExcelColor.fromHexString('FFEDE9FE'),
+        horizontalAlign: HorizontalAlign.Right,
+        verticalAlign: VerticalAlign.Center,
+        textWrapping: TextWrapping.WrapText,
+      );
 
       for (var column = 0; column < 4; column++) {
         sheet
@@ -1255,12 +1275,12 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                   rowIndex: index + 1,
                 ),
               )
-              .cellStyle = style;
+              .cellStyle = column == 0 ? (index.isEven ? nameStyle : alternateNameStyle) : style;
         }
       }
       sheet.setRowHeight(0, 36);
       for (var index = 0; index < rows.length; index++) {
-        sheet.setRowHeight(index+1, ExcelA4Layout.rowHeight(rows[index],widths,minimum:32));
+        sheet.setRowHeight(index+1, ExcelA4Layout.rowHeight(rows[index],widths,minimum:32,studentNameColumns: const {0}));
       }
 
       final bytes = excel.encode();
