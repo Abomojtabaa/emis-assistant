@@ -15,6 +15,8 @@ import 'package:speech_to_text/speech_recognition_error.dart';
 
 import 'app_core.dart';
 import 'emis_student_scan.dart';
+import 'excel_a4_layout.dart';
+import 'emis_file_storage.dart';
 import 'emis_batch_control.dart';
 import 'google_speech_service.dart';
 import 'legacy_speech_service.dart';
@@ -1191,8 +1193,11 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       });
 
       final excel = Excel.createExcel();
+      excel.rename('Sheet1', 'تقرير نواقص بيانات الطلاب');
       final sheet = excel['تقرير نواقص بيانات الطلاب'];
-      sheet.isRTL = true;
+      final widths = ExcelA4Layout.fit([32, 18, 18, 48], true);
+      ExcelA4Layout.apply(sheet,widths,true);
+      sheet.frozenRows = 1;
       sheet.appendRow([
         TextCellValue('اسم الطالب'),
         TextCellValue('الصف'),
@@ -1202,6 +1207,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
 
       final headerStyle = CellStyle(
         bold: true,
+        fontFamily: 'Arial',
         fontSize: 12,
         fontColorHex: ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex: ExcelColor.fromHexString('FF4338CA'),
@@ -1210,7 +1216,9 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
         textWrapping: TextWrapping.WrapText,
       );
       final dataStyle = CellStyle(
-        fontSize: 11,
+        fontSize: 12,
+        bold: true,
+        fontFamily: 'Arial',
         fontColorHex: ExcelColor.fromHexString('FF1F2937'),
         backgroundColorHex: ExcelColor.fromHexString('FFF8FAFC'),
         horizontalAlign: HorizontalAlign.Right,
@@ -1218,7 +1226,9 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
         textWrapping: TextWrapping.WrapText,
       );
       final alternateStyle = CellStyle(
-        fontSize: 11,
+        fontSize: 12,
+        bold: true,
+        fontFamily: 'Arial',
         fontColorHex: ExcelColor.fromHexString('FF1F2937'),
         backgroundColorHex: ExcelColor.fromHexString('FFEDE9FE'),
         horizontalAlign: HorizontalAlign.Right,
@@ -1248,13 +1258,9 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               .cellStyle = style;
         }
       }
-      sheet.setColumnWidth(0, 32);
-      sheet.setColumnWidth(1, 18);
-      sheet.setColumnWidth(2, 18);
-      sheet.setColumnWidth(3, 48);
-      sheet.setRowHeight(0, 30);
-      for (var index = 1; index <= rows.length; index++) {
-        sheet.setRowHeight(index, 32);
+      sheet.setRowHeight(0, 36);
+      for (var index = 0; index < rows.length; index++) {
+        sheet.setRowHeight(index+1, ExcelA4Layout.rowHeight(rows[index],widths,minimum:32));
       }
 
       final bytes = excel.encode();
@@ -1264,7 +1270,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       final fileName =
           'تقرير_نواقص_الطلاب_${stamp.year}-${stamp.month.toString().padLeft(2, '0')}-${stamp.day.toString().padLeft(2, '0')}_${stamp.millisecondsSinceEpoch}.xlsx';
       final file = File('${directory.path}/${fileName}');
-      await file.writeAsBytes(bytes, flush: true);
+      await file.writeAsBytes(EmisFileStorage.ensureRtlWorkbook(bytes), flush: true);
 
       try {
         if (!mounted) return;
