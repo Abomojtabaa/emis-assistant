@@ -1,0 +1,45 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/emis_options.dart';
+
+void main() {
+  const labels = [
+    'ملاك', 'عقد', 'محاضر مجاني', 'محاضر بآجر',
+    'مكلف من خارج وزارة التربية (عقد)',
+    'منسب من خارج وزارة التربية (عقد)',
+    'مكلف من خارج وزارة التربية (ملاك)',
+    'منسب من خارج وزارة التربية (ملاك)',
+    'منسب إلى الكلية التربوية المفتوحة',
+    'مكلف إلى الكلية التربوية المفتوحة',
+  ];
+  const old = [
+    {'value': 'ملاك', 'displayName': 'ملاك دائم'},
+    {'value': 'مكلف او منسبي من خارج الوزاراة', 'displayName': 'مكلف او منسبي من خارج الوزاراة'},
+  ];
+  test('obsolete combined option removed and permanent label corrected', () {
+    final result = EmisOptions.employmentTypeCatalog(old);
+    expect(result.length, 1);
+    expect(result.single['value'], 'ملاك');
+    expect(result.single['displayName'], 'ملاك');
+  });
+  test('all ten observed official labels keep their actual captured values', () {
+    // Synthetic IDs are test fixtures only, never production option values.
+    final live = [
+      for (var i = 0; i < labels.length; i++)
+        {'value': 'fixture-$i', 'displayName': labels[i], '_src': 'vue', '_complete': true},
+    ];
+    final result = EmisOptions.mergeFieldLive('employmentType', old, live);
+    expect(result.map((item) => item['displayName']).toList(), labels);
+    expect(result.map((item) => item['value']).toList(), live.map((item) => item['value']).toList());
+  });
+  test('legacy capture cannot reintroduce the combined option', () {
+    final current = [{'value': 'verified-value', 'displayName': labels[4]}];
+    final result = EmisOptions.mergeFieldLive('employmentType', current, [
+      {...old[1], '_src': 'text', '_complete': true},
+    ]);
+    expect(result.single['value'], 'verified-value');
+  });
+  test('employment type and employment status remain distinct aliases', () {
+    expect(EmisOptions.resolveFieldKey('نوع التعيين', EmisOptions.dropdownFieldAliases), 'employmentType');
+    expect(EmisOptions.resolveFieldKey('الحالة الوظيفية', EmisOptions.dropdownFieldAliases), 'employmentStatus');
+  });
+}
