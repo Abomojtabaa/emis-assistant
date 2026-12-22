@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
 
 import 'app_core.dart';
+import 'student_gender_policy.dart';
 import 'national_id_form_import.dart';
 import 'national_id_nfc_test_screen.dart';
 import 'emis_dropdown_importer.dart';
@@ -134,6 +135,26 @@ class _AddStudentScreenState extends State<AddStudentScreen>
   Timer? _liveTimer;
   String _liveStatus = 'المزامنة الحية مع EMIS قيد التشغيل';
   String? stageId, roomId;
+  StudentSchoolGender _schoolGender = StudentSchoolGender.unknown;
+
+  bool get _genderRequiresExceptionReason => StudentGenderPolicy.requiresException(
+      _schoolGender, StudentGenderPolicy.studentCode(c['gender']?.text));
+
+  Future<void> _loadSchoolGender() async {
+    _schoolGender = StudentSchoolGender.unknown;
+    try {
+      final response = await http.get(
+        Uri.parse('https://emis.moedu.gov.iq/api/school/${widget.schoolId}/gender'),
+        headers: h,
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        _schoolGender = StudentGenderPolicy.schoolTypeFromResponse(jsonDecode(utf8.decode(response.bodyBytes)));
+      }
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=add_student; schoolType=${_schoolGender.name}; lookupHttp=${response.statusCode}'));
+    } catch (_) {
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=add_student; schoolType=unknown; lookup=failed'));
+    }
+  }
   List<dynamic> stages = [], rooms = [];
   Map<String, dynamic>? stageDetails;
 
@@ -443,6 +464,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
   final labels = const <String, String>{
     'name': 'الإسم',
     'ageExceptionReason': 'سبب تجاوز العمر المسموح',
+    'genderExceptionReason': 'سبب مخالفة جنس المدرسة',
     'fatherName': 'إسم الأب',
     'grandFatherName': 'اسم والد الأب',
     'fathersGrandFatherName': 'اسم جد الأب',
@@ -532,6 +554,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     for (final key in [
       'name',
       'ageExceptionReason',
+      'genderExceptionReason',
       'fatherName',
       'grandFatherName',
       'fathersGrandFatherName',
@@ -608,7 +631,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     // Defaults are applied defensively: optional/dynamic form fields must never
     // crash the whole Add Student screen if a controller is absent.
     final defaults = <String, String>{
-      'gender': AppCore.defaultGender,
+      'gender': StudentGenderPolicy.studentCode(AppCore.defaultGender)?.toString() ?? '',
       'nationality': AppCore.defaultNationality,
       'countryOfBirth': AppCore.defaultCountryOfBirth,
       'issuingCountry': AppCore.defaultIssuingCountry,
@@ -735,6 +758,11 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     bool changed = false;
     incoming.forEach((key, values) {
       if (values.isEmpty) return;
+      if (key == 'gender') {
+        options[key] = StudentGenderPolicy.studentOptions(values);
+        changed = true;
+        return;
+      }
       final existing = options[key] ?? <dynamic>[];
       final merged = <dynamic>[
         ...existing.where(
@@ -773,6 +801,8 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     if (saving) return;
     bool changed = false;
     for (final entry in values.entries) {
+      // Native student gender/exception are authoritative, not hidden web snapshots.
+      if (entry.key == 'gender' || entry.key == 'genderExceptionReason') continue;
       if (_nfcLocalIdentity && (NationalIdFormImport.identityKeys.contains(entry.key) || entry.key == 'idType')) continue;
       if (_fatherNfcLocal && ['fatherNationalId', 'fathersGrandFatherName', 'fatherIdType', 'fatherIssuingCountry'].contains(entry.key)) continue;
       if (entry.value.trim().isEmpty) continue;
@@ -888,6 +918,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     try {
       await AppCore.ensureLoaded();
       await AppCore.loadTeacherDropdownOptions(widget.schoolId);
+      await _loadSchoolGender();
       // Load the school's EMIS lookup catalogs before building the form.
       // Settings previously performed this refresh, which is why opening
       // Settings and returning here made the dropdowns appear populated.
@@ -901,6 +932,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       options
         ..clear()
         ..addAll(AppCore.getDropdownCatalogSnapshot());
+      options['gender'] = StudentGenderPolicy.studentOptions(options['gender']);
       options['fatherIdType'] = List<dynamic>.from(options['idType'] ?? const []);
       options['fatherIssuingCountry'] =
           List<dynamic>.from(options['issuingCountry'] ?? const []);
@@ -2851,7 +2883,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         MaterialPageRoute(builder: (_) => const NationalIdNfcTestScreen(forImport: true)),
       );
       if (!mounted || imported == null) return;
-      final genderOptions = NationalIdFormImport.genderCatalog(options['gender']);
+      final genderOptions = StudentGenderPolicy.studentOptions(options['gender']);
       final values = NationalIdFormImport.resolve(imported.fields, {...options, 'gender': genderOptions});
 
       _evictNfcPortrait();
@@ -2939,6 +2971,8 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       _checkImportedIdentity();
       final validationError = _validateBeforeSave();
       if (validationError != null) throw Exception(validationError);
+      final gender = StudentGenderPolicy.studentCode(c['gender']!.text)!;
+      final genderException = _genderRequiresExceptionReason ? _n('genderExceptionReason') : null;
 
       _setSaveStatus('جاري التحقق من البيانات...', isError: false);
       final idType = int.tryParse(c['idType']!.text);
@@ -2981,7 +3015,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         'mothersGrandFatherName': _n('mothersGrandFatherName') ?? '',
         'imageUrl': _nfcPortrait != null ? (_nfcPortraitUrl ?? '') : '',
         'dateOfBirth': _dateForApi(_n('dateOfBirth')),
-        'gender': int.tryParse(c['gender']!.text),
+        'gender': gender,
         'nationality': _n('nationality') ?? '',
         'countryOfBirth': _n('countryOfBirth') ?? '',
         'homeTown': _n('homeTown') ?? '',
@@ -3018,7 +3052,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         'ageExceptionReason': _studentAgeOutsideAllowedRange
             ? (_n('ageExceptionReason') ?? '')
             : null,
-        'genderExceptionReason': null,
+        'genderExceptionReason': genderException,
         'address': {
           'addressType': 1,
           'countryStructureId': int.parse(
@@ -3057,10 +3091,9 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         responseJson = jsonDecode(responseText);
       } catch (_) {}
 
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=add_student; schoolType=${_schoolGender.name}; studentGenderValid=true; exceptionProvided=${genderException != null}; saveHttp=${response.statusCode}'));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final serverMessage = responseJson is Map
-            ? '${responseJson['message'] ?? responseJson['error'] ?? responseText}'
-            : responseText;
+        final serverMessage = StudentGenderPolicy.serverMessage(responseJson) ?? 'HTTP ${response.statusCode}';
         throw Exception('رفض EMIS الطلب: $serverMessage');
       }
 
@@ -3121,6 +3154,10 @@ class _AddStudentScreenState extends State<AddStudentScreen>
   }
 
   String? _validateBeforeSave() {
+    if (StudentGenderPolicy.studentCode(c['gender']?.text) == null) return 'يرجى اختيار جنس الطالب (ذكر أو أنثى)';
+    if (_genderRequiresExceptionReason && (_n('genderExceptionReason') ?? '').isEmpty) {
+      return 'يرجى إدخال سبب مخالفة جنس الطالب لجنس المدرسة';
+    }
     for (final pair in [('issuingCountry', 'idType'), if (_includeFatherId) ('fatherIssuingCountry', 'fatherIdType')]) {
       final country = c[pair.$1]?.text.trim() ?? '';
       final type = c[pair.$2]?.text.trim() ?? '';
@@ -3551,6 +3588,10 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                         accentColor: blueNeon,
                                       ),
                                     ),
+                                    if (_genderRequiresExceptionReason) ...[
+                                      const SizedBox(height: 10),
+                                      _textField('genderExceptionReason', accentColor: blueNeon),
+                                    ],
                                     const SizedBox(height: 10),
                                     SizedBox(
                                       width: double.infinity,
@@ -4204,6 +4245,11 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     final controller = c[key];
     if (controller == null) return;
     final old = controller.text;
+    if (key == 'gender') {
+      controller.text = StudentGenderPolicy.studentCode(value)?.toString() ?? '';
+      if (!_genderRequiresExceptionReason) c['genderExceptionReason']?.clear();
+      return;
+    }
     controller.text = value;
     final father = key == 'fatherIssuingCountry';
     if ((key != 'issuingCountry' && !father) || old == value) return;
