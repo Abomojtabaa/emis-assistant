@@ -31,6 +31,16 @@ void main() {
     expect(result.map((item) => item['displayName']).toList(), labels);
     expect(result.map((item) => item['value']).toList(), live.map((item) => item['value']).toList());
   });
+  test('four-item complete-looking capture cannot shrink ten official choices', () {
+    final all = [
+      for (var i = 0; i < labels.length; i++)
+        {'value': 'verified-$i', 'displayName': labels[i], '_src': 'vue', '_complete': true},
+    ];
+    final result = EmisOptions.mergeFieldLive('employmentType', all, all.take(4).toList());
+    expect(result.length, 10);
+    expect(result.map((e) => e['value']).toSet(), all.map((e) => e['value']).toSet());
+  });
+
   test('legacy capture cannot reintroduce the combined option', () {
     final current = [{'value': 'verified-value', 'displayName': labels[4]}];
     final result = EmisOptions.mergeFieldLive('employmentType', current, [
