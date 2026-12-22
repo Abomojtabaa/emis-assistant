@@ -22,11 +22,10 @@ class EmisOptions {
   /// These are fixed UI catalogs, not API fallbacks.
   static const Map<String, List<Map<String, dynamic>>> officialTeacherOptions = {
     'employmentType': [
-      {'value': 'ملاك', 'displayName': 'ملاك دائم', 'key': 'Permanent'},
+      {'value': 'ملاك', 'displayName': 'ملاك', 'key': 'Permanent'},
       {'value': 'عقد', 'displayName': 'عقد', 'key': 'Contract'},
       {'value': 'محاضر مجاني', 'displayName': 'محاضر مجاني', 'key': 'FreeLecturer'},
       {'value': 'محاضر بآجر', 'displayName': 'محاضر بآجر', 'key': 'PaidLecturer'},
-      {'value': 'مكلف او منسبي من خارج الوزاراة', 'displayName': 'مكلف او منسبي من خارج الوزاراة', 'key': 'SourcedFromOutsideMinistry'},
     ],
     'employeeCategory': [
       {'value': 'تدريسي', 'displayName': 'تدريسي', 'key': 'Teaching'},
@@ -138,7 +137,7 @@ class EmisOptions {
     'religion': ['religion', 'الديانة'],
     'economicLevel': ['economicLevel', 'حالة الاقتصادية', 'المستوى الاقتصادي'],
     'academicYearId': ['academicYearId', 'getActiveAcademicYear', 'السنة الدراسية'],
-    'employmentType': ['employmentType', 'نوع التوظيف'],
+    'employmentType': ['employmentType', 'نوع التوظيف', 'نوع التعيين', 'نوع الملاك'],
     'employmentGrade': ['employmentGrade', 'الدرجة الوظيفية'],
     'employeeCategory': ['employeeCategory', 'نوع الموظف', 'فئة الموظف'],
     'classification': ['classification', 'التصنيف'],
@@ -471,9 +470,37 @@ class EmisOptions {
     ...nationalityOptions(countries),
   ]);
 
+  /// The former combined external assignment option was replaced by distinct
+  /// options in EMIS. Do not synthesize their submitted values from screenshots.
+  static bool isLegacyEmploymentType(Object? raw) {
+    final value = norm(raw);
+    return const [
+      'مكلف او منسبي من خارج الوزاراة', 'مكلف او منسب من خارج الوزارة',
+      'مكلف او منسبي من خارج الوزارة', 'مكلف او منسب من خارج وزارة التربية',
+      'sourcedfromoutsideministry',
+    ].map(norm).contains(value);
+  }
+
+  static List<Map<String, dynamic>> employmentTypeCatalog(Iterable<dynamic> raw) {
+    final options = <Map<String, dynamic>>[];
+    for (final item in mergeCatalogs([raw])) {
+      if (isLegacyEmploymentType(item['value']) || isLegacyEmploymentType(item['displayName'])) continue;
+      if (norm(item['displayName']) == norm('ملاك دائم') && norm(item['value']) == norm('ملاك')) {
+        item['displayName'] = 'ملاك';
+      }
+      options.add(item);
+    }
+    return options;
+  }
+
   static List<Map<String, dynamic>> mergeFieldLive(
     String field, List<dynamic> existing, List<dynamic> incoming,
   ) {
+    if (field == 'employmentType') {
+      final current = employmentTypeCatalog(existing);
+      final live = employmentTypeCatalog(filterSelectableLiveOptions(incoming));
+      return live.isEmpty ? current : employmentTypeCatalog(mergeLive(current, live));
+    }
     if (field != 'nationality') return mergeLive(existing, incoming);
     final current = nationalityOptions(existing);
     final live = nationalityOptions(filterSelectableLiveOptions(incoming));
