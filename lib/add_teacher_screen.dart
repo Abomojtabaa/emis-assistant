@@ -975,6 +975,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
             entry.value.replaceAll(' *', '').trim(),
             entry.value,
           ],
+        'employmentType': ['employmentType', 'نوع التوظيف', 'نوع التعيين', 'نوع الملاك'],
         'idNumber': [
           'nationalId',
           'رقم البطاقة الوطنية الموحدة',
@@ -1010,7 +1011,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
   void _applyLiveSnapshot(Map<String, String> values) {
     bool changed = false;
     for (final entry in values.entries) {
-      if (entry.key == 'nationality') continue;
+      if (entry.key == 'nationality' || entry.key == 'employmentType') continue;
       if (_nfcLocalIdentity && (NationalIdFormImport.identityKeys.contains(entry.key) || entry.key == 'idType')) continue;
       if (entry.value.trim().isEmpty) continue;
       final targetKey = entry.key == 'idNumber' ? 'nationalId' : entry.key;
@@ -1833,7 +1834,9 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
 
     return DropdownButtonFormField<String>(
       key: fieldKey,
+      itemHeight: key == 'employmentType' ? null : 48.0,
       onTap: () {
+        if (key == 'employmentType') unawaited(_liveSyncKey.currentState?.refreshOptions(['employmentType']) ?? Future<void>.value());
         unawaited(EmisLoadingLog.recordDropdownUiEvent(screen: 'add_teacher_screen', field: key, event: 'tap', itemCount: validValues.length, enabled: validValues.isNotEmpty, selectedValuePresent: safeValue != null));
         FocusManager.instance.primaryFocus?.unfocus();
         _centralNav.notifyManualDropdownTap(key, fieldKey.currentContext);
@@ -1871,7 +1874,8 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
               value: _value(x),
               child: Text(
                 _text(x),
-                overflow: TextOverflow.ellipsis,
+                maxLines: key == 'employmentType' ? 3 : 1,
+                overflow: key == 'employmentType' ? TextOverflow.visible : TextOverflow.ellipsis,
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
@@ -3797,6 +3801,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                       entity: 'teacher',
                       token: widget.token,
                       aliases: _liveAliases(),
+                      optionKeys: const ['employmentType'],
                       onSnapshot: _applyLiveSnapshot,
                       onOptions: _applyLiveOptions,
                       onStatus: (v) {
