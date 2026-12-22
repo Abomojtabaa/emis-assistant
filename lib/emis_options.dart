@@ -439,6 +439,52 @@ class EmisOptions {
     return output;
   }
 
+  /// Nationality is a country, not the local/foreign classification.
+  static bool isNationalityClassification(Object? raw) {
+    final value = norm(raw);
+    return const [
+      'محلي', 'محليه', 'المحلي', 'اجنبي', 'اجنبيه', 'الاجنبي',
+      'local', 'foreign', 'domestic', 'foreigner',
+    ].contains(value);
+  }
+
+  static List<Map<String, dynamic>> nationalityOptions(Iterable<dynamic> raw) {
+    final result = <Map<String, dynamic>>[];
+    final labels = <String>{};
+    for (final option in mergeCatalogs([raw])) {
+      final label = option['displayName'];
+      final value = option['value'];
+      if (isNationalityClassification(label) || isNationalityClassification(value)) continue;
+      if (labels.add(norm(label))) result.add(option);
+    }
+    return result;
+  }
+
+  /// Prefer genuine nationality options from the official form. The live country
+  /// catalog used by the older EMIS forms supplies the complete country list.
+  /// Preserve each authoritative option value; never invent a country code.
+  static List<Map<String, dynamic>> nationalityCatalog(
+    Iterable<dynamic> nationality,
+    Iterable<dynamic> countries,
+  ) => nationalityOptions([
+    ...nationalityOptions(nationality),
+    ...nationalityOptions(countries),
+  ]);
+
+  static List<Map<String, dynamic>> mergeFieldLive(
+    String field, List<dynamic> existing, List<dynamic> incoming,
+  ) {
+    if (field != 'nationality') return mergeLive(existing, incoming);
+    final current = nationalityOptions(existing);
+    final live = nationalityOptions(filterSelectableLiveOptions(incoming));
+    if (live.isEmpty) return current;
+    // A partial UI snapshot cannot shrink the full country catalog.
+    final matched = mergeLive(current, [
+      for (final option in live) {...option, '_complete': false},
+    ]);
+    return nationalityCatalog(matched, current);
+  }
+
   /// يدمج خيارات التقطها جسر WebView من صفحة EMIS الحية مع القائمة الحالية
   /// دون إفساد القيم الحقيقية (انظر القواعد في أعلى الملف).
   static List<Map<String, dynamic>> mergeLive(
