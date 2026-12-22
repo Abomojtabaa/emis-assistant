@@ -173,6 +173,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
             entry.value.replaceAll(' *', '').trim(),
             entry.value,
           ],
+        'employmentType': ['employmentType', 'نوع التوظيف', 'نوع التعيين', 'نوع الملاك'],
       };
 
   Map<String, String> _liveValues() {
@@ -290,7 +291,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
     bool changed = false;
     for (final entry in values.entries) {
       final key = entry.key;
-      if (key == 'nationality') continue;
+      if (key == 'nationality' || key == 'employmentType') continue;
       final value = entry.value;
 
       dynamic currentValue;
@@ -874,7 +875,9 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
     return Padding(
       padding: const EdgeInsets.only(bottom: 15),
       child: DropdownButtonFormField<dynamic>(
+        itemHeight: key == 'employmentType' ? null : 48.0,
         onTap: () {
+          if (key == 'employmentType') unawaited(_liveSyncKey.currentState?.refreshOptions(['employmentType']) ?? Future<void>.value());
           unawaited(EmisLoadingLog.recordDropdownUiEvent(screen: 'edit_employee_screen', field: 'dynamic_dropdown', event: 'tap'));
           FocusManager.instance.primaryFocus?.unfocus();
         },
@@ -926,6 +929,8 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
             value: _optionValue(item),
             child: Text(
               _optionText(item),
+              maxLines: key == 'employmentType' ? 3 : 1,
+              overflow: key == 'employmentType' ? TextOverflow.visible : TextOverflow.ellipsis,
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -947,6 +952,11 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
             });
             _focusLive('employmentType');
             _focusLive('classification');
+            for (final ms in const [900, 2200]) {
+              Future<void>.delayed(Duration(milliseconds: ms), () {
+                if (mounted) _liveSyncKey.currentState?.refreshOptions(['classification']);
+              });
+            }
             return;
           }
           setState(() => owner[key] = newValue);
@@ -2830,6 +2840,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
                 token: widget.token,
                 recordId: widget.employeeId,
                 aliases: _liveAliases(),
+                optionKeys: const ['employmentType'],
                 onSnapshot: _applyLiveSnapshot,
                 onOptions: _applyLiveOptions,
               ),
