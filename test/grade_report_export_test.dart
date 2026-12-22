@@ -189,6 +189,30 @@ void main() {
     expect(GradeReportExport.annualAverage(student, group.annualSubjectIds), isNull);
   });
 
+  test('grade report body and numbers use larger bold fonts', () {
+    final group = GradeReportClassroom(stage: 'الأول المتوسط', room: 'أ',
+      subjects: {'1': 'اللغة العربية'});
+    final student = GradeReportStudent('1', 'طالب حسن محمد');
+    student.gradesBySubject['1'] = {'معدل النصف الأول': '85'};
+    group.students[student.id] = student;
+    for (final design in GradeReportDesign.values) {
+      final bytes = GradeReportExport.workbook([group], ['معدل النصف الأول'], design: design);
+      final sheet = xls.Excel.decodeBytes(bytes)['الأول المتوسط - أ'];
+      for (final cell in [sheet.cell(xls.CellIndex.indexByString('A6')),
+                           sheet.cell(xls.CellIndex.indexByString('C6'))]) {
+        final style = cell.cellStyle!;
+        expect(style.isBold, isTrue, reason: design.name);
+        expect(style.fontSize, greaterThanOrEqualTo(12), reason: design.name);
+      }
+    }
+  });
+
+  test('A4 width geometry uses stored OOXML widths without double padding', () {
+    expect(GradeReportExport.columnPixels(10), 70);
+    expect(GradeReportExport.columnPixels(20), 140);
+    expect(GradeReportExport.columnPixels(5.5), 39);
+  });
+
   test('bundled frames and selected emblem are embedded in every decorated design', () async {
     Future<Uint8List> load(String path) async {
       final data = await rootBundle.load(path);
@@ -424,7 +448,7 @@ void main() {
       for (final c in RegExp(r'<col\b[^>]*>').allMatches(sheet)) {
         final tag = c.group(0)!;
         double attr(String n) => double.parse(RegExp('$n="([^"]+)"').firstMatch(tag)!.group(1)!);
-        width += (attr('width') * 8 + 5) * 0.75 * (attr('max') - attr('min') + 1);
+        width += GradeReportExport.columnPixels(attr('width')) * 0.75 * (attr('max') - attr('min') + 1);
       }
       expect(width, lessThanOrEqualTo(595.28 - 2 * 0.14 * 72));
       expect(sheet, contains('left="0.14" right="0.14"'));
