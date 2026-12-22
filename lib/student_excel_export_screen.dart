@@ -371,6 +371,8 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
     final head = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'), backgroundColorHex: xls.ExcelColor.fromHexString('FF4F46E5'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
     final normal = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
     final alternate = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), backgroundColorHex: xls.ExcelColor.fromHexString('FFF8FAFC'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
+    final nameNormal = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: ExcelA4Layout.studentNameFontSize, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
+    final nameAlternate = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: ExcelA4Layout.studentNameFontSize, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), backgroundColorHex: xls.ExcelColor.fromHexString('FFF8FAFC'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
     final photoBytes = List<Uint8List?>.filled(rows.length, null);
     if (_photos) {
       var nextPhoto = 0;
@@ -434,7 +436,7 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
         ];
         final values=[for (final c in selected) allValues[c]];
         for (var c=0;c<values.length;c++) {
-          put(row,c,values[c],style);
+          put(row,c,values[c],selected[c]==1 ? (i.isEven?nameNormal:nameAlternate) : style);
           final bytes=photoBytes[i];
           if (selected[c]==photoIndex && bytes!=null) {
             final png=bytes.length>=4&&bytes[0]==0x89&&bytes[1]==0x50&&bytes[2]==0x4E&&bytes[3]==0x47;
@@ -444,7 +446,8 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
                 colOffsetPixels:(ExcelA4Layout.columnPixels(widths[c])-size)~/2,rowOffsetPixels:3)));
           }
         }
-        sheet.setRowHeight(row,ExcelA4Layout.rowHeight(values,widths,minimum:selected.contains(photoIndex)?58:29));
+        sheet.setRowHeight(row,ExcelA4Layout.rowHeight(values,widths,minimum:selected.contains(photoIndex)?58:29,
+          studentNameColumns: {selected.indexOf(1)}));
         if (mounted && i%8==0) setState(() {
           _progress=0.48+(p+(i+1)/rows.length)/panels.length*0.47;
           _status='إنشاء الجزء ${p+1} / ${panels.length}: ${i+1} / ${rows.length}';
