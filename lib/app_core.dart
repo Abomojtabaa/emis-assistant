@@ -317,10 +317,19 @@ class AppCore {
       );
       if (fallback.isNotEmpty) result['classification'] = fallback;
     }
+    result['nationality'] = EmisOptions.nationalityCatalog(
+      result['nationality'] ?? const [], result['countryOfBirth'] ?? const [],
+    );
     return result;
   }
 
   static List<Map<String, dynamic>> getTeacherDropdownOptions(String key) {
+    if (key == 'nationality') {
+      return EmisOptions.nationalityCatalog(
+        cachedTeacherDropdownOptions['nationality'] ?? const [],
+        cachedTeacherDropdownOptions['countryOfBirth'] ?? const [],
+      );
+    }
     final cached = cachedTeacherDropdownOptions[key];
     if (cached != null && cached.isNotEmpty) {
       return <Map<String, dynamic>>[
@@ -410,7 +419,9 @@ class AppCore {
       if (decoded is! Map) return;
       for (final entry in decoded.entries) {
         if (entry.value is! List) continue;
-        final values = _copyOptionList(entry.value as List);
+        final values = entry.key == 'nationality'
+            ? EmisOptions.nationalityOptions(entry.value as List)
+            : _copyOptionList(entry.value as List);
         final placeholderCount = values.where(EmisOptions.isPlaceholderOption).length;
         values.removeWhere(EmisOptions.isPlaceholderOption);
         await EmisLoadingLog.recordDropdownPipeline(
@@ -478,7 +489,9 @@ class AppCore {
     var changed = false;
     for (final entry in incoming.entries) {
       if (entry.value.isEmpty) continue;
-      final safeValues = _copyOptionList(entry.value);
+      final safeValues = entry.key == 'nationality'
+          ? EmisOptions.nationalityOptions(entry.value)
+          : _copyOptionList(entry.value);
       final placeholderCount = safeValues.where(EmisOptions.isPlaceholderOption).length;
       safeValues.removeWhere(EmisOptions.isPlaceholderOption);
       await EmisLoadingLog.recordDropdownPipeline(
@@ -540,7 +553,7 @@ class AppCore {
     final merged = getTeacherDropdownOptionsSnapshot();
     for (final entry in incoming.entries) {
       final current = merged[entry.key] ?? const <Map<String, dynamic>>[];
-      final next = EmisOptions.mergeLive(current, entry.value);
+      final next = EmisOptions.mergeFieldLive(entry.key, current, entry.value);
       if (next.isNotEmpty) merged[entry.key] = next;
     }
     await setTeacherDropdownOptions(merged);
