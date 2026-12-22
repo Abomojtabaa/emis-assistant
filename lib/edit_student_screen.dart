@@ -308,11 +308,14 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         _options[entry.key] = StudentGenderPolicy.studentOptions(entry.value);
         continue;
       }
-      _options[entry.key] = EmisOptions.mergeLive(
+      _options[entry.key] = EmisOptions.mergeFieldLive(entry.key,
         _options[entry.key] ?? const <Map<String, dynamic>>[],
         entry.value,
       );
     }
+    _options['nationality'] = EmisOptions.nationalityCatalog(
+      _options['nationality'] ?? const [], _options['countryOfBirth'] ?? const [],
+    );
     if (accepted.isNotEmpty) {
       unawaited(AppCore.mergeLiveDropdownOptions(accepted));
       if (mounted) setState(() {});
@@ -332,7 +335,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     bool changed = false;
     for (final entry in values.entries) {
       final key = entry.key;
-      if (key == 'gender' || key == 'genderExceptionReason') continue;
+      if (key == 'gender' || key == 'genderExceptionReason' || key == 'nationality') continue;
       if (_fatherNfcLocal && ['fatherIdentification', 'fathersGrandFatherName', 'fatherNationalId', 'fatherIdNumber', 'fatherIdType', 'fatherIssuingCountry'].contains(key)) continue;
       if (data.containsKey(key)) {
         final next = _liveCoerce(data[key], entry.value);
@@ -2530,6 +2533,10 @@ class _EditStudentScreenState extends State<EditStudentScreen>
 
   Future<void> _saveStudentData() async {
     if (_studentData == null || _fatherNfcImporting || _isSaving) return;
+    if (EmisOptions.isNationalityClassification(_studentData!['nationality'])) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
+      return;
+    }
     final gender = StudentGenderPolicy.studentCode(_studentData!['gender']);
     if (gender == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
