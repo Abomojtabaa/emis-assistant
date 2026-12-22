@@ -317,6 +317,7 @@ class AppCore {
       );
       if (fallback.isNotEmpty) result['classification'] = fallback;
     }
+    result['employmentType'] = EmisOptions.employmentTypeCatalog(result['employmentType'] ?? const []);
     result['nationality'] = EmisOptions.nationalityCatalog(
       result['nationality'] ?? const [], result['countryOfBirth'] ?? const [],
     );
@@ -324,6 +325,10 @@ class AppCore {
   }
 
   static List<Map<String, dynamic>> getTeacherDropdownOptions(String key) {
+    if (key == 'employmentType') {
+      final live = EmisOptions.employmentTypeCatalog(cachedTeacherDropdownOptions[key] ?? const []);
+      return live.isNotEmpty ? live : EmisOptions.employmentTypeCatalog(EmisOptions.officialTeacherOptions[key] ?? const []);
+    }
     if (key == 'nationality') {
       return EmisOptions.nationalityCatalog(
         cachedTeacherDropdownOptions['nationality'] ?? const [],
@@ -421,7 +426,9 @@ class AppCore {
         if (entry.value is! List) continue;
         final values = entry.key == 'nationality'
             ? EmisOptions.nationalityOptions(entry.value as List)
-            : _copyOptionList(entry.value as List);
+            : entry.key == 'employmentType'
+                ? EmisOptions.employmentTypeCatalog(entry.value as List)
+                : _copyOptionList(entry.value as List);
         final placeholderCount = values.where(EmisOptions.isPlaceholderOption).length;
         values.removeWhere(EmisOptions.isPlaceholderOption);
         await EmisLoadingLog.recordDropdownPipeline(
@@ -491,7 +498,9 @@ class AppCore {
       if (entry.value.isEmpty) continue;
       final safeValues = entry.key == 'nationality'
           ? EmisOptions.nationalityOptions(entry.value)
-          : _copyOptionList(entry.value);
+          : entry.key == 'employmentType'
+              ? EmisOptions.employmentTypeCatalog(entry.value)
+              : _copyOptionList(entry.value);
       final placeholderCount = safeValues.where(EmisOptions.isPlaceholderOption).length;
       safeValues.removeWhere(EmisOptions.isPlaceholderOption);
       await EmisLoadingLog.recordDropdownPipeline(
