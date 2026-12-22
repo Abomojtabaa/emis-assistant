@@ -206,7 +206,7 @@ class EmisDropdownImporter {
           // A partial REST catalog must not erase the richer form catalog.
           loaded[entry.key] = current.length >= 10 && current.length >= cached.length
               ? current
-              : EmisOptions.employmentTypeCatalog(EmisOptions.mergeCatalogs([current, cached]));
+              : EmisOptions.employmentTypeWithFallback(EmisOptions.mergeCatalogs([current, cached]));
         }
         continue;
       }
@@ -230,7 +230,7 @@ class EmisDropdownImporter {
     for (final entry in EmisOptions.officialTeacherOptions.entries) {
       if (entry.key == 'employmentType') {
         final current = EmisOptions.employmentTypeCatalog(loaded[entry.key] ?? const []);
-        loaded[entry.key] = current.isNotEmpty ? current : EmisOptions.employmentTypeCatalog(entry.value);
+        loaded[entry.key] = EmisOptions.employmentTypeWithFallback(current);
         continue;
       }
       loaded[entry.key] = EmisOptions.mergeCatalogs(<Iterable<dynamic>>[
