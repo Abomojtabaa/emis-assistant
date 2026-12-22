@@ -13,6 +13,7 @@ import 'student_gender_policy.dart';
 import 'national_id_form_import.dart';
 import 'national_id_nfc_test_screen.dart';
 import 'emis_dropdown_importer.dart';
+import 'emis_options.dart';
 import 'emis_loading_log.dart';
 import 'central_keyboard_navigation.dart';
 import 'emis_live_sync.dart';
@@ -758,6 +759,11 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     bool changed = false;
     incoming.forEach((key, values) {
       if (values.isEmpty) return;
+      if (key == 'nationality') {
+        options[key] = EmisOptions.mergeFieldLive(key, options[key] ?? [], values);
+        changed = true;
+        return;
+      }
       if (key == 'gender') {
         options[key] = StudentGenderPolicy.studentOptions(values);
         changed = true;
@@ -794,6 +800,9 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       options[key] = merged;
       changed = true;
     });
+    options['nationality'] = EmisOptions.nationalityCatalog(
+      options['nationality'] ?? const [], options['countryOfBirth'] ?? const [],
+    );
     if (changed && mounted) setState(() {});
   }
 
@@ -802,7 +811,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     bool changed = false;
     for (final entry in values.entries) {
       // Native student gender/exception are authoritative, not hidden web snapshots.
-      if (entry.key == 'gender' || entry.key == 'genderExceptionReason') continue;
+      if (entry.key == 'gender' || entry.key == 'genderExceptionReason' || entry.key == 'nationality') continue;
       if (_nfcLocalIdentity && (NationalIdFormImport.identityKeys.contains(entry.key) || entry.key == 'idType')) continue;
       if (_fatherNfcLocal && ['fatherNationalId', 'fathersGrandFatherName', 'fatherIdType', 'fatherIssuingCountry'].contains(entry.key)) continue;
       if (entry.value.trim().isEmpty) continue;
@@ -3154,6 +3163,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
   }
 
   String? _validateBeforeSave() {
+    if (EmisOptions.isNationalityClassification(c['nationality']?.text)) return 'يرجى اختيار بلد الجنسية';
     if (StudentGenderPolicy.studentCode(c['gender']?.text) == null) return 'يرجى اختيار جنس الطالب (ذكر أو أنثى)';
     if (_genderRequiresExceptionReason && (_n('genderExceptionReason') ?? '').isEmpty) {
       return 'يرجى إدخال سبب مخالفة جنس الطالب لجنس المدرسة';
