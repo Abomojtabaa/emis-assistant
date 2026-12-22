@@ -21,6 +21,7 @@ import 'school_local_index_screen.dart';
 import 'platform_permissions.dart';
 import 'voice_result_processor.dart';
 import 'emis_file_storage.dart';
+import 'excel_a4_layout.dart';
 import 'guest_grades_screen.dart';
 import 'guest_school_tools_screen.dart';
 import 'guest_group_photos_screen.dart';
@@ -670,31 +671,44 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     setState(()=>_exporting=true);
     try {
       final book=xls.Excel.createExcel();
-      book.rename('Sheet1','البيانات');
-      final sheet=book['البيانات'];
-      sheet.isRTL=true;
-      final header=xls.CellStyle(bold:true,fontSize:11,
+      final weights=[for(var i=0;i<columns.length;i++) ExcelA4Layout.weightFor(columns[i],i)];
+      final landscape=weights.fold<double>(0,(a,b)=>a+b)*7>ExcelA4Layout.availablePixels(false);
+      final panels=ExcelA4Layout.panels(weights,landscape);
+      final header=xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF334155'),
         horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      final normal=xls.CellStyle(fontSize:10,
+      final normal=xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
         horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      void put(int r,int c,String value,xls.CellStyle style) {
-        final cell=sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:c,rowIndex:r));
-        cell.value=xls.TextCellValue(value);
-        cell.cellStyle=style;
-      }
-      sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:0),
-        xls.CellIndex.indexByColumnRow(columnIndex:columns.length-1,rowIndex:0));
-      put(0,0,title,header);
-      for(var c=0;c<columns.length;c++){put(1,c,columns[c],header);sheet.setColumnWidth(c,23);}
-      for(var r=0;r<records.length;r++){
-        final row=values(records[r]);
-        for(var c=0;c<row.length;c++){put(r+2,c,row[c],normal);}
+      for(var p=0;p<panels.length;p++){
+        final selected=panels[p];
+        final labels=[for(final c in selected) columns[c]];
+        final widths=ExcelA4Layout.fit([for(final c in selected) weights[c]],landscape);
+        final name=panels.length==1?'البيانات':'البيانات ${p+1}';
+        if(p==0)book.rename('Sheet1',name);
+        final sheet=book[name];
+        ExcelA4Layout.apply(sheet,widths,landscape);
+        void put(int r,int c,String value,xls.CellStyle style){
+          final cell=sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:c,rowIndex:r));
+          cell.value=xls.TextCellValue(value);cell.cellStyle=style;
+        }
+        sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:0),
+          xls.CellIndex.indexByColumnRow(columnIndex:labels.length-1,rowIndex:0));
+        put(0,0,'$title | الجزء ${p+1} من ${panels.length}',header);
+        sheet.setRowHeight(0,36);
+        for(var c=0;c<labels.length;c++){put(1,c,labels[c],header);}
+        sheet.setRowHeight(1,ExcelA4Layout.rowHeight(labels,widths,minimum:42));
+        sheet.frozenRows=2;
+        for(var r=0;r<records.length;r++){
+          final all=values(records[r]);
+          final row=[for(final c in selected) all[c]];
+          for(var c=0;c<row.length;c++){put(r+2,c,row[c],normal);}
+          sheet.setRowHeight(r+2,ExcelA4Layout.rowHeight(row,widths));
+        }
       }
       final bytes=book.encode();
       if(bytes==null||bytes.isEmpty)throw StateError('تعذر إنشاء ملف Excel.');
@@ -704,7 +718,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
         +now.hour.toString().padLeft(2,'0')+now.minute.toString().padLeft(2,'0');
       final saved=await EmisFileStorage.saveBytes(
         dialogTitle:'اختر مكان حفظ ملف Excel التجريبي',
-        fileName:prefix+'_'+stamp+'.xlsx',bytes:bytes);
+        fileName:prefix+'_'+stamp+'.xlsx',bytes:EmisFileStorage.ensureRtlWorkbook(bytes));
       if(saved==null||saved.trim().isEmpty){_toast('تم إلغاء عملية الحفظ.');}
       else {_toast('تم حفظ ملف Excel التجريبي بنجاح.');}
     } catch(e) { _toast('تعذر تصدير ملف Excel: '+e.toString(),error:true); }
