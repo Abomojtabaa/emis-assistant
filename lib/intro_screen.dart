@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import 'emis_webview_screen.dart';
+// BEGIN WINDOWS_GUEST_IMPORTS
+import 'app_core.dart';
 import 'guest_demo_screen.dart';
+// END WINDOWS_GUEST_IMPORTS
 
 class IntroScreen extends StatefulWidget {
   const IntroScreen({super.key});
@@ -17,6 +20,11 @@ class _IntroScreenState extends State<IntroScreen> {
   bool _isInitialized = false;
   bool _hasNavigatedToEntryOptions = false;
   bool _showEntryOptions = false;
+
+  // BEGIN WINDOWS_GUEST_POLICY
+  bool get _guestEnabled => !AppCore.isWindows &&
+      const bool.fromEnvironment('EMIS_ENABLE_GUEST', defaultValue: true);
+  // END WINDOWS_GUEST_POLICY
 
   @override
   void initState() {
@@ -57,12 +65,15 @@ class _IntroScreenState extends State<IntroScreen> {
     );
   }
 
+  // BEGIN WINDOWS_GUEST_ROUTE
   void _openGuestMode() {
+    if (!_guestEnabled) return;
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const GuestDemoScreen()),
     );
   }
+  // END WINDOWS_GUEST_ROUTE
 
   @override
   void dispose() {
@@ -96,9 +107,9 @@ class _IntroScreenState extends State<IntroScreen> {
                             fontSize: 27,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 10),
-                    const Text('اختر طريقة الدخول للمتابعة',
+                    Text(_guestEnabled ? 'اختر طريقة الدخول للمتابعة' : 'سجّل الدخول إلى حسابك للمتابعة',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 15)),
+                        style: const TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 15)),
                     const SizedBox(height: 34),
                     FilledButton.icon(
                       onPressed: _openNormalLogin,
@@ -109,21 +120,25 @@ class _IntroScreenState extends State<IntroScreen> {
                         backgroundColor: const Color(0xFF7E22CE),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      onPressed: _openGuestMode,
-                      icon: const Icon(Icons.visibility_rounded),
-                      label: const Text('الدخول كضيف'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFE9D5FF),
-                        side: const BorderSide(color: Color(0xFFA855F7)),
-                        minimumSize: const Size.fromHeight(54),
+                    // BEGIN WINDOWS_GUEST_WIDGETS
+                    if (_guestEnabled) ...[
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
+                        onPressed: _openGuestMode,
+                        icon: const Icon(Icons.visibility_rounded),
+                        label: const Text('الدخول كضيف'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFE9D5FF),
+                          side: const BorderSide(color: Color(0xFFA855F7)),
+                          minimumSize: const Size.fromHeight(54),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text('يمكنك استعراض البيئة التجريبية دون تسجيل الدخول.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 12)),
+                      const SizedBox(height: 18),
+                      const Text('يمكنك استعراض البيئة التجريبية دون تسجيل الدخول.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 12)),
+                    ],
+                    // END WINDOWS_GUEST_WIDGETS
                   ],
                 ),
               ),
