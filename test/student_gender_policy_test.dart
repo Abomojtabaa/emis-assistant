@@ -27,6 +27,8 @@ void main() {
       expect(StudentGenderPolicy.schoolTypeFromResponse({'gender': 'مختلطة'}), StudentSchoolGender.mixed);
       expect(StudentGenderPolicy.schoolTypeFromResponse({'gender': 3, 'genderName': 'مختلط'}), StudentSchoolGender.mixed);
       expect(StudentGenderPolicy.schoolTypeFromResponse({'gender': 3}), StudentSchoolGender.unknown);
+      expect(StudentGenderPolicy.schoolTypeFromResponse({'gender': 3, 'id': 1}), StudentSchoolGender.unknown);
+      expect(StudentGenderPolicy.schoolTypeFromResponse({'gender': {'id': 3, 'displayName': 'مختلطة'}}), StudentSchoolGender.mixed);
       expect(StudentGenderPolicy.schoolTypeFromResponse(null), StudentSchoolGender.unknown);
     });
     test('school-only and invalid lookup choices are not student choices', () {
