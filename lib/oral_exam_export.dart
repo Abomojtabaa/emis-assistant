@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'oral_exam_models.dart';
 import 'emis_file_storage.dart';
+import 'excel_a4_layout.dart';
 
 class OralExamExport {
   final String school, year, principal, exam, teacher, auditor, committee;
@@ -123,31 +124,40 @@ class OralExamExport {
     final decoded = emblem == null ? null : img.decodeImage(emblem);
     final border = xls.Border(borderStyle: xls.BorderStyle.Thin,
       borderColorHex: xls.ExcelColor.fromHexString('FF555555'));
-    final normal = xls.CellStyle(fontSize: 11,
+    final normal = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final nameStyle = xls.CellStyle(fontSize: 11,
+    final nameStyle = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
       horizontalAlign: xls.HorizontalAlign.Right,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final head = xls.CellStyle(fontSize: 10, bold: true,
+    final head = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
       horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       backgroundColorHex: xls.ExcelColor.fromHexString('FFE9EEF4'),
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final info = xls.CellStyle(fontSize: 11, bold: true,
+    final info = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
     var serial = 0;
     for (final report in reports) {
       final cols = headers(report);
       final landscape = landscapeFor(report);
-      final colWidths = physicalWidths(report).map((v)=>
-        ((v/0.75-5)/8*100).floorToDouble()/100).toList();
-      final chunks = paginate(report);
+      final colWidths = ExcelA4Layout.fit(widths(report),landscape,margin:sideMargin/72);
+      // Excel pagination uses the new bold font; PDF pagination remains unchanged.
+      final capacity=pageHeight(landscape)-2*verticalMargin-headerHeight-42-footerHeight-24;
+      final chunks=<List<OralReportRow>>[];
+      var pending=<OralReportRow>[];
+      var used=0.0;
+      for(final row in report.rows) {
+        final h=ExcelA4Layout.rowHeight(rowValues(report,row,report.rows.length),colWidths,minimum:29);
+        if(pending.isNotEmpty&&used+h>capacity) {chunks.add(pending);pending=<OralReportRow>[];used=0;}
+        pending.add(row);used+=h;
+      }
+      if(pending.isNotEmpty) chunks.add(pending);
       final pages = chunks.length;
       var from=0;
       for (var p = 0; p < pages; p++) {
@@ -158,7 +168,7 @@ class OralExamExport {
         sheet.isRTL = true;
         sheet.pageSetup = xls.PageSetup(orientation: landscape ?
           xls.PageOrientation.landscape : xls.PageOrientation.portrait,
-          paperSize: xls.PaperSize.a4, fitToPage: true, fitToWidth: 1, fitToHeight: 1);
+          paperSize: xls.PaperSize.a4, fitToPage: false, fitToWidth: 1, fitToHeight: 0);
         sheet.pageMargins = xls.PageMargins(left: sideMargin/72, right: sideMargin/72,
           top: verticalMargin/72, bottom: verticalMargin/72, header: 0.10, footer: 0.10);
         xls.CellIndex at(int r, int c) =>
@@ -185,7 +195,7 @@ class OralExamExport {
           final w = (ratio >= 1 ? size : size*ratio).round().clamp(1,52).toInt();
           final h = (ratio <= 1 ? size : size/ratio).round().clamp(1,52).toInt();
           final edges = <double>[0];
-          for (final cw in colWidths) { edges.add(edges.last + cw*8+5); }
+          for (final cw in colWidths) { edges.add(edges.last + ExcelA4Layout.columnPixels(cw)); }
           final x = (edges.last-w)/2;
           var c=0;
           while (c < cols.length-1 && edges[c+1] <= x) { c++; }
@@ -199,7 +209,7 @@ class OralExamExport {
         span(start++,title(report),17);
         span(start++,description(report,p+1,pages),14);
         for (var c=0;c<cols.length;c++) { put(start,c,cols[c],head); }
-        sheet.setRowHeight(start++,tableHeaderHeight);
+        sheet.setRowHeight(start++,42);
         final chunk=chunks[p];
         final count = report.summary || details ? report.fields.length : 1;
         for (var c=0;c<count;c++) {
@@ -239,7 +249,7 @@ class OralExamExport {
               'IF($totalRef="","",IFERROR(CHOOSE($totalRef+1,$choices),""))',
               cachedValue:row.total==null?null:xls.TextCellValue(oralNumberWords(row.total!)));
           }
-          sheet.setRowHeight(rr,rowHeight(row));
+          sheet.setRowHeight(rr,ExcelA4Layout.rowHeight(vals,colWidths,minimum:29));
         }
         from+=chunk.length;
         start+=chunk.length;
