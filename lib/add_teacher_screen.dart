@@ -1010,6 +1010,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
   void _applyLiveSnapshot(Map<String, String> values) {
     bool changed = false;
     for (final entry in values.entries) {
+      if (entry.key == 'nationality') continue;
       if (_nfcLocalIdentity && (NationalIdFormImport.identityKeys.contains(entry.key) || entry.key == 'idType')) continue;
       if (entry.value.trim().isEmpty) continue;
       final targetKey = entry.key == 'idNumber' ? 'nationalId' : entry.key;
@@ -1033,7 +1034,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
       final safe = EmisOptions.filterSelectableLiveOptions(raw);
       final unverified = raw.length - placeholders - safe.length;
       final existingCount = options[entry.key]?.length ?? 0;
-      final merged = EmisOptions.mergeLive(options[entry.key] ?? <dynamic>[], safe);
+      final merged = EmisOptions.mergeFieldLive(entry.key, options[entry.key] ?? <dynamic>[], safe);
       unawaited(EmisLoadingLog.recordDropdownPipeline(
         screen: 'add_teacher', field: entry.key, stage: 'live_merge',
         incomingCount: raw.length, acceptedCount: safe.length,
@@ -1046,6 +1047,9 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
       if (safe.isNotEmpty) safeIncoming[entry.key] = safe;
       if (safe.isNotEmpty || merged.length != existingCount) options[entry.key] = merged;
     }
+    options['nationality'] = EmisOptions.nationalityCatalog(
+      options['nationality'] ?? const [], options['countryOfBirth'] ?? const [],
+    );
     unawaited(AppCore.mergeLiveDropdownOptions(safeIncoming));
     if (mounted) setState(() {});
   }
@@ -2193,6 +2197,10 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
 
   Future<void> _save({bool addAnother = false}) async {
     if (_nfcImporting || saving) return;
+    if (EmisOptions.isNationalityClassification(c['nationality']?.text)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
