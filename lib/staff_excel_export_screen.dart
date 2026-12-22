@@ -15,6 +15,7 @@ import 'emis_options.dart';
 import 'emis_page_design.dart';
 import 'emis_roster_requests.dart';
 import 'staff_export_fields.dart';
+import 'excel_a4_layout.dart';
 import 'student_export_fields.dart';
 
 /// Teacher and employee exports use the same documented roster/detail
@@ -205,70 +206,82 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
       details.sort((a,b) => EmisOptions.norm(name(a)).compareTo(EmisOptions.norm(name(b))));
       final columns = ['ت', _nameLabel, ...fields.map((f) => f.label)];
       final book = xls.Excel.createExcel();
-      book.rename('Sheet1', _kind);
-      final sheet = book[_kind];
-      sheet.isRTL = true;
-      sheet.pageSetup = xls.PageSetup(orientation:_orientation,paperSize:xls.PaperSize.a4,
-        fitToPage:true,fitToWidth:columns.length > 12 ? 0 : 1,fitToHeight:0);
-      final titleStyle = xls.CellStyle(bold:true,fontSize:15,
+      final landscape = _orientation == xls.PageOrientation.landscape;
+      final weights = [for(var i=0;i<columns.length;i++) ExcelA4Layout.weightFor(columns[i],i)];
+      final panels = ExcelA4Layout.panels(weights,landscape);
+      final titleStyle = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:18,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF312E81'),
         horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center);
-      final headerStyle = xls.CellStyle(bold:true,fontSize:11,
+      final headerStyle = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF4F46E5'),
         horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      final normal = xls.CellStyle(fontSize:10,horizontalAlign:xls.HorizontalAlign.Center,
+      final normal = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,textWrapping:xls.TextWrapping.WrapText);
-      final alt = xls.CellStyle(fontSize:10,horizontalAlign:xls.HorizontalAlign.Center,
+      final alt = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,textWrapping:xls.TextWrapping.WrapText,
         backgroundColorHex:xls.ExcelColor.fromHexString('FFF1F5F9'));
-      void put(int r,int c,String value,xls.CellStyle style) {
-        final cell=sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:c,rowIndex:r));
-        // Text cells preserve leading zeros in IDs and telephone numbers.
-        cell.value=xls.TextCellValue(value);cell.cellStyle=style;
-      }
-      for (var r=0;r<2;r++) {
-        sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:r),
-          xls.CellIndex.indexByColumnRow(columnIndex:columns.length-1,rowIndex:r));
-      }
-      put(0,0,'كشف $_kind${_guest ? ' - بيانات تجريبية' : ''}',titleStyle);
-      put(1,0,'${widget.schoolName}  |  العدد: ${details.length}  |  ${DateTime.now().toIso8601String().split('T').first}',normal);
-      sheet.setRowHeight(0,32);
-      for (var c=0;c<columns.length;c++) {
-        put(2,c,columns[c],headerStyle);
-        sheet.setColumnWidth(c,c==0?7:c==1?34:columns[c]=='الصورة الشخصية'?14:columns[c].length>22?32:23);
-      }
-      sheet.setRowHeight(2,30);sheet.frozenRows=3;
-      final photoIndex=fields.indexWhere((f)=>f.key=='imageUrl');
       var missingPhotos=0;
-      for(var i=0;i<details.length;i++) {
-        if (!mounted) return;
-        final row=details[i], r=i+3;
-        final style=i.isEven?normal:alt;
-        put(r,0,'${i+1}',style);put(r,1,name(row),style);
-        for(var c=0;c<fields.length;c++) {
-          final field=fields[c];
-          if (field.key=='imageUrl') {
-            final bytes=await _photo(row);
-            put(r,c+2,bytes==null?'لا توجد صورة متاحة':'',style);
-            if(bytes!=null) {
-              sheet.addImage(xls.ExcelImage(imageBytes:bytes,imageType:xls.ExcelImageType.jpeg,
-                anchor:xls.ImageAnchor.fromPixels(column:c+2,row:r,widthPixels:64,heightPixels:64)));
-            } else { missingPhotos++; }
-          } else {
-            put(r,c+2,staffExportValue(field,row,values,guest:_guest),style);
-          }
+      for(var p=0;p<panels.length;p++) {
+        final selected=panels[p];
+        final labels=[for(final c in selected) columns[c]];
+        final widths=ExcelA4Layout.fit([for(final c in selected) weights[c]],landscape);
+        final sheetName=panels.length==1?_kind:'$_kind ${p+1}';
+        if(p==0) book.rename('Sheet1',sheetName);
+        final sheet=book[sheetName];
+        ExcelA4Layout.apply(sheet,widths,landscape);
+        void put(int r,int c,String value,xls.CellStyle style) {
+          final cell=sheet.cell(xls.CellIndex.indexByColumnRow(columnIndex:c,rowIndex:r));
+          cell.value=xls.TextCellValue(value);cell.cellStyle=style;
         }
-        sheet.setRowHeight(r,photoIndex>=0?54:27);
-        _report('إنشاء الكشف: ${i+1} / ${details.length}',.65+.33*(i+1)/details.length);
+        for(var r=0;r<2;r++) {
+          sheet.merge(xls.CellIndex.indexByColumnRow(columnIndex:0,rowIndex:r),
+            xls.CellIndex.indexByColumnRow(columnIndex:labels.length-1,rowIndex:r));
+        }
+        put(0,0,'كشف $_kind${_guest ? ' - بيانات تجريبية' : ''}',titleStyle);
+        put(1,0,'${widget.schoolName} | العدد: ${details.length} | الجزء ${p+1} من ${panels.length} | ${DateTime.now().toIso8601String().split('T').first}',normal);
+        sheet.setRowHeight(0,38);
+        sheet.setRowHeight(1,36);
+        for(var c=0;c<labels.length;c++) {put(2,c,labels[c],headerStyle);}
+        sheet.setRowHeight(2,ExcelA4Layout.rowHeight(labels,widths,minimum:42));
+        sheet.frozenRows=3;
+        final photoIndex=fields.indexWhere((f)=>f.key=='imageUrl');
+        for(var i=0;i<details.length;i++) {
+          if(!mounted) return;
+          final row=details[i], r=i+3;
+          final style=i.isEven?normal:alt;
+          final rowValues=<String>[];
+          for(var c=0;c<selected.length;c++) {
+            final original=selected[c];
+            var value='';
+            if(original==0) {value='${i+1}';}
+            else if(original==1) {value=name(row);}
+            else {
+              final field=fields[original-2];
+              if(field.key=='imageUrl') {
+                final bytes=await _photo(row);
+                if(bytes==null) {value='لا توجد صورة متاحة';missingPhotos++;}
+                else {
+                  final size=ExcelA4Layout.photoSize(widths[c]);
+                  sheet.addImage(xls.ExcelImage(imageBytes:bytes,imageType:xls.ExcelImageType.jpeg,
+                    anchor:xls.ImageAnchor.fromPixels(column:c,row:r,widthPixels:size,heightPixels:size,
+                      colOffsetPixels:(ExcelA4Layout.columnPixels(widths[c])-size)~/2,rowOffsetPixels:3)));
+                }
+              } else {value=staffExportValue(field,row,values,guest:_guest);}
+            }
+            rowValues.add(value);put(r,c,value,style);
+          }
+          sheet.setRowHeight(r,ExcelA4Layout.rowHeight(rowValues,widths,minimum:photoIndex>=0&&selected.contains(photoIndex+2)?58:29));
+          _report('إنشاء الجزء ${p+1} / ${panels.length}: ${i+1} / ${details.length}',.65+.33*(p+(i+1)/details.length)/panels.length);
+        }
       }
       final bytes=book.encode();
       if(bytes==null||bytes.isEmpty) throw StateError('تعذر إنشاء ملف Excel');
       if (!mounted) return;
       final saved=await EmisFileStorage.saveBytes(dialogTitle:'اختر مكان حفظ كشف $_kind',
-        fileName:'كشف_${_kind}_${DateTime.now().millisecondsSinceEpoch}.xlsx',bytes:bytes);
+        fileName:'كشف_${_kind}_${DateTime.now().millisecondsSinceEpoch}.xlsx',bytes:EmisFileStorage.ensureRtlWorkbook(bytes));
       if(saved==null||saved.trim().isEmpty) {_toast('تم إلغاء الحفظ.');return;}
       _toast('تم حفظ كشف $_kind بنجاح${missingPhotos>0?'؛ $missingPhotos صورة غير متاحة':''}.');
     } catch (_) {
