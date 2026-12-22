@@ -129,7 +129,7 @@ class OralExamExport {
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final nameStyle = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
+    final nameStyle = xls.CellStyle(fontSize: ExcelA4Layout.studentNameFontSize, bold: true, fontFamily: 'Arial',
       horizontalAlign: xls.HorizontalAlign.Right,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
@@ -153,7 +153,7 @@ class OralExamExport {
       var pending=<OralReportRow>[];
       var used=0.0;
       for(final row in report.rows) {
-        final h=ExcelA4Layout.rowHeight(rowValues(report,row,report.rows.length),colWidths,minimum:29);
+        final h=ExcelA4Layout.rowHeight(rowValues(report,row,report.rows.length),colWidths,minimum:29,studentNameColumns: const {1});
         if(pending.isNotEmpty&&used+h>capacity) {chunks.add(pending);pending=<OralReportRow>[];used=0;}
         pending.add(row);used+=h;
       }
@@ -241,7 +241,7 @@ class OralExamExport {
               'IF($totalRef="","",IFERROR(CHOOSE($totalRef+1,$choices),""))',
               cachedValue:row.total==null?null:xls.TextCellValue(oralNumberWords(row.total!)));
           }
-          sheet.setRowHeight(rr,ExcelA4Layout.rowHeight(vals,colWidths,minimum:29));
+          sheet.setRowHeight(rr,ExcelA4Layout.rowHeight(vals,colWidths,minimum:29,studentNameColumns: const {1}));
         }
         from+=chunk.length;
         start+=chunk.length;
