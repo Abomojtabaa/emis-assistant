@@ -676,6 +676,19 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
       const wanted = norm(key);
       const aa = (aliases[key] || []).map(norm);
       const all = [...document.querySelectorAll('.q-field, input,textarea,select,[contenteditable="true"]')];
+      if (key === 'employmentType') {
+        // Prefer the actual select with an exact label, not a similarly named
+        // status/category control. Ignore required-field decoration.
+        const clean = (v) => norm(v).replace(/[＊*]/g, '').trim();
+        const labels = ['employmentType', 'نوع التوظيف', 'نوع التعيين', 'نوع الملاك'].map(clean);
+        const controls = all.filter(el => el.matches('select,.q-select,[role="combobox"]') ||
+          (el.classList.contains('q-field') && el.querySelector('[role="combobox"],select,input[aria-expanded]')));
+        for (const el of controls) {
+          const field = el.closest('.q-field') || el;
+          if (!isShown(field)) continue;
+          if ([...candidates(el), ...candidates(field), textOf(el), textOf(field)].map(clean).some(c => labels.includes(c))) return field;
+        }
+      }
       for (const el of all) {
         const dynamicKey = norm(fieldKey(el));
         const cs = candidates(el);
@@ -1038,7 +1051,10 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
 
     const readQSelectOptions = async (key) => {
       const field = findField(key);
-      if (!field) return [];
+      if (!field) {
+        if (key === 'employmentType') send('status', {message:'employmentType: field not found'});
+        return [];
+      }
       let fromVue = [];
       try {
         // 1) Native HTML select: option.value is the actual submitted value.
@@ -1076,7 +1092,9 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
         await sleep(80);
 
         const targets = [
+          field.querySelector('.q-field__append .q-icon'),
           field.querySelector('.q-field__control'),
+          field.querySelector('[role="combobox"]'),
           field.querySelector('.q-field__native'),
           field.querySelector('input'),
           field
@@ -1107,7 +1125,21 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
         // can therefore be empty or stale.
         mergeVueSnapshot(fromVue);
         mergeVueSnapshot(readVueOptions(field));
-        if (!popup) return values;
+        if (!popup) {
+          if (key === 'employmentType') send('status', {message:'employmentType: popup not opened; vue count=' + values.length});
+          return values;
+        }
+        if (key === 'employmentType') {
+          // A QSelect with use-input may be filtering by the current text.
+          // Clear only the search query, not the selected model value.
+          const search = popup.querySelector('input:not([readonly]):not([type="hidden"])') ||
+            field.querySelector('input.q-field__input:not([readonly])');
+          if (search && search.value && search.type !== 'hidden') {
+            nativeSet(search, '');
+            await sleep(350);
+            popup = findPopup(field) || popup;
+          }
+        }
         const collect = () => {
           popup.querySelectorAll('.q-item, [role="option"]').forEach(x => {
             const clone = x.cloneNode(true);
@@ -1205,13 +1237,17 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
       const b = window.__EMIS_APP_BRIDGE__;
       let waited = 0;
       while (b.collecting && waited < 8000) { await sleep(150); waited += 150; }
+      if (b.collecting) { scheduleOptionCollection(); return {}; }
       b.collecting = true;
       const out = {};
       try {
         const groups = readOptionGroups();
         for (const key of keys) {
           let values = groups[key] || [];
-          if (!values.length) values = await readQSelectOptions(key);
+          if (key === 'employmentType' || !values.length) {
+            const captured = await readQSelectOptions(key);
+            if (captured.length) values = captured;
+          }
           // A placeholder-only Vue response is not a successful capture.
           values = values.filter(v => {
             const label = String(v.label || v.displayName || '').trim();
@@ -1222,7 +1258,13 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
             // Only a confirmed complete snapshot stops retries. A partial Vue
             // props array or a virtualized popup that did not reach its end
             // must not freeze the field at an incomplete option count.
-            if (values.some(value => value._complete === true)) {
+            // The current official screenshot contains ten employment types.
+            // A shorter capture is partial, even when the popup reached its end.
+            if (key === 'employmentType' && values.length < 10) {
+              values.forEach(v => { v._complete = false; });
+              delete b.optionsCollected[key];
+              send('status', {message:'employmentType: incomplete live catalog (' + values.length + '/10)'});
+            } else if (values.some(value => value._complete === true)) {
               b.optionsCollected[key] = values.length;
             }
           }
@@ -1280,6 +1322,8 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
         b.optionCursor = (start + keys.length) % allKeys.length;
         keys.forEach(k => { b.triedEmptySelects[k] = (b.triedEmptySelects[k] || 0) + 1; });
         await collectOptions(keys);
+        if ((b.requestedOptionKeys || []).some(k =>
+            !b.optionsCollected[k] && (b.triedEmptySelects[k] || 0) < 24)) scheduleOptionCollection();
         const exhausted = (b.requestedOptionKeys || []).filter(k =>
           (b.triedEmptySelects[k] || 0) >= 24 && !b.optionsCollected[k]
         );
@@ -1341,7 +1385,7 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
       if ((bridge.requestedOptionKeys || []).includes('employmentType')) {
         if (bridge.collecting) return;
         const serial = JSON.stringify(vals);
-        if (serial === bridge.lastEmploymentPush && Date.now() - (bridge.lastPush || 0) < 12000) return;
+        if (serial === bridge.lastEmploymentPush) return;
         bridge.lastEmploymentPush = serial;
       }
       bridge.lastPush = Date.now();
@@ -1648,6 +1692,7 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
       var keys = $encoded;
       for (var i = 0; i < keys.length; i++) {
         window.__EMIS_APP_BRIDGE__.triedEmptySelects[keys[i]] = 0;
+        delete window.__EMIS_APP_BRIDGE__.optionsCollected[keys[i]];
       }
       window.__EMIS_APP_BRIDGE__.collectOptions(keys);
     }
