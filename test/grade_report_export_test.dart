@@ -457,12 +457,27 @@ void main() {
       expect(width, greaterThan(400));
       final breaks = RegExp(r'<brk\b[^>]*\bid="(\d+)"').allMatches(sheet)
           .map((m) => int.parse(m.group(1)!)).toSet();
+      final cells = xls.Excel.decodeBytes(bytes)['الأول المتوسط - أ'].rows;
       var height = 0.0;
+      var rotatedHeaderCount = 0;
       for (final r in RegExp(r'<row\b[^>]*>').allMatches(sheet)) {
         final tag = r.group(0)!;
         final index = int.parse(RegExp(r'\br="(\d+)"').firstMatch(tag)!.group(1)!);
         final ht = double.tryParse(RegExp(r'\bht="([^"]+)"').firstMatch(tag)?.group(1) ?? '') ?? 15;
-        expect(ht, lessThan(180));
+        // The bold 11pt rotated subject labels need a content-sized header.
+        // Only a row actually containing all subject headings may exceed the
+        // old filler-row threshold; every other row keeps the original bound.
+        final isRotatedHeader = horizontal && index <= cells.length &&
+            group.subjects.values.every((label) => cells[index - 1].any(
+              (cell) => cell?.value.toString() == label));
+        if (isRotatedHeader) {
+          rotatedHeaderCount++;
+          expect(ht, inInclusiveRange(60.0, 400.0),
+              reason: 'Content-sized rotated subject header at row $index');
+        } else {
+          expect(ht, lessThan(180),
+              reason: 'Unexpected tall non-heading row $index');
+        }
         height += ht;
         if (breaks.contains(index)) {
           expect(height, lessThanOrEqualTo(841.89 - 2 * 0.22 * 72));
@@ -470,7 +485,7 @@ void main() {
         }
       }
       expect(height, lessThanOrEqualTo(841.89 - 2 * 0.22 * 72));
-      final cells = xls.Excel.decodeBytes(bytes)['الأول المتوسط - أ'].rows;
+      if (horizontal) expect(rotatedHeaderCount, breaks.length + 1);
       final footerCount = cells.where((row) => row.any((c) =>
           c?.value.toString() == 'مدير المدرسة: علي حسن محمد')).length;
       expect(footerCount, breaks.length + 1);
