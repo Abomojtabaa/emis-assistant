@@ -19,7 +19,6 @@ class EmisDropdownImporter {
 
   static const Map<String, String> _endpoints = <String, String>{
     'countryOfBirth': '/selectoption/بلد الولادة',
-    'nationality': '/selectoption/الجنسية',
     'issuingCountry': '/selectoption/بلد الإصدار',
     'idType': '/selectoption/IdentificationType',
     'gender': '/selectoption/Gender',
@@ -251,6 +250,10 @@ class EmisDropdownImporter {
       );
     }
 
+    loaded['nationality'] = EmisOptions.nationalityCatalog(
+      loaded['nationality'] ?? const [],
+      loaded['countryOfBirth'] ?? const [],
+    );
     await AppCore.setTeacherDropdownOptions(loaded, schoolId: id);
     await EmisLoadingLog.record(
       'اكتمل تحميل قوائم نموذج الإضافة؛ schoolIdPresent=true؛ '
