@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -64,5 +65,114 @@ void main() {
     }));
     client.close();
     await expectLater(client.get(uri, {}), throwsStateError);
+  });
+
+  test('hidden probe refreshes expired session and old pages use current token', () async {
+    var probes = 0, refreshes = 0, writes = 0;
+    final client = EmisApiClient(token: 'A', refreshToken: 'R1',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/refresh')) {
+          refreshes++;
+          expect(jsonDecode(request.body), {'accessToken': 'A', 'refreshToken': 'R1'});
+          expect(request.followRedirects, false);
+          return http.Response('{"accessToken":"B","refreshToken":"R2"}', 200);
+        }
+        if (request.url.path.endsWith('/getloggedinuser')) {
+          probes++;
+          expect(request.headers['authorization'], 'Bearer A');
+          return http.Response('', 401);
+        }
+        writes++;
+        expect(request.headers['authorization'], 'Bearer B');
+        expect(request.body, '{}');
+        return http.Response('', 200);
+      }));
+    addTearDown(client.close);
+    await Future.wait([client.checkSession(), client.checkSession()]);
+    expect(probes, 1);
+    expect(refreshes, 1);
+    expect(client.sessionRefreshes, 1);
+    expect((await client.post(uri, {'Authorization': 'Bearer A'}, '{}')).statusCode, 200);
+    expect(writes, 1);
+    await expectLater(client.get(uri, {'Authorization': 'Bearer OTHER'}), throwsStateError);
+  });
+
+  test('parallel 401 reads share renewal and retry once with new credential', () async {
+    var refreshes = 0, reads = 0;
+    final gate = Completer<void>();
+    final client = EmisApiClient(token: 'A', refreshToken: 'R',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/refresh')) {
+          refreshes++;
+          await gate.future;
+          return http.Response('{"data":{"accessToken":"B","refreshToken":"R2"}}', 200);
+        }
+        reads++;
+        return http.Response('', request.headers['authorization'] == 'Bearer B' ? 200 : 401);
+      }));
+    addTearDown(client.close);
+    final first = client.get(uri, {'Authorization': 'Bearer A'});
+    final second = client.get(uri, {'Authorization': 'Bearer A'});
+    await Future<void>.delayed(Duration.zero);
+    gate.complete();
+    expect((await first).statusCode, 200);
+    expect((await second).statusCode, 200);
+    expect(refreshes, 1);
+    expect(reads, inInclusiveRange(2, 4));
+  });
+
+  test('401 on a mutation renews session but never repeats the mutation', () async {
+    var writes = 0, refreshes = 0;
+    final client = EmisApiClient(token: 'A', refreshToken: 'R',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/refresh')) {
+          refreshes++;
+          return http.Response('{"accessToken":"B"}', 200);
+        }
+        writes++;
+        return http.Response('', 401);
+      }));
+    addTearDown(client.close);
+    expect((await client.post(uri, {'Authorization': 'Bearer A'}, '{}')).statusCode, 401);
+    expect(writes, 1);
+    expect(refreshes, 1);
+    expect(client.authorizationFor('A'), 'Bearer B');
+  });
+
+  test('preflight renews a JWT near expiry before a write', () async {
+    final claims = base64Url.encode(utf8.encode(jsonEncode({'exp':
+      DateTime.now().add(const Duration(seconds: 20)).millisecondsSinceEpoch ~/ 1000})));
+    final jwt = 'header.$claims.signature';
+    var refreshes = 0, writes = 0;
+    final client = EmisApiClient(token: jwt, refreshToken: 'R',
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/refresh')) {
+          refreshes++;
+          return http.Response('{"accessToken":"B"}', 200);
+        }
+        writes++;
+        expect(request.headers['authorization'], 'Bearer B');
+        return http.Response('', 200);
+      }));
+    addTearDown(client.close);
+    expect((await client.post(uri, {'Authorization': 'Bearer $jwt'}, '{}')).statusCode, 200);
+    expect(refreshes, 1);
+    expect(writes, 1);
+  });
+
+  test('failed refresh and logout do not leak credentials or replay writes', () async {
+    var requests = 0;
+    final client = EmisApiClient(token: 'A', refreshToken: 'R',
+      client: MockClient((request) async {
+        requests++;
+        return http.Response('', 401);
+      }));
+    await client.checkSession();
+    expect(client.sessionRefreshFailures, 1);
+    expect(client.authorizationFor('A'), 'Bearer A');
+    client.close();
+    await client.checkSession();
+    expect(requests, 2);
+    expect(() => client.authorizationFor('A'), throwsStateError);
   });
 }

@@ -60,7 +60,17 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  final EmisApiClient _sessionTransport = EmisApiClient.shared;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _sessionTransport.startSessionMonitor();
+    } else {
+      _sessionTransport.stopSessionMonitor();
+    }
+  }
 
   // Trust only the authenticated EMIS account classification passed from
   // getloggedinuser. School staffing counts must never determine user role.
@@ -95,6 +105,11 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed ||
+        WidgetsBinding.instance.lifecycleState == null) {
+      _sessionTransport.startSessionMonitor();
+    }
     _studentCount = widget.allStudents.whereType<Map>().length;
     _teacherCount = widget.allTeachers.whereType<Map>().length;
     _employeeCount = 0;
@@ -309,6 +324,8 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sessionTransport.stopSessionMonitor();
     _ambientController.dispose();
     _entryController.dispose();
     super.dispose();

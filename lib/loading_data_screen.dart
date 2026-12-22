@@ -34,9 +34,6 @@ class _SessionExpired implements Exception {}
 class _LoadingDataScreenState extends State<LoadingDataScreen> {
   String _statusText = 'جاري الاتصال بخوادم EMIS...';
   double _progressValue = .08;
-  late String _activeToken;
-
-  Future<bool>? _refreshingTokenFuture;
   bool _hasTriedRefreshOn403 = false;
   final EmisApiClient _sessionTransport = EmisApiClient.shared;
 
@@ -48,7 +45,6 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
   @override
   void initState() {
     super.initState();
-    _activeToken = widget.token;
     unawaited(EmisLoadingLog.startRun());
     unawaited(EmisLoadingLog.record('بدء تهيئة بيانات المدرسة؛ schoolId=${widget.schoolId}'));
     AppCore.playRelaxMusic();
@@ -61,68 +57,15 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
   }
 
   Map<String, String> get _headers => {
-        'Authorization': _activeToken.toLowerCase().startsWith('bearer ')
-            ? _activeToken
-            : 'Bearer $_activeToken',
+        'Authorization': _sessionTransport.authorizationFor(
+            widget.token.toLowerCase().startsWith('bearer ')
+                ? widget.token : 'Bearer ${widget.token}'),
         'Accept': 'application/json, text/plain, */*',
         'Cache-Control': 'no-cache',
         'Pragma': 'no-cache',
         'User-Agent':
             'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
       };
-
-  Future<bool> _refreshAccessToken() async {
-    if (_refreshingTokenFuture != null) {
-      return await _refreshingTokenFuture!;
-    }
-    _refreshingTokenFuture = _doRefreshToken();
-    try {
-      return await _refreshingTokenFuture!;
-    } finally {
-      _refreshingTokenFuture = null;
-    }
-  }
-
-  Future<bool> _doRefreshToken() async {
-    final refresh = widget.refreshToken?.trim();
-    if (refresh == null || refresh.isEmpty) return false;
-    try {
-      final current = _activeToken.replaceFirst(
-        RegExp(r'^Bearer\s+', caseSensitive: false),
-        '',
-      );
-      final response = await http
-          .post(
-            Uri.parse('https://emis.moedu.gov.iq/api/account/refresh'),
-            headers: const {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode({'accessToken': current, 'refreshToken': refresh}),
-          )
-          .timeout(const Duration(seconds: 15));
-
-      if (response.statusCode != 200) return false;
-      final decoded = _decode(response);
-      if (decoded is Map) {
-        final next = (decoded['accessToken'] ??
-                decoded['token'] ??
-                (decoded['data'] is Map
-                    ? decoded['data']['accessToken']
-                    : null))
-            ?.toString();
-        if (next != null && next.trim().isEmpty == false) {
-          if (!mounted || !identical(_sessionTransport, EmisApiClient.shared)) return false;
-          _activeToken = next.trim();
-          _sessionTransport.rebindToken(_activeToken);
-          return true;
-        }
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
 
   Future<http.Response> _get(Uri uri, {int retries = 2}) async {
     http.Response? last;
@@ -142,17 +85,14 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
         }
 
         if (response.statusCode == 401) {
-          if (await _refreshAccessToken()) {
-            await Future<void>.delayed(const Duration(milliseconds: 300));
-            continue;
-          }
+          // The shared transport already attempted a safe renewal and read retry.
           throw _SessionExpired();
         }
 
         if (response.statusCode == 403) {
           if (!_hasTriedRefreshOn403) {
             _hasTriedRefreshOn403 = true;
-            if (await _refreshAccessToken()) {
+            if (await _sessionTransport.refreshAccessToken()) {
               await Future<void>.delayed(const Duration(milliseconds: 400));
               continue;
             }

@@ -321,7 +321,10 @@ class EmisLiveSyncState extends State<EmisLiveSync> {
 
   Future<bool> _injectAuthentication() async {
     if (!_isWindows && !_isTrustedEmisUrl(widget.url)) return false;
-    final token = widget.token.trim();
+    String token;
+    try {
+      token = EmisApiClient.shared.authorizationFor(widget.token).trim();
+    } catch (_) { return false; }
     if (token.isEmpty) return false;
 
     final bearer =

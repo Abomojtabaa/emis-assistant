@@ -5,12 +5,24 @@ import 'emis_data_engine.dart';
 
 /// Pooled, first-party EMIS transport. No response body or token is persisted.
 /// GET may be retried; mutations are never replayed automatically.
+/// Refresh credentials and prior token aliases live only in this session.
 class EmisApiClient {
-  EmisApiClient({http.Client? client, String? token, bool loggedOut = false})
+  EmisApiClient({http.Client? client, String? token, String? refreshToken,
+    bool loggedOut = false})
       : _client = client ?? http.Client(), _sessionToken = _normalizeToken(token),
-        _loggedOut = loggedOut;
+        _refreshToken = _normalizeToken(refreshToken), _loggedOut = loggedOut;
   String? _sessionToken;
   bool _loggedOut;
+  String? _refreshToken;
+  final Set<String> _priorTokens = {};
+  Future<bool>? _refreshing;
+  Future<void>? _checking;
+  Timer? _sessionMonitor;
+  DateTime? _lastRefreshAttempt;
+  int sessionChecks = 0, sessionRefreshes = 0, sessionRefreshFailures = 0;
+  static const sessionCheckInterval = Duration(minutes: 2);
+  static const _refreshLead = Duration(seconds: 90);
+  static const _refreshCooldown = Duration(seconds: 15);
   static String? _normalizeToken(String? value) {
     final token = value?.trim().replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), '');
     return token == null || token.isEmpty ? null : token;
@@ -18,6 +30,8 @@ class EmisApiClient {
   void rebindToken(String token) {
     if (_closed || _loggedOut) throw StateError('EMIS session closed');
     _sessionToken = _normalizeToken(token);
+    _priorTokens.clear();
+    _refreshToken = null;
     _inFlight.clear();
     data.invalidate();
   }
@@ -26,10 +40,160 @@ class EmisApiClient {
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() == 'authorization') auth = _normalizeToken(entry.value);
     }
-    if (auth != null && (_loggedOut || (_sessionToken != null && auth != _sessionToken))) {
+    if (auth != null && (_loggedOut || (_sessionToken != null && auth != _sessionToken && !_priorTokens.contains(auth)))) {
       throw StateError('Credentials belong to an inactive EMIS session');
     }
   }
+  /// Resolve only credentials belonging to this login; never upgrade a token
+  /// from a different account or attach credentials to a public request.
+  String authorizationFor(String original) {
+    if (_closed || _loggedOut) throw StateError('EMIS session closed');
+    _validateAuth({'Authorization': original});
+    return _normalizeToken(original) == null || _sessionToken == null
+        ? original : 'Bearer $_sessionToken';
+  }
+
+  String? _requestToken(Map<String, String> headers) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == 'authorization') {
+        return _normalizeToken(entry.value);
+      }
+    }
+    return null;
+  }
+
+  bool get _canRefresh => !_closed && !_loggedOut &&
+      _sessionToken != null && _refreshToken != null;
+
+  bool get _expiresSoon {
+    try {
+      final parts = _sessionToken?.split('.');
+      if (parts == null || parts.length != 3) return false;
+      // exp is a scheduling hint only; the server remains authoritative.
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final exp = claims is Map ? claims['exp'] : null;
+      if (exp is! num) return false;
+      return DateTime.now().add(_refreshLead).millisecondsSinceEpoch >= exp * 1000;
+    } catch (_) { return false; }
+  }
+
+  /// Single-flight refresh. The rejected token check avoids refreshing twice
+  /// when multiple concurrent requests receive 401 for the same old token.
+  Future<bool> refreshAccessToken({String? rejectedToken}) async {
+    if (_closed || _loggedOut) return false;
+    if (rejectedToken != null && _sessionToken != null &&
+        rejectedToken != _sessionToken && _priorTokens.contains(rejectedToken)) return true;
+    final active = _refreshing;
+    if (active != null) return active;
+    if (!_canRefresh) return false;
+    final last = _lastRefreshAttempt;
+    if (last != null && DateTime.now().difference(last) < _refreshCooldown) return false;
+    _lastRefreshAttempt = DateTime.now();
+    final future = _refresh();
+    _refreshing = future;
+    try { return await future; }
+    finally { if (identical(_refreshing, future)) _refreshing = null; }
+  }
+
+  Future<http.Response> _sessionCall(http.Request request) async {
+    _validate(request.url);
+    request.followRedirects = false;
+    return (() async => http.Response.fromStream(await _client.send(request)))()
+        .timeout(const Duration(seconds: 15));
+  }
+
+  Future<bool> _refresh() async {
+    final previous = _sessionToken!;
+    final refresh = _refreshToken!;
+    try {
+      final request = http.Request('POST', Uri.https('emis.moedu.gov.iq', '/api/account/refresh'))
+        ..headers.addAll({'Accept': 'application/json', 'Content-Type': 'application/json'})
+        ..body = jsonEncode({'accessToken': previous, 'refreshToken': refresh});
+      final response = await _sessionCall(request);
+      if (_closed || _loggedOut || _sessionToken != previous || _refreshToken != refresh) return false;
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map) {
+          final payload = decoded['data'] is Map ? decoded['data'] as Map : decoded;
+          final tokenValue = payload['token'] ?? decoded['token'];
+          final nested = tokenValue is Map ? tokenValue : null;
+          final access = payload['accessToken'] ?? decoded['accessToken'] ??
+              nested?['accessToken'] ?? (tokenValue is String ? tokenValue : null);
+          final rotated = payload['refreshToken'] ?? decoded['refreshToken'] ?? nested?['refreshToken'];
+          final next = access is String ? _normalizeToken(access) : null;
+          if (next != null) {
+            // Same authenticated session: keep old page credentials as aliases,
+            // but send only the current token. Do not invalidate active roster
+            // scans merely because the credential was renewed.
+            if (next != previous) _priorTokens.add(previous);
+            _sessionToken = next;
+            if (rotated is String) _refreshToken = _normalizeToken(rotated) ?? refresh;
+            sessionRefreshes++;
+            return true;
+          }
+        }
+      }
+    } catch (_) {
+      // Network errors must not discard a valid session or disclose credentials.
+    }
+    sessionRefreshFailures++;
+    return false;
+  }
+
+  /// A lightweight, uncached authenticated probe; no roster or user data is
+  /// retained. A failed connection is retried on a later tick or request.
+  Future<void> checkSession() async {
+    if (_closed || _loggedOut || _sessionToken == null) return;
+    final active = _checking;
+    if (active != null) return active;
+    final future = _checkSession();
+    _checking = future;
+    try { await future; }
+    finally { if (identical(_checking, future)) _checking = null; }
+  }
+
+  Future<void> _checkSession() async {
+    try {
+      if (_expiresSoon) await refreshAccessToken();
+      final active = _refreshing;
+      if (active != null) await active;
+      final sent = _sessionToken;
+      if (_closed || _loggedOut || sent == null) return;
+      sessionChecks++;
+      final request = http.Request('GET', Uri.https('emis.moedu.gov.iq', '/api/account/getloggedinuser'))
+        ..headers.addAll({'Authorization': 'Bearer $sent', 'Accept': 'application/json',
+          'Cache-Control': 'no-cache', 'Pragma': 'no-cache'});
+      final response = await _sessionCall(request);
+      if (response.statusCode == 401) await refreshAccessToken(rejectedToken: sent);
+    } catch (_) { /* Silent; the next probe or request can recover. */ }
+  }
+
+  void startSessionMonitor() {
+    if (_closed || _loggedOut || _sessionToken == null || _sessionMonitor != null) return;
+    unawaited(checkSession());
+    _sessionMonitor = Timer.periodic(sessionCheckInterval, (_) => unawaited(checkSession()));
+  }
+
+  void stopSessionMonitor() {
+    _sessionMonitor?.cancel();
+    _sessionMonitor = null;
+  }
+
+  Future<void> _prepareAuthorization(http.BaseRequest request) async {
+    _validateAuth(request.headers);
+    if (_requestToken(request.headers) == null || _sessionToken == null) return;
+    final active = _refreshing;
+    if (active != null) await active;
+    if (_expiresSoon) await refreshAccessToken();
+    _validate(request.url);
+    _validateAuth(request.headers);
+    for (final key in request.headers.keys.toList()) {
+      if (key.toLowerCase() == 'authorization') {
+        request.headers[key] = authorizationFor(request.headers[key]!);
+      }
+    }
+  }
+
   static EmisApiClient shared = EmisApiClient();
   final http.Client _client;
   final EmisDataEngine data = EmisDataEngine();
@@ -38,13 +202,16 @@ class EmisApiClient {
   int requests = 0, coalesced = 0, retries = 0, failures = 0;
   int? lastStatus, lastDurationMs;
 
-  static void resetSession({String? token, bool loggedOut = false}) {
+  static void resetSession({String? token, String? refreshToken, bool loggedOut = false}) {
     shared.close();
-    shared = EmisApiClient(token: token, loggedOut: loggedOut);
+    shared = EmisApiClient(token: token, refreshToken: refreshToken, loggedOut: loggedOut);
   }
 
   void close() {
     _closed = true;
+    stopSessionMonitor();
+    _priorTokens.clear();
+    _refreshToken = null;
     _inFlight.clear();
     data.close();
     _sessionToken = null;
@@ -106,11 +273,12 @@ class EmisApiClient {
       !request.headers.keys.any((k) => const {'authorization','cookie','proxy-authorization','referer'}.contains(k.toLowerCase()));
 
   Future<http.Response> _dispatch(http.BaseRequest request, Duration timeout,
-      {bool publicAsset = false}) async {
+      {bool publicAsset = false, bool recoverUnauthorized = true}) async {
     if (!publicAsset) {
       _validate(request.url);
-      _validateAuth(request.headers);
+      await _prepareAuthorization(request);
     }
+    final sentToken = publicAsset ? null : _requestToken(request.headers);
     if (_closed) throw StateError('EMIS session closed');
     request.followRedirects = false;
     final mutation = !publicAsset && !const {'GET','HEAD','OPTIONS'}.contains(request.method.toUpperCase());
@@ -130,6 +298,10 @@ class EmisApiClient {
       lastStatus = response.statusCode;
       if (response.statusCode >= 400) failures++;
       if (_closed) throw StateError('EMIS session closed');
+      if (recoverUnauthorized && response.statusCode == 401 && sentToken != null) {
+        await refreshAccessToken(rejectedToken: sentToken);
+        if (_closed) throw StateError('EMIS session closed');
+      }
       return response;
     } catch (_) {
       failures++;
@@ -173,8 +345,19 @@ class EmisApiClient {
       int maxRetries, Duration timeout) async {
     for (var attempt = 0; ; attempt++) {
       try {
-        final res = await _send('GET', uri, headers, timeout);
-        // Do not retry authentication errors, malformed input or redirects.
+        final request = http.Request('GET', uri)..headers.addAll(headers);
+        var res = await _dispatch(request, timeout);
+        final sent = _requestToken(request.headers);
+        // Only an authenticated read may be replayed after a successful
+        // renewal, once. Writes/multipart requests are never replayed.
+        if (res.statusCode == 401 && sent != null &&
+            _sessionToken != null && sent != _sessionToken &&
+            _priorTokens.contains(sent)) {
+          retries++;
+          final retry = http.Request('GET', uri)..headers.addAll(headers);
+          res = await _dispatch(retry, timeout, recoverUnauthorized: false);
+        }
+        // Do not retry remaining authentication errors, malformed input or redirects.
         if (attempt >= maxRetries || !const {408, 429, 502, 503, 504}.contains(res.statusCode)) {
           return res;
         }
@@ -207,5 +390,8 @@ class EmisApiClient {
     'dataHits': data.hits, 'dataMisses': data.misses,
     'dataMerged': data.merged, 'cachedEntries': data.cachedEntries,
     'dataRevision': data.revision,
+    'sessionChecks': sessionChecks,
+    'sessionRefreshes': sessionRefreshes,
+    'sessionRefreshFailures': sessionRefreshFailures,
   };
 }
