@@ -15,6 +15,27 @@ void main() {
     {'value': 'ملاك', 'displayName': 'ملاك دائم'},
     {'value': 'مكلف او منسبي من خارج الوزاراة', 'displayName': 'مكلف او منسبي من خارج الوزاراة'},
   ];
+  test('old cache and empty cache both display the ten observed labels', () {
+    for (final cache in [old, const <Map<String, dynamic>>[]]) {
+      final result = EmisOptions.employmentTypeWithFallback(cache);
+      expect(result.map((e) => e['displayName']).toList(), labels);
+      expect(result.where((e) => e['_src'] == 'observedLabel').length, 6);
+    }
+  });
+
+  test('live value supersedes provisional text without duplicate labels', () {
+    final cached = EmisOptions.employmentTypeWithFallback(old);
+    final live = [
+      {'value': 'verified-test-value', 'displayName': labels[4], '_src': 'vue'},
+    ];
+    final merged = EmisOptions.employmentTypeWithFallback(
+      EmisOptions.mergeFieldLive('employmentType', cached, live),
+    );
+    expect(merged.length, 10);
+    expect(merged[4]['value'], 'verified-test-value');
+    expect(merged[4]['_src'], 'vue');
+  });
+
   test('obsolete combined option removed and permanent label corrected', () {
     final result = EmisOptions.employmentTypeCatalog(old);
     expect(result.length, 1);
