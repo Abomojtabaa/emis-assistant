@@ -25,6 +25,14 @@ void main() {
       }
     });
   }
+  test('14pt student names use their own row-height measurement', () {
+    expect(ExcelA4Layout.studentNameFontSize, 14);
+    final widths=ExcelA4Layout.fit([5,32,16],false);
+    final values=['1',List.filled(12,'عبد الرحمن').join(' '),'قصير'];
+    final old=ExcelA4Layout.rowHeight(values,widths);
+    final larger=ExcelA4Layout.rowHeight(values,widths,studentNameColumns: const {1});
+    expect(larger,greaterThan(old));
+  });
   test('wrapped text increases row height without changing page width', () {
     final widths=ExcelA4Layout.fit([5,32,16],false);
     final short=ExcelA4Layout.rowHeight(['1','اسم','قصير'],widths);
