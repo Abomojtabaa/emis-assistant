@@ -191,6 +191,16 @@ bool studentGeoFieldsDiffer(
 
 /// Academic scope is identified by server IDs, never by repeated room names.
 /// Null stage means the whole school; null room means every room in the stage.
+/// Null means that the server did not provide an interpretable value.
+bool? studentSocialWelfare(Map<dynamic, dynamic> student) {
+  final raw = student['isCoveredBySocialWelfare'] ?? student['IsCoveredBySocialWelfare'];
+  if (raw is bool) return raw;
+  final value = raw?.toString().trim().toLowerCase();
+  if (const ['true', '1', 'yes', 'نعم'].contains(value)) return true;
+  if (const ['false', '0', 'no', 'لا'].contains(value)) return false;
+  return null;
+}
+
 class StudentScanScope {
   const StudentScanScope({this.stageId, this.roomId,
     this.stageLabels = const {}, this.roomLabels = const {}})
@@ -646,6 +656,25 @@ class EmisStudentScan {
     }
     if (result.isEmpty) throw const FormatException('قائمة بلدان الإصدار فارغة');
     return result.values.toList();
+  }
+
+  /// Only disable records that are explicitly covered and still in scope.
+  Future<void> disableSocialWelfare({
+    required String id,
+    required StudentScanScope scope,
+  }) async {
+    final student = await fetchStudent(id);
+    _checkSchool(student);
+    if (scope.includesDetail(student) != true) {
+      throw StateError('تغير نطاق الطالب بعد الفحص. أعد الفحص.');
+    }
+    final status = studentSocialWelfare(student);
+    if (status == false) return;
+    if (status != true) throw StateError('حالة الرعاية غير مؤكدة');
+    student.remove('IsCoveredBySocialWelfare');
+    student['isCoveredBySocialWelfare'] = false;
+    await _saveVerifiedStudent(id, student,
+        (saved) => studentSocialWelfare(saved) == false);
   }
 
   Future<void> updateIssuingCountry({

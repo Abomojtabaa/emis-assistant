@@ -1,3 +1,4 @@
+import 'student_quick_welfare_screen.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -335,6 +336,19 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                         isDark: isDark,
                         onTap: () => Navigator.push(context, MaterialPageRoute(
                           builder: (_) => StudentQuickIssuingCountryScreen(token: widget.token, schoolId: widget.schoolId),
+                        )),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildToolCard(
+                        context,
+                        title: 'التعديل السريع لإيقاف الشمول بالرعاية الاجتماعية',
+                        subtitle: 'فحص الشمول حسب الصف والشعبة أو المدرسة وإيقافه للمحددين فقط أو للجميع بعد التأكيد.',
+                        icon: Icons.person_remove_outlined,
+                        accentColor: blueNeon,
+                        isDark: isDark,
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => StudentQuickWelfareScreen(token: widget.token, schoolId: widget.schoolId),
                         )),
                       ),
                       const SizedBox(height: 14),
