@@ -9,7 +9,32 @@ class EmisEditSnapshot {
       : original = copy(raw), baseline = copy(form);
   static Map<String, dynamic> copy(Map<String, dynamic> value) =>
       Map<String, dynamic>.from(jsonDecode(jsonEncode(value)) as Map);
-  static bool equal(dynamic a, dynamic b) => jsonEncode(a) == jsonEncode(b);
+  static bool equal(dynamic a, dynamic b) {
+    if (a is Map && b is Map) {
+      return a.length == b.length && a.keys.every((key) => b.containsKey(key) && equal(a[key], b[key]));
+    }
+    if (a is List && b is List) {
+      return a.length == b.length && Iterable<int>.generate(a.length).every((i) => equal(a[i], b[i]));
+    }
+    return a == b;
+  }
+
+  /// Keep changes made elsewhere to fields the user did not edit.
+  /// Never rebase onto a different person, school or staff category.
+  EmisEditSnapshot rebase(Map<String, dynamic> fresh) {
+    final originalId = read(original, 'id')?.toString();
+    if (originalId == null || originalId.isEmpty || read(fresh, 'id')?.toString() != originalId) {
+      throw StateError('استجابة السجل غير مطابقة؛ لم يتم الحفظ');
+    }
+    for (final key in ['schoolId', 'currentBelongToEntityId', 'isTeacher']) {
+      final old = read(original, key);
+      final current = read(fresh, key);
+      if (old != null && current != null && old.toString() != current.toString()) {
+        throw StateError('تغير نطاق السجل؛ أعد فتح صفحة التعديل');
+      }
+    }
+    return EmisEditSnapshot(fresh, baseline);
+  }
   static String? matchingKey(Map map, String key) {
     for (final k in map.keys) {
       if (k.toString().toLowerCase() == key.toLowerCase()) return k.toString();

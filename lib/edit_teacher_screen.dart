@@ -1,3 +1,4 @@
+import 'emis_staff_dates.dart';
 import 'emis_edit_snapshot.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -351,14 +352,6 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
     _liveSyncKey.currentState?.pushValues(_liveValues());
   }
 
-  dynamic _liveCoerce(dynamic old, String value) {
-    if (old is bool) return value.toLowerCase() == 'true' || value == '1';
-    if (old is int) return int.tryParse(value) ?? old;
-    if (old is double) return double.tryParse(value) ?? old;
-    if (old is List) return value.isEmpty ? <String>[] : <String>[value];
-    return value;
-  }
-
   /// خيارات التقطها جسر المزامنة من نموذج EMIS الحي. كانت تُهمَل بالكامل في شاشات
   /// التعديل لأن onOptions لم يكن موصولاً.
   void _applyLiveOptions(Map<String, List<dynamic>> incoming) {
@@ -596,7 +589,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
     teacher['employmentGrade'] = (teacher['employmentGrade'] ?? '').toString();
     teacher['weeklyTeachingQuota'] =
         (teacher['weeklyTeachingQuota'] ?? '').toString();
-    teacher['dateOfStartWorking'] = emisAppointmentDate(teacher) ?? '';
+    teacher['dateOfStartWorking'] = staffDate(teacher, StaffDateKind.appointment) ?? '';
     teacher['educationLevel'] = (teacher['educationLevel'] ?? '').toString();
     teacher['universityName'] = (teacher['universityName'] ?? '').toString();
     teacher['graduationYear'] = _cleanDate(teacher['graduationYear']);
@@ -654,12 +647,6 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       _teacherData = teacher;
       _ensureOptionIncludesCurrentValue(teacher);
 
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-
       _options
         ..clear()
         ..addAll(AppCore.getTeacherDropdownOptionsSnapshot());
@@ -668,20 +655,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
           AppCore.getTeacherDropdownOptionsForEmploymentType(
         (teacher['employmentType'] ?? teacher['EmploymentType'] ?? '').toString(),
       );
-      final validClassifications =
-          _options['classification'] ?? const <Map<String, dynamic>>[];
-      final savedClassification = teacher['classification'];
-      if (savedClassification != null &&
-          savedClassification.toString().trim().isNotEmpty &&
-          !validClassifications.any((option) {
-            final optionValue = _optionValue(option);
-            return _sameValue(optionValue, savedClassification) ||
-                EmisOptions.norm(_optionText(option)) ==
-                    EmisOptions.norm(savedClassification);
-          })) {
-        // لا نعرض تصنيفاً قديماً لا ينتمي إلى نوع التوظيف الحالي.
-        // Keep the saved classification even if the catalog is incomplete.
-      }
+      // A missing catalog entry does not erase the saved classification.
       final employmentStatuses = AppCore.getTeacherDropdownOptions('employmentStatus');
       if (employmentStatuses.isNotEmpty) {
         _options['employmentStatus'] = employmentStatuses;
@@ -689,9 +663,11 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       await _loadCountryStructure();
       _editSnapshot = EmisEditSnapshot(rawRecord, teacher);
 
-      if (mounted) setState(() {});
+      if (mounted) setState(() => _isLoading = false);
     } catch (e) {
       debugPrint('تعذر جلب بيانات المعلم من EMIS.');
+      _teacherData = null;
+      _editSnapshot = null;
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -909,6 +885,9 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
           FocusManager.instance.primaryFocus?.unfocus();
         },
         value: safeValue,
+        hint: safeValue == null && value != null && value.toString().trim().isNotEmpty
+            ? Text('القيمة المسجلة: $value', overflow: TextOverflow.ellipsis)
+            : null,
         isExpanded: true,
         dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
         iconEnabledColor: blueNeon,
@@ -1623,6 +1602,8 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       _teacherSection(
           'العنوان ومعلومات الاتصال',
           [
+            if (_addressCountryId == null && address['countryStructureId'] != null)
+              SizedBox(width: double.infinity, child: Text('رمز الموقع المسجل: ${address['countryStructureId']} (لم تتوفر مطابقة في القائمة)')),
             _addressDropdown(
               'الدولة',
               _addressCountryId,
@@ -2111,7 +2092,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
 
   Future<void> _saveTeacherData() async {
     if (_teacherData == null || _editSnapshot == null || _isSaving) return;
-    if (EmisOptions.isNationalityClassification(_teacherData!['nationality'])) {
+    if (!EmisEditSnapshot.equal(_editSnapshot!.baseline['nationality'], _teacherData!['nationality']) && EmisOptions.isNationalityClassification(_teacherData!['nationality'])) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
       return;
     }
@@ -2154,7 +2135,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
 
       final old = _teacherData!;
       final appointmentInput = old['dateOfStartWorking']?.toString().trim() ?? '';
-      if (appointmentInput.isNotEmpty && emisAppointmentDate({'dateOfStartWorking': appointmentInput}) == null) {
+      if (!EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], appointmentInput) && appointmentInput.isNotEmpty && validStaffDate(appointmentInput) == null) {
         throw Exception('يرجى إدخال تاريخ تعيين صحيح بصيغة YYYY-MM-DD');
       }
       final identification = old['identification'] is Map
@@ -2162,9 +2143,6 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
           : <String, dynamic>{};
       final oldAddress = old['address'] is Map
           ? Map<String, dynamic>.from(old['address'] as Map)
-          : <String, dynamic>{};
-      final oldEmployment = old['employmentRecord'] is Map
-          ? Map<String, dynamic>.from(old['employmentRecord'] as Map)
           : <String, dynamic>{};
 
       String text(String key) {
@@ -2270,10 +2248,26 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         'ageExceptionAttachment': null,
         // Match the successful EMIS web request: employment fields are root
         // properties, not nested under EmploymentRecord.
-        ..._buildEmploymentRecord(oldEmployment),
       };
 
-      final safePayload = _editSnapshot!.staff(_teacherData!, payload);
+      final edited = EmisEditSnapshot.copy(_teacherData!);
+      if (EmisEditSnapshot.equal(_editSnapshot!.baseline, edited)) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد تعديلات جديدة')));
+        return;
+      }
+      final latestResponse = await http.get(
+        Uri.https('emis.moedu.gov.iq', '/api/employee/getemployee/${widget.teacherId}'),
+        headers: {'Authorization': widget.token, 'Accept': 'application/json',
+          'Cache-Control': 'no-cache', 'Pragma': 'no-cache'},
+      ).timeout(const Duration(seconds: 20));
+      if (latestResponse.statusCode != 200) throw StateError('تعذر إعادة قراءة السجل؛ لم يتم الحفظ');
+      final latest = _unwrap(jsonDecode(utf8.decode(latestResponse.bodyBytes)));
+      final rebased = _editSnapshot!.rebase(latest);
+      var safePayload = rebased.staff(edited, payload);
+      if (!EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], edited['dateOfStartWorking']) &&
+          validStaffDate(edited['dateOfStartWorking']) != null) {
+        safePayload = staffDatePayload(safePayload, StaffDateKind.appointment, validStaffDate(edited['dateOfStartWorking'])!);
+      }
       final response = await _sendUpdateRequest(safePayload);
 
       if (!mounted) return;
@@ -2282,7 +2276,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         final expectedAppointment = emisAppointmentDate({'dateOfStartWorking': appointmentInput});
         if (expectedAppointment != null && !EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], appointmentInput)) {
           await verifyEmisAppointmentDate(token: widget.token, employeeId: widget.teacherId,
-              expected: expectedAppointment);
+              expected: expectedAppointment, strict: true);
         }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -2326,67 +2320,6 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  Map<String, dynamic> _buildEmploymentRecord(Map<String, dynamic> old) {
-    // Employment data may be nested under employmentRecord in the loaded
-    // teacher payload. Keep the fallback local to this method; oldEmployment
-    // is not in scope here.
-    final employment = old['employmentRecord'] is Map
-        ? Map<String, dynamic>.from(old['employmentRecord'] as Map)
-        : <String, dynamic>{};
-    final schoolIdInt = int.tryParse(widget.schoolId) ??
-        (old['currentBelongToEntityId'] is int
-            ? old['currentBelongToEntityId'] as int
-            : (employment['currentBelongToEntityId'] is int
-                ? employment['currentBelongToEntityId'] as int
-                : int.tryParse(
-                      employment['currentBelongToEntityId']?.toString() ??
-                          old['currentBelongToEntityId']?.toString() ??
-                          '',
-                    ) ??
-                    1));
-    final empStatus = (_teacherData?['employmentStatus'] ?? '').toString();
-    final isCurrentlyActive = empStatus.isEmpty || empStatus == 'مستمر';
-    final startWorking = emisAppointmentDate({
-      'dateOfStartWorking': _teacherData?['dateOfStartWorking'],
-    });
-
-    return <String, dynamic>{
-      'InitiateDate': startWorking,
-      'EmploymentStatuses': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'StatusType': empStatus,
-          'DisEngagementDate': null,
-          'MinistryOfficialDocumentNumber': null,
-          'Reason': _nullable(
-            _teacherData?['employmentStatusReason']?.toString(),
-          ),
-          'AssignedEntityName': _nullable(
-            _teacherData?['assignedEntityName']?.toString(),
-          ),
-          'CurrentBelongToEntityId': schoolIdInt,
-        },
-      ],
-      'EmploymentPositions': <Map<String, dynamic>>[
-        <String, dynamic>{
-          'Position': (_teacherData?['currentPosition'] ?? '')
-              .toString(),
-          'InitiateDate': startWorking,
-        },
-      ],
-      'IsCurrentlyActive': isCurrentlyActive,
-      'CurrentBelongToEntityId': schoolIdInt,
-      'CurrentEmploymentPosition': (_teacherData?['positionType'] ??
-              old['currentEmploymentPosition'] ??
-              old['CurrentEmploymentPosition'] ??
-              '')
-          .toString(),
-      'CurrentPosition': (_teacherData?['currentPosition'] ??
-              old['currentPosition'] ??
-              old['CurrentPosition'] ?? '')
-          .toString(),
-    };
   }
 
   dynamic _nullable(dynamic value) {

@@ -1,3 +1,4 @@
+import 'emis_staff_dates.dart';
 import 'dart:convert';
 import 'emis_http.dart' as http;
 
@@ -38,6 +39,7 @@ Future<void> verifyEmisAppointmentDate({
   required String token,
   required String employeeId,
   required String expected,
+  bool strict = false,
 }) async {
   final uri = Uri.https('emis.moedu.gov.iq', '/api/employee/getemployee/$employeeId');
   final headers = {
@@ -57,7 +59,7 @@ Future<void> verifyEmisAppointmentDate({
         if (nested is! Map) break;
         data = nested;
       }
-      if (data is Map && emisAppointmentDate(Map<String, dynamic>.from(data)) == expected) return;
+      if (data is Map && (strict ? staffDate(data, StaffDateKind.appointment) : emisAppointmentDate(Map<String, dynamic>.from(data))) == expected) return;
     } catch (_) {}
   }
   throw Exception('لم يؤكد خادم EMIS حفظ تاريخ التعيين المدخل. تحقق من البيانات وأعد المحاولة.');

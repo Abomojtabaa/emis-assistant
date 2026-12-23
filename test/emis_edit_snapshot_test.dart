@@ -1,6 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/emis_edit_snapshot.dart';
 void main() {
+  test('rebasing preserves changes made on the server to unrelated fields', () {
+    final initial = <String,dynamic>{'id':1,'name':'old','address':{'town':'before','mobilePhoneNumber':'old'}};
+    final changed = EmisEditSnapshot.copy(initial);
+    (changed['address'] as Map)['mobilePhoneNumber'] = 'edited';
+    final latest = EmisEditSnapshot.copy(initial);
+    (latest['address'] as Map)['town'] = 'changed elsewhere';
+    final result = EmisEditSnapshot(initial, initial).rebase(latest).student(changed, changed);
+    expect(result['address'], {'town':'changed elsewhere','mobilePhoneNumber':'edited'});
+    expect(() => EmisEditSnapshot(initial, initial).rebase({'id':2}), throwsStateError);
+  });
   test('unmodified nulls and absent fields stay exactly original', () {
     final raw = <String, dynamic>{'id': 12, 'gender': null, 'address': {'town': '', 'latitude': 32.5}};
     final before = <String, dynamic>{'id': 12, 'gender': null, 'address': {'town': '', 'latitude': 32.5, 'area': ''}};

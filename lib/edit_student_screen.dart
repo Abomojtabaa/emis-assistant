@@ -71,6 +71,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
 
   // متغير تفعيل قسم هوية الأب في شاشة التعديل
   bool _includeFatherId = false;
+  bool _initialIncludeFatherId = false;
 
   StudentSchoolGender _schoolGender = StudentSchoolGender.unknown;
 
@@ -291,14 +292,6 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     _liveSyncKey.currentState?.pushValues(_liveValues());
   }
 
-  dynamic _liveCoerce(dynamic old, String value) {
-    if (old is bool) return value.toLowerCase() == 'true' || value == '1';
-    if (old is int) return int.tryParse(value) ?? old;
-    if (old is double) return double.tryParse(value) ?? old;
-    if (old is List) return value.isEmpty ? <String>[] : <String>[value];
-    return value;
-  }
-
   void _applyLiveOptions(
     Map<String, List<Map<String, dynamic>>> incoming,
   ) {
@@ -451,8 +444,10 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         };
       }
 
+      if (student['address'] is! Map) student['address'] = <String, dynamic>{};
       _studentData = student;
       await _loadCountryStructure();
+      _initialIncludeFatherId = _includeFatherId;
       _editSnapshot = EmisEditSnapshot(rawRecord, student);
 
       if (!mounted) return;
@@ -462,6 +457,8 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       });
     } catch (e) {
       debugPrint('تعذر جلب بيانات الطالب من EMIS.');
+      _studentData = null;
+      _editSnapshot = null;
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -877,6 +874,9 @@ class _EditStudentScreenState extends State<EditStudentScreen>
           FocusManager.instance.primaryFocus?.unfocus();
         },
         value: safeValue,
+        hint: safeValue == null && value != null && value.toString().trim().isNotEmpty
+            ? Text('القيمة المسجلة: $value', overflow: TextOverflow.ellipsis)
+            : null,
         isExpanded: true,
         dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
         iconEnabledColor: purpleNeon,
@@ -1976,6 +1976,8 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       _studentSection(
           'العنوان',
           [
+            if (_addressCountryId == null && address['countryStructureId'] != null)
+              SizedBox(width: double.infinity, child: Text('رمز الموقع المسجل: ${address['countryStructureId']} (لم تتوفر مطابقة في القائمة)')),
             _addressDropdown(
               'الدولة',
               _addressCountryId,
@@ -2455,12 +2457,13 @@ class _EditStudentScreenState extends State<EditStudentScreen>
 
   Future<void> _saveStudentData() async {
     if (_studentData == null || _editSnapshot == null || _fatherNfcImporting || _isSaving) return;
-    if (EmisOptions.isNationalityClassification(_studentData!['nationality'])) {
+    final baseline = _editSnapshot!.baseline;
+    if (!EmisEditSnapshot.equal(baseline['nationality'], _studentData!['nationality']) && EmisOptions.isNationalityClassification(_studentData!['nationality'])) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
       return;
     }
     final gender = StudentGenderPolicy.studentCode(_studentData!['gender']);
-    if (gender == null) {
+    if (gender == null && !EmisEditSnapshot.equal(baseline['gender'], _studentData!['gender'])) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('يرجى اختيار جنس الطالب (ذكر أو أنثى)'), backgroundColor: Colors.red,
       ));
@@ -2468,6 +2471,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
     }
     for (final key in ['identification', if (_includeFatherId) 'fatherIdentification']) {
       final doc = _studentData![key];
+      if (EmisEditSnapshot.equal(baseline[key], doc) && !(key == 'fatherIdentification' && !_initialIncludeFatherId)) continue;
       final country = doc is Map ? (doc['issuingCountry']?.toString().trim() ?? '') : '';
       final type = doc is Map ? (doc['idType']?.toString().trim() ?? '') : '';
       if (country.isEmpty || type.isEmpty || (country != 'العراق' && type != '16')) {
@@ -2476,6 +2480,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       }
     }
     if (_genderRequiresExceptionReason &&
+        (!EmisEditSnapshot.equal(baseline['gender'], _studentData!['gender']) || !EmisEditSnapshot.equal(baseline['genderExceptionReason'], _studentData!['genderExceptionReason'])) &&
         (_studentData!['genderExceptionReason']?.toString().trim() ?? '').isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2570,11 +2575,22 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       }
 
       final edited = EmisEditSnapshot.copy(_studentData!);
-      if (!_includeFatherId) edited['fatherIdentification'] = null;
-      if (!_includeFatherId && _editSnapshot!.original['fatherIdentification'] == null) {
-        edited['fatherIdentification'] = _editSnapshot!.baseline['fatherIdentification'];
+      if (!_includeFatherId) {
+        edited['fatherIdentification'] = _initialIncludeFatherId
+            ? null : _editSnapshot!.baseline['fatherIdentification'];
       }
-      final safePayload = _editSnapshot!.student(edited, studentPayload);
+      if (EmisEditSnapshot.equal(baseline, edited)) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد تعديلات جديدة')));
+        return;
+      }
+      final latestResponse = await http.get(
+        Uri.https('emis.moedu.gov.iq', '/api/student/getstudent/${widget.studentId}'),
+        headers: {'Authorization': widget.token, 'Accept': 'application/json',
+          'Cache-Control': 'no-cache', 'Pragma': 'no-cache'},
+      ).timeout(const Duration(seconds: 20));
+      if (latestResponse.statusCode != 200) throw StateError('تعذر إعادة قراءة سجل الطالب؛ لم يتم الحفظ');
+      final latest = _unwrap(jsonDecode(utf8.decode(latestResponse.bodyBytes)));
+      final safePayload = _editSnapshot!.rebase(latest).student(edited, studentPayload);
       final response = await http.post(
         Uri.parse('https://emis.moedu.gov.iq/api/student/updatestudent'),
         headers: {
@@ -2585,7 +2601,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         body: jsonEncode(safePayload),
       );
 
-      unawaited(EmisLoadingLog.record('student_gender_policy screen=edit_student; schoolType=${_schoolGender.name}; studentGenderValid=true; exceptionProvided=${genderException != null}; saveHttp=${response.statusCode}'));
+      unawaited(EmisLoadingLog.record('student_gender_policy screen=edit_student; schoolType=${_schoolGender.name}; studentGenderValid=${gender != null}; exceptionProvided=${genderException != null}; saveHttp=${response.statusCode}'));
       if (!mounted) return;
 
       if (response.statusCode == 200 || response.statusCode == 204) {
