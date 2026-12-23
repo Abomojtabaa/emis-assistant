@@ -558,18 +558,21 @@
         "network",
         "dropdown",
         "photo",
-        "speech"
+        "speech",
+        "profile_updates"
       ],
       "tests": [
         "test/emis_api_client_test.dart",
         "test/emis_options_test.dart",
-        "test/emis_photo_scanner_test.dart"
+        "test/emis_photo_scanner_test.dart",
+        "test/emis_edit_snapshot_test.dart"
       ],
       "required_modules": [
         "lib/emis_http.dart",
         "lib/emis_options.dart",
         "lib/emis_live_sync.dart",
-        "lib/emis_network_image.dart"
+        "lib/emis_network_image.dart",
+        "lib/emis_edit_snapshot.dart"
       ],
       "required_calls": []
     },
@@ -578,18 +581,21 @@
         "network",
         "dropdown",
         "photo",
-        "speech"
+        "speech",
+        "profile_updates"
       ],
       "tests": [
         "test/emis_api_client_test.dart",
         "test/emis_options_test.dart",
-        "test/emis_photo_scanner_test.dart"
+        "test/emis_photo_scanner_test.dart",
+        "test/emis_edit_snapshot_test.dart"
       ],
       "required_modules": [
         "lib/emis_http.dart",
         "lib/emis_options.dart",
         "lib/emis_live_sync.dart",
-        "lib/emis_network_image.dart"
+        "lib/emis_network_image.dart",
+        "lib/emis_edit_snapshot.dart"
       ],
       "required_calls": []
     },
@@ -598,18 +604,21 @@
         "network",
         "dropdown",
         "photo",
-        "speech"
+        "speech",
+        "profile_updates"
       ],
       "tests": [
         "test/emis_api_client_test.dart",
         "test/emis_options_test.dart",
-        "test/emis_photo_scanner_test.dart"
+        "test/emis_photo_scanner_test.dart",
+        "test/emis_edit_snapshot_test.dart"
       ],
       "required_modules": [
         "lib/emis_http.dart",
         "lib/emis_options.dart",
         "lib/emis_live_sync.dart",
-        "lib/emis_network_image.dart"
+        "lib/emis_network_image.dart",
+        "lib/emis_edit_snapshot.dart"
       ],
       "required_calls": []
     },
@@ -919,6 +928,81 @@
         "lib/emis_page_design.dart"
       ],
       "required_calls": []
+    },
+    "lib/emis_edit_snapshot.dart": {
+      "engines": [
+        "profile_updates"
+      ],
+      "tests": [
+        "test/emis_edit_snapshot_test.dart"
+      ],
+      "required_modules": [],
+      "required_calls": []
+    },
+    "lib/student_quick_welfare_screen.dart": {
+      "engines": [
+        "network",
+        "student_updates",
+        "batch"
+      ],
+      "tests": [
+        "test/student_welfare_test.dart",
+        "test/emis_student_scan_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_student_scan.dart",
+        "lib/emis_batch_control.dart"
+      ],
+      "required_calls": [
+        "StudentScanScope.fromCatalogs",
+        "_service.disableSocialWelfare"
+      ]
+    },
+    "lib/emis_staff_dates.dart": {
+      "engines": [
+        "network",
+        "data",
+        "batch",
+        "profile_updates"
+      ],
+      "tests": [
+        "test/emis_staff_dates_test.dart",
+        "test/emis_edit_snapshot_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_api_client.dart",
+        "lib/emis_roster_requests.dart",
+        "lib/emis_batch_control.dart",
+        "lib/emis_edit_snapshot.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "readEmisBatch"
+      ]
+    },
+    "lib/staff_quick_dates_screen.dart": {
+      "engines": [
+        "staff_dates",
+        "network",
+        "batch",
+        "speech",
+        "permissions"
+      ],
+      "tests": [
+        "test/emis_staff_dates_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_staff_dates.dart",
+        "lib/emis_batch_control.dart",
+        "lib/google_speech_service.dart",
+        "lib/platform_permissions.dart",
+        "lib/voice_result_processor.dart"
+      ],
+      "required_calls": [
+        "EmisStaffDates",
+        "GoogleSpeechService.startListening",
+        "ensureEmisMicrophonePermission"
+      ]
     }
   },
   "module_roles": {
@@ -1029,6 +1113,10 @@
     "lib/teacher_smart_tools_screen.dart": "ui_routing_or_presentation",
     "lib/teachers_list_screen.dart": "engine_bound_feature",
     "lib/transfers_screen.dart": "engine_bound_feature",
-    "lib/voice_result_processor.dart": "engine_or_support_service"
+    "lib/voice_result_processor.dart": "engine_or_support_service",
+    "lib/emis_edit_snapshot.dart": "shared_engine",
+    "lib/emis_staff_dates.dart": "shared_engine",
+    "lib/staff_quick_dates_screen.dart": "engine_bound_feature",
+    "lib/student_quick_welfare_screen.dart": "engine_bound_feature"
   }
 }

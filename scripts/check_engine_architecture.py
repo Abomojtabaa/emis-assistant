@@ -28,6 +28,8 @@ ENGINES = {
     "search": {"lib/school_local_index.dart"},
     "permissions": {"lib/platform_permissions.dart", "lib/sensitive_feature_disclosure.dart"},
     "student_updates": {"lib/emis_student_scan.dart"},
+    "profile_updates": {"lib/emis_edit_snapshot.dart"},
+    "staff_dates": {"lib/emis_staff_dates.dart"},
     "excel": {"lib/excel_a4_layout.dart"},
     "oral": {"lib/oral_exam_export.dart", "lib/oral_exam_models.dart"},
 }
@@ -94,7 +96,7 @@ def check(root=ROOT):
         for domain in domains:
             if domain not in ENGINES:
                 errors.append(f"{path}: unknown engine domain {domain}")
-            elif not deps.intersection(ENGINES[domain]):
+            elif path not in ENGINES[domain] and not deps.intersection(ENGINES[domain]):
                 errors.append(f"{path}: no direct or transitive dependency on the {domain} engine")
         for module in spec.get("required_modules", []):
             if module not in graph.get(path, set()):

@@ -1,3 +1,4 @@
+import 'staff_quick_dates_screen.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -274,6 +275,18 @@ class _TeacherSmartToolsScreenState extends State<TeacherSmartToolsScreen>
                     children: [
                       _buildTopHeader(isDark),
                       const SizedBox(height: 16),
+                      _toolCard(
+                        context,
+                        title: 'التعديل السريع لتاريخ المباشرة وتاريخ التعيين',
+                        subtitle: 'فحص التواريخ من EMIS وتعديل السجل المختار باستخدام الكتابة أو الميكروفون.',
+                        icon: Icons.edit_calendar,
+                        accentColor: emeraldNeon,
+                        isDark: isDark,
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => StaffQuickDatesScreen(token: widget.token, schoolId: widget.schoolId, isTeacher: true),
+                        )),
+                      ),
+                      const SizedBox(height: 14),
                       _toolCard(
                         context,
                         title: 'إضافة صور المعلمين جماعيًا',
