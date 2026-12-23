@@ -32,6 +32,12 @@ class _EmisDiagnosticsScreenState extends State<EmisDiagnosticsScreen> {
       'طلبات المحرك الموحد': '${data['requests']}',
       'طلبات مكررة تم دمجها': '${data['coalesced']}',
       'إعادات المحاولة': '${data['retries']}',
+      'اختبارات الجلسة': '${data['sessionChecks']}',
+      'تجديدات الجلسة الناجحة': '${data['sessionRefreshes']}',
+      'تعذر تجديد الجلسة': '${data['sessionRefreshFailures']}',
+      'قراءات إدارة الشعب المعزولة': '${data['classroomReads']}',
+      'إعادات توجيه الشعب الآمنة': '${data['classroomRedirects']}',
+      'إعادات توجيه الشعب المرفوضة': '${data['classroomBlockedRedirects']}',
       'طلبات واجهت أخطاء': '${data['failures']}',
       'إعادة استخدام بيانات القوائم': '${data['dataHits']}',
       'تحميل القوائم من الخادم': '${data['dataMisses']}',
@@ -52,7 +58,7 @@ class _EmisDiagnosticsScreenState extends State<EmisDiagnosticsScreen> {
               onPressed: () => setState(() {})),
         ]),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('إحصائيات محلية للمحرك الموحد خلال الجلسة الحالية. لا تشمل الطلبات القديمة التي لم تُنقل إليه بعد.'),
+          const Text('إحصائيات محلية لطلبات HTTP عبر المحرك المركزي خلال الجلسة الحالية. لا تشمل اتصالات المتصفح المضمّن أو العمليات المحلية.'),
           const SizedBox(height: 12),
           for (final row in rows.entries)
             ListTile(title: Text(row.key), trailing: Text(row.value)),

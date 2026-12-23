@@ -173,13 +173,22 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
   Future<List<Map<String, dynamic>>> _loadCompleteRoster({
     bool? isTeacher, required String label,
   }) async {
+    Future<List<Map<String,dynamic>>> load() => EmisRosterRequests.readAll(
+      schoolId: widget.schoolId, isTeacher: isTeacher,
+      headers: {'Authorization': _headers['Authorization']!, 'Accept': 'application/json'},
+      fresh: false, engine: _sessionTransport, cancelled: () => !mounted,
+      timeout: const Duration(seconds: 15),
+    );
     try {
-      final rows = await EmisRosterRequests.readAll(
-        schoolId: widget.schoolId, isTeacher: isTeacher,
-        headers: {'Authorization': _headers['Authorization']!, 'Accept': 'application/json'},
-        fresh: false, engine: _sessionTransport, cancelled: () => !mounted,
-        timeout: const Duration(seconds: 15),
-      );
+      List<Map<String,dynamic>> rows;
+      try {
+        rows = await load();
+      } on EmisRosterRequestFailure catch (error) {
+        if (error.statusCode != 403 || _hasTriedRefreshOn403) rethrow;
+        _hasTriedRefreshOn403 = true;
+        if (!await _sessionTransport.refreshAccessToken()) rethrow;
+        rows = await load();
+      }
       await EmisLoadingLog.record('اكتمل استيراد $label: ${rows.length} سجل.');
       return rows;
     } on EmisRosterRequestFailure catch (error) {

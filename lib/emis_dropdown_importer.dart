@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'emis_http.dart' as http;
 import 'emis_api_client.dart';
+import 'emis_batch_control.dart';
 
 import 'app_core.dart';
 import 'emis_loading_log.dart';
@@ -103,6 +104,8 @@ class EmisDropdownImporter {
     'classification': '/selectoption/التصنيف',
     'status': '/selectoption/الحالة الوظيفية',
     'specialization': '/selectoption/الإختصاص',
+    'ministryEntitiesWithSchools': '/MinistryEntity/GetMinistryEntitiesWithSchools',
+    'vaccinations': '/selectoption/Vaccination',
     'countryStructure': '/CountryStructure/getcountrystructure',
     'employeeCatalog': '/employee/getemployeesoptions',
   };
@@ -157,25 +160,19 @@ class EmisDropdownImporter {
     List<T> items,
     Future<void> Function(T item) task, {
     int maxConcurrent = 4,
-  }) async {
-    if (items.isEmpty) return;
-    var nextIndex = 0;
-    final workers = items.length < maxConcurrent ? items.length : maxConcurrent;
-
-    Future<void> worker() async {
-      while (true) {
-        final index = nextIndex++;
-        if (index >= items.length) return;
-        try {
-          await task(items[index]);
-        } catch (error) {
-          debugPrint('تعذر استيراد أحد خيارات EMIS: ${error.runtimeType}');
-        }
+    bool Function()? cancelled,
+    void Function(int completed, int total)? onProgress,
+  }) => runEmisBatch(
+    count: items.length, concurrency: maxConcurrent, pace: Duration.zero,
+    cancelled: cancelled ?? () => false,
+    onProgress: (completed, total) => onProgress?.call(completed, total),
+    task: (index) async {
+      try { await task(items[index]); }
+      catch (error) {
+        debugPrint('تعذر استيراد أحد خيارات EMIS: ${error.runtimeType}');
       }
-    }
-
-    await Future.wait(List<Future<void>>.generate(workers, (_) => worker()));
-  }
+    },
+  );
 
   /// Refresh only the geographic catalog when the quick-address tool opens.
   /// A failed/empty response must not erase the last usable school catalog.
@@ -183,15 +180,19 @@ class EmisDropdownImporter {
     required String token,
     required String schoolId,
   }) async {
+    final session = EmisApiClient.shared;
     final id = schoolId.trim();
     if (id.isEmpty || token.trim().isEmpty) return false;
     await AppCore.ensureLoaded();
     await AppCore.loadTeacherDropdownOptions(id);
+    if (!identical(session, EmisApiClient.shared) || !AppCore.hasDropdownCatalogForSchool(id)) return false;
+    session.authorizationFor(token);
     final raw = await _getDecoded(
       token, _endpoints['countryStructure']!, 'countryStructure',
     );
     final tree = EmisOptions.parseGeographicTree(raw);
-    if (tree.isEmpty) return false;
+    if (tree.isEmpty || !identical(session, EmisApiClient.shared) ||
+        !AppCore.hasDropdownCatalogForSchool(id)) return false;
     await AppCore.setTeacherDropdownOptions(
       {'countryStructure': tree}, schoolId: id,
     );
@@ -205,6 +206,7 @@ class EmisDropdownImporter {
     required String schoolId,
     bool includeTransfers = true,
     Set<String>? requestedFields,
+    void Function(int completed, int total)? onProgress,
   }) async {
     final session = EmisApiClient.shared;
     final id = schoolId.trim();
@@ -282,6 +284,9 @@ class EmisDropdownImporter {
           loaded[entry.key] ?? const <Map<String, dynamic>>[],
         ]);
       },
+      cancelled: () => !identical(session, EmisApiClient.shared) ||
+          !AppCore.hasDropdownCatalogForSchool(id),
+      onProgress: onProgress,
     );
 
     // getemployeesoptions contains the employee/teacher catalog arrays.
