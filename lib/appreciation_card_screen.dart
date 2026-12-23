@@ -442,11 +442,11 @@ class _AppreciationCardScreenState extends State<AppreciationCardScreen> {
               });
             }
           }
-        } else {
-          debugPrint('Appreciation students HTTP ${studentsResponse.statusCode}');
         }
-      } catch (e) {
-        debugPrint('Appreciation student list refresh failed: $e');
+      } catch (_) {
+        // The shared roster loader throws on HTTP or response-validation failure.
+        // Preserve the current list and never log server payloads or credentials.
+        debugPrint('Appreciation student list refresh failed');
       }
 
       // Load official school record, including the principal/manager fields.
