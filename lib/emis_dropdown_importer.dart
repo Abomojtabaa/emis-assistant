@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'emis_http.dart' as http;
+import 'emis_api_client.dart';
 
 import 'app_core.dart';
 import 'emis_loading_log.dart';
@@ -16,9 +17,78 @@ class EmisDropdownImporter {
   EmisDropdownImporter._();
 
   static const String _baseUrl = 'https://emis.moedu.gov.iq/api';
+  static const studentFormFields = <String>[
+    'gender', 'countryOfBirth', 'nationality', 'issuingCountry', 'idType',
+    'motherTongue', 'studyLanguage', 'maritalStatus', 'bloodGroup',
+    'religion', 'economicLevel', 'specialNeeds', 'countryStructure', 'stageId',
+  ];
+  static const staffFormFields = <String>[
+    'gender', 'countryOfBirth', 'nationality', 'issuingCountry', 'idType',
+    'employmentType', 'employeeCategory', 'classification', 'employmentGrade',
+    'positionType', 'currentPosition', 'status', 'educationLevel',
+    'specialization', 'motherTongue', 'maritalStatus', 'bloodGroup', 'religion',
+    'countryStructure',
+  ];
+  static final Map<(EmisApiClient, String), Future<void>> _formImports = {};
+
+  /// The same readiness gate serves every add form; blank default values
+  /// are intentionally not an input. Only missing catalogs trigger a refresh.
+  static Future<void> ensureForForm({
+    required String token, required String schoolId, required bool student,
+  }) async {
+    final session = EmisApiClient.shared;
+    final id = schoolId.trim();
+    if (id.isEmpty || token.trim().isEmpty) return;
+    await AppCore.loadTeacherDropdownOptions(id);
+    if (!identical(session, EmisApiClient.shared)) return;
+    session.authorizationFor(token);
+    final key = (session, id);
+    final fields = student ? studentFormFields : staffFormFields;
+    final active = _formImports[key];
+    if (active != null) await active;
+    if (!identical(session, EmisApiClient.shared) || !AppCore.hasDropdownCatalogForSchool(id)) return;
+    final missing = EmisOptions.missingFormCatalogs(
+      fields, AppCore.getDropdownCatalogSnapshot(),
+    );
+    final lookupFields = missing.where((field) => field != 'stageId').toSet();
+    if (lookupFields.isNotEmpty) {
+      // Only one shared lookup job at a time. A later form may request other
+      // missing fields after the first job has finished.
+      final pending = _formImports[key];
+      if (pending != null && !identical(pending, active)) {
+        await pending;
+      } else {
+        final future = importForSchool(token: token, schoolId: id,
+          includeTransfers: false, requestedFields: lookupFields).then<void>((_) {});
+        _formImports[key] = future;
+        try { await future; }
+        finally { if (identical(_formImports[key], future)) _formImports.remove(key); }
+      }
+    }
+    if (student && identical(session, EmisApiClient.shared) &&
+        AppCore.hasDropdownCatalogForSchool(id)) {
+      await _ensureStudentStages(token, id, session);
+    }
+  }
+
+  static Future<void> _ensureStudentStages(String token, String id, EmisApiClient session) async {
+    if (AppCore.cachedAvailableStages.isNotEmpty) return;
+    final raw = await _getDecoded(token,
+      '/selectoption/getAvailableStagesForStudent?schoolId=${Uri.encodeQueryComponent(id)}',
+      'stageId');
+    if (!identical(session, EmisApiClient.shared) || !AppCore.hasDropdownCatalogForSchool(id)) return;
+    final stages = EmisOptions.parseList(raw)
+        .where((item) => !EmisOptions.isPlaceholderOption(item)).toList();
+    if (stages.isEmpty) return;
+    await AppCore.setTeacherDropdownOptions({'stageId': stages}, schoolId: id);
+    if (identical(session, EmisApiClient.shared) && AppCore.hasDropdownCatalogForSchool(id)) {
+      AppCore.setAcademicStagesCache(stages: stages);
+    }
+  }
 
   static const Map<String, String> _endpoints = <String, String>{
     'countryOfBirth': '/selectoption/بلد الولادة',
+    'nationality': '/selectoption/الجنسية',
     'issuingCountry': '/selectoption/بلد الإصدار',
     'idType': '/selectoption/IdentificationType',
     'gender': '/selectoption/Gender',
@@ -30,6 +100,8 @@ class EmisDropdownImporter {
     'economicLevel': '/selectoption/حالة الاقتصادية',
     'educationLevel': '/selectoption/تحصیل الدراسي',
     'positionType': '/SelectOption/نوع الوظيفة',
+    'classification': '/selectoption/التصنيف',
+    'status': '/selectoption/الحالة الوظيفية',
     'specialization': '/selectoption/الإختصاص',
     'countryStructure': '/CountryStructure/getcountrystructure',
     'employeeCatalog': '/employee/getemployeesoptions',
@@ -56,10 +128,9 @@ class EmisDropdownImporter {
     String label,
   ) async {
     final watch = Stopwatch()..start();
+    final client = http.sessionClient(timeout: const Duration(seconds: 18), readRetries: 1);
     try {
-      final response = await http
-          .get(Uri.parse('$_baseUrl$path'), headers: _headers(token))
-          .timeout(const Duration(seconds: 18));
+      final response = await client.get(Uri.parse('$_baseUrl$path'), headers: _headers(token));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await EmisLoadingLog.record(
           'استيراد قائمة EMIS: $label؛ HTTP ${response.statusCode}؛ durationMs=${watch.elapsedMilliseconds}',
@@ -79,7 +150,7 @@ class EmisDropdownImporter {
       );
       debugPrint('تعذر استيراد قائمة EMIS: $label');
       return null;
-    }
+    } finally { client.close(); }
   }
 
   static Future<void> _runConcurrent<T>(
@@ -132,7 +203,10 @@ class EmisDropdownImporter {
   static Future<List<String>> importForSchool({
     required String token,
     required String schoolId,
+    bool includeTransfers = true,
+    Set<String>? requestedFields,
   }) async {
+    final session = EmisApiClient.shared;
     final id = schoolId.trim();
     if (id.isEmpty || token.trim().isEmpty) {
       return <String>['بيانات المدرسة أو جلسة الدخول غير متوفرة'];
@@ -141,14 +215,27 @@ class EmisDropdownImporter {
     await AppCore.ensureLoaded();
     await AppCore.loadTeacherDropdownOptions(id);
 
+    if (!identical(session, EmisApiClient.shared) || !AppCore.hasDropdownCatalogForSchool(id)) {
+      return <String>['sessionChanged'];
+    }
+    session.authorizationFor(token);
     final loaded = AppCore.getTeacherDropdownOptionsSnapshot();
     final catalogOptions = <String, List<Map<String, dynamic>>>{};
     List<Map<String, dynamic>>? catalogStatuses;
     final failures = <String>[];
 
+    final requested = requestedFields == null ? null : <String>{
+      ...requestedFields,
+      if (requestedFields.contains('studyLanguage')) 'motherTongue',
+      if (requestedFields.contains('nationality')) 'countryOfBirth',
+      if (requestedFields.any((field) => staffFormFields.contains(field) &&
+          !studentFormFields.contains(field))) 'employeeCatalog',
+    };
     await _runConcurrent(
-      _endpoints.entries.toList(growable: false),
+      _endpoints.entries.where((entry) => requested == null ||
+          requested.contains(entry.key)).toList(growable: false),
       (entry) async {
+        if (!identical(session, EmisApiClient.shared)) return;
         final decoded = await _getDecoded(token, entry.value, entry.key);
         if (decoded == null) {
           failures.add(entry.key);
@@ -241,7 +328,7 @@ class EmisDropdownImporter {
 
     final statuses = catalogStatuses ??
         catalogOptions['employmentStatus'] ??
-        EmisEmploymentStatusOptions.officialOptions;
+        loaded['status'] ?? EmisEmploymentStatusOptions.officialOptions;
     loaded['employmentStatus'] = EmisOptions.mergeCatalogs(<Iterable<dynamic>>[
       loaded['employmentStatus'] ?? const <Map<String, dynamic>>[],
       statuses,
@@ -252,25 +339,37 @@ class EmisDropdownImporter {
       loaded['employmentStatus']!,
     ]);
 
-    final transferOptions = await _getDecoded(
-      token,
-      '/employeetransfer/getallemployeetransferoptions',
-      'transferOptions',
-    );
-    if (transferOptions == null) {
-      failures.add('transferOptions');
-    } else {
-      await AppCore.setSessionTransferOptions(
-        transferOptions,
-        schoolId: id,
+    if (includeTransfers && identical(session, EmisApiClient.shared)) {
+      final transferOptions = await _getDecoded(
+        token, '/employeetransfer/getallemployeetransferoptions', 'transferOptions',
       );
+      if (transferOptions == null) {
+        failures.add('transferOptions');
+      } else if (identical(session, EmisApiClient.shared) && AppCore.hasDropdownCatalogForSchool(id)) {
+        await AppCore.setSessionTransferOptions(transferOptions, schoolId: id);
+      }
+    }
+    if (!identical(session, EmisApiClient.shared) || !AppCore.hasDropdownCatalogForSchool(id)) {
+      return <String>['sessionChanged'];
     }
 
     loaded['nationality'] = EmisOptions.nationalityCatalog(
       loaded['nationality'] ?? const [],
       loaded['countryOfBirth'] ?? const [],
     );
-    await AppCore.setTeacherDropdownOptions(loaded, schoolId: id);
+    // Preserve live options received while REST requests were in flight.
+    // For the targeted form path, publish only the catalog keys we refreshed
+    // plus their real aliases; do not rewrite unrelated school snapshots.
+    final toSave = requestedFields == null ? loaded : <String, List<Map<String, dynamic>>>{
+      for (final entry in loaded.entries)
+        if (requested!.contains(entry.key) || catalogOptions.containsKey(entry.key) ||
+            (entry.key == 'studyLanguage' && requested.contains('motherTongue')) ||
+            (entry.key == 'nationality' && requested.contains('countryOfBirth')) ||
+            (const ['status', 'employmentStatus'].contains(entry.key) &&
+                (requested.contains('status') || requested.contains('employeeCatalog'))))
+          entry.key: entry.value,
+    };
+    await AppCore.setTeacherDropdownOptions(toSave, schoolId: id);
     await EmisLoadingLog.record(
       'اكتمل تحميل قوائم نموذج الإضافة؛ schoolIdPresent=true؛ '
       'catalogs=${loaded.entries.where((entry) => entry.value.isNotEmpty).map((entry) => '${entry.key}:${entry.value.length}').join(',')}؛ '

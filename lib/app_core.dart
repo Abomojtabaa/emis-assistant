@@ -394,6 +394,8 @@ class AppCore {
   static const String _dropdownCatalogStoragePrefix =
       'emis_dropdown_catalog_v2_';
   static String _dropdownCatalogSchoolId = '';
+  static bool hasDropdownCatalogForSchool(String schoolId) =>
+      _dropdownCatalogSchoolId == schoolId.trim();
 
   /// Restore the last successfully imported EMIS catalogs for this school.
   /// A different school never inherits another school's options.
@@ -423,20 +425,22 @@ class AppCore {
       if (decoded is! Map) return;
       for (final entry in decoded.entries) {
         if (entry.value is! List) continue;
-        final values = entry.key == 'nationality'
+        final values = entry.key == 'countryStructure'
+            ? EmisOptions.parseGeographicTree(entry.value)
+            : entry.key == 'nationality'
             ? EmisOptions.nationalityOptions(entry.value as List)
             : entry.key == 'employmentType'
                 ? EmisOptions.employmentTypeCatalog(entry.value as List)
                 : _copyOptionList(entry.value as List);
         final placeholderCount = values.where(EmisOptions.isPlaceholderOption).length;
         values.removeWhere(EmisOptions.isPlaceholderOption);
-        await EmisLoadingLog.recordDropdownPipeline(
+        unawaited(EmisLoadingLog.recordDropdownPipeline(
           screen: 'app_core_cache', field: entry.key.toString(), stage: 'cache_restore',
           incomingCount: entry.value.length, acceptedCount: values.length,
           placeholderCount: placeholderCount, resultCount: values.length,
           outcome: values.isEmpty ? 'empty_after_restore' : 'restored',
           reason: placeholderCount > 0 ? 'استبعاد رسائل وهمية قديمة من الكاش' : null,
-        );
+        ));
         if (values.isNotEmpty) cachedTeacherDropdownOptions[entry.key.toString()] = values;
       }
       cachedAvailableStages =
@@ -495,25 +499,28 @@ class AppCore {
     var changed = false;
     for (final entry in incoming.entries) {
       if (entry.value.isEmpty) continue;
-      final safeValues = entry.key == 'nationality'
+      final safeValues = entry.key == 'countryStructure'
+          ? EmisOptions.parseGeographicTree(entry.value)
+          : entry.key == 'nationality'
           ? EmisOptions.nationalityOptions(entry.value)
           : entry.key == 'employmentType'
               ? EmisOptions.employmentTypeCatalog(entry.value)
               : _copyOptionList(entry.value);
       final placeholderCount = safeValues.where(EmisOptions.isPlaceholderOption).length;
       safeValues.removeWhere(EmisOptions.isPlaceholderOption);
-      await EmisLoadingLog.recordDropdownPipeline(
+      unawaited(EmisLoadingLog.recordDropdownPipeline(
         screen: 'app_core_cache', field: entry.key, stage: 'cache_write_filter',
         incomingCount: entry.value.length, acceptedCount: safeValues.length,
         placeholderCount: placeholderCount, resultCount: safeValues.length,
         outcome: safeValues.isEmpty ? 'write_skipped' : 'write_accepted',
         reason: placeholderCount > 0 ? 'منع حفظ عناصر No options في الكاش' : null,
-      );
+      ));
       if (safeValues.isEmpty) continue;
       cachedTeacherDropdownOptions[entry.key] = safeValues;
       changed = true;
     }
     if (!changed || _dropdownCatalogSchoolId.isEmpty) return;
+    // Publish all accepted values before asynchronous diagnostics or disk I/O.
     try {
       await prefs.setString(
         '$_dropdownCatalogStoragePrefix$_dropdownCatalogSchoolId',
@@ -558,9 +565,9 @@ class AppCore {
   ) async {
     if (incoming.isEmpty) return;
     await ensureLoaded();
-    final merged = getTeacherDropdownOptionsSnapshot();
+    final merged = <String, List<Map<String, dynamic>>>{};
     for (final entry in incoming.entries) {
-      final current = merged[entry.key] ?? const <Map<String, dynamic>>[];
+      final current = getTeacherDropdownOptions(entry.key);
       final next = EmisOptions.mergeFieldLive(entry.key, current, entry.value);
       if (next.isNotEmpty) merged[entry.key] = next;
     }
@@ -1581,6 +1588,8 @@ class AppCore {
   }
 
   static Future<void> ensureLoaded() {
+    final active = _initializationFuture;
+    if (active != null) return active;
     if (_initialized) return Future<void>.value();
     // Share one initialization operation across startup and screens that may
     // request settings before the first load has completed.

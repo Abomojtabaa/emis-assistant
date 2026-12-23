@@ -333,6 +333,31 @@ class EmisOptions {
     return out;
   }
 
+  /// Form readiness depends on selectable catalog entries, never on a
+  /// configured default or on whether the current value is null.
+  static bool hasUsableFormCatalog(String field, Iterable<dynamic>? items) {
+    if (items == null) return false;
+    if (field == 'countryStructure') {
+      // The stored catalog is already normalized. Inspect its immediate
+      // children rather than rebuilding a potentially large tree on every
+      // form rebuild.
+      return items.whereType<Map>().any((node) =>
+          !isPlaceholderOption(node) &&
+          const ['children', 'items', 'subItems', 'childs'].any((key) {
+            final children = node[key];
+            return children is List && children.whereType<Map>().any((child) =>
+                !isPlaceholderOption(child));
+          }));
+    }
+    return items.whereType<Map>().any((item) =>
+        !isPlaceholderOption(item) &&
+        (item['value'] ?? item['id'] ?? item['code'] ?? '').toString().trim().isNotEmpty);
+  }
+
+  static List<String> missingFormCatalogs(
+    Iterable<String> fields, Map<String, List<dynamic>> catalogs,
+  ) => fields.where((key) => !hasUsableFormCatalog(key, catalogs[key])).toList();
+
   /// Geography is hierarchical. Root/group values may be strings, zero,
   /// or repeated between different labels. Normalize each sibling separately
   /// so a generic flat-list ID deduplication cannot discard entire countries.

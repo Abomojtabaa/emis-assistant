@@ -923,78 +923,129 @@ class _AddStudentScreenState extends State<AddStudentScreen>
   String _text(Map<String, dynamic> x) =>
       '${x['displayName'] ?? x['label'] ?? x['name'] ?? x['text'] ?? _value(x)}';
 
-  Future<void> _load() async {
+
+  bool _refreshingFormCatalogs = false;
+
+  List<String> get _missingFormCatalogs {
+    final catalog = <String, List<dynamic>>{
+      ...options,
+      'countryStructure': _addressCountries,
+      'stageId': stages,
+    };
+    final missing = EmisOptions.missingFormCatalogs(
+      EmisDropdownImporter.studentFormFields, catalog,
+    );
+    
+    if (stageId != null && rooms.isEmpty && !_loadingRoomsForStage) missing.add('classRoomId');
+    return missing;
+  }
+
+  Widget _catalogRecovery() {
+    final missing = _missingFormCatalogs;
+    if (missing.isEmpty && !_refreshingFormCatalogs) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_refreshingFormCatalogs) const LinearProgressIndicator(),
+      if (missing.isNotEmpty) Text(
+        'بعض قوائم EMIS غير متاحة: ${missing.map((key) => key == 'countryStructure' ? 'الدولة والعنوان' : key == 'stageId' ? 'الصف الدراسي' : key == 'classRoomId' ? 'الشعبة' : labels[key] ?? key).join('، ')}',
+      ),
+      TextButton.icon(
+        onPressed: _refreshingFormCatalogs || saving ? null : () => _load(retry: true),
+        icon: const Icon(Icons.refresh),
+        label: const Text('إعادة تحميل القوائم'),
+      ),
+    ]);
+  }
+
+  Future<void> _load({bool retry = false}) async {
+    if (!mounted || _refreshingFormCatalogs) return;
+    if (retry) setState(() => _refreshingFormCatalogs = true);
     try {
       await AppCore.ensureLoaded();
       await AppCore.loadTeacherDropdownOptions(widget.schoolId);
-      await _loadSchoolGender();
-      // Load the school's EMIS lookup catalogs before building the form.
-      // Settings previously performed this refresh, which is why opening
-      // Settings and returning here made the dropdowns appear populated.
-      await EmisDropdownImporter.importForSchool(
-        token: widget.token,
-        schoolId: widget.schoolId,
-      );
-      _voiceArrowLeft = AppCore.voiceArrowLeft;
-      _voiceArrowTop = AppCore.voiceArrowTop;
-      stages = List<dynamic>.from(AppCore.cachedAvailableStages);
-      options
-        ..clear()
-        ..addAll(AppCore.getDropdownCatalogSnapshot());
-      options['gender'] = StudentGenderPolicy.studentOptions(options['gender']);
-      options['fatherIdType'] = List<dynamic>.from(options['idType'] ?? const []);
-      options['fatherIssuingCountry'] =
-          List<dynamic>.from(options['issuingCountry'] ?? const []);
-      await _loadAddressStructure();
-      await EmisLoadingLog.recordDropdownSnapshot(screen: 'add_student', options: options);
-      _applyDefaultAddressValues();
-      _applyCurrentAppCoreDefaultsToControllers();
-
-      if (stages.isNotEmpty && stageId == null) {
-        final configuredStageId = AppCore.defaultStudentStageId.trim();
-        final configuredStage = stages.where((item) =>
-            item is Map &&
-            _value(Map<String, dynamic>.from(item)) == configuredStageId);
-        if (configuredStageId.isNotEmpty && configuredStage.isNotEmpty) {
-          await _stageChanged(configuredStageId);
-          final configuredRoomId = AppCore.defaultStudentClassRoomId.trim();
-          if (configuredRoomId.isNotEmpty &&
-              rooms.any((item) =>
-                  item is Map &&
-                  _value(Map<String, dynamic>.from(item)) == configuredRoomId)) {
-            roomId = configuredRoomId;
+      if (!retry) await _loadSchoolGender();
+      // Catalog preparation is independent of user-configured default values.
+      try {
+        await EmisDropdownImporter.ensureForForm(
+          token: widget.token, schoolId: widget.schoolId, student: true,
+        );
+      } catch (_) {
+        debugPrint('تعذر تحديث القوائم؛ سيتم استخدام البيانات المحفوظة المتاحة.');
+      }
+      if (!mounted || !AppCore.hasDropdownCatalogForSchool(widget.schoolId)) return;
+      final snapshot = AppCore.getDropdownCatalogSnapshot();
+      if (!retry) {
+        options
+          ..clear()
+          ..addAll(snapshot);
+      } else {
+        // Do not overwrite choices already entered in the form or discard
+        // live options obtained while a retry was in progress.
+        for (final entry in snapshot.entries) {
+          if (!EmisOptions.hasUsableFormCatalog(entry.key, options[entry.key])) {
+            options[entry.key] = entry.value;
           }
         }
       }
-      if (!mounted) return;
-      setState(() {
-        loading = false;
-        _voiceSequentialMode =
-            AppCore.voiceInputEnabled && AppCore.voiceSequentialAutoStart;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            !saving &&
-            AppCore.voiceInputEnabled &&
-            AppCore.voiceSequentialAutoStart) {
-          _startSequentialVoiceMode();
+      options['gender'] = StudentGenderPolicy.studentOptions(options['gender']);
+      options['fatherIdType'] = List<dynamic>.from(options['idType'] ?? const []);
+      options['fatherIssuingCountry'] = List<dynamic>.from(options['issuingCountry'] ?? const []);
+      if (!retry || stages.isEmpty) stages = List<dynamic>.from(AppCore.cachedAvailableStages);
+      if (!retry) {
+        _voiceArrowLeft = AppCore.voiceArrowLeft;
+        _voiceArrowTop = AppCore.voiceArrowTop;
+        await _loadAddressStructure();
+        if (!mounted) return;
+        _applyDefaultAddressValues();
+        _applyCurrentAppCoreDefaultsToControllers();
+        if (stages.isNotEmpty && stageId == null) {
+          final configuredStageId = AppCore.defaultStudentStageId.trim();
+          if (configuredStageId.isNotEmpty && stages.any((item) =>
+              item is Map && _value(Map<String, dynamic>.from(item)) == configuredStageId)) {
+            await _stageChanged(configuredStageId);
+            if (!mounted) return;
+            final configuredRoomId = AppCore.defaultStudentClassRoomId.trim();
+            if (configuredRoomId.isNotEmpty && rooms.any((item) =>
+                item is Map && _value(Map<String, dynamic>.from(item)) == configuredRoomId)) {
+              roomId = configuredRoomId;
+            }
+          }
         }
-      });
-    } catch (e) {
-      debugPrint('تعذر تحميل كتالوجات بيانات الطالب من EMIS.');
+      } else if (!EmisOptions.hasUsableFormCatalog('countryStructure', _addressCountries) &&
+          _addressCountryId == null) {
+        await _loadAddressStructure(applyDefaults: false);
+      }
+      if (retry && stageId != null && rooms.isEmpty) await _stageChanged(stageId);
       if (!mounted) return;
-      setState(() {
-        loading = false;
-        error = 'تعذر تحميل بيانات المدرسة. تحقق من الاتصال وتوفر كتالوج EMIS المحفوظ.';
-      });
+      unawaited(EmisLoadingLog.recordDropdownSnapshot(screen: 'add_student', options: options));
+      if (retry) {
+        final missing = _missingFormCatalogs.where((key) =>
+            key != 'countryStructure' && key != 'stageId' && key != 'classRoomId').toList();
+        if (missing.isNotEmpty) {
+          unawaited(_liveSyncKey.currentState?.refreshOptions(missing) ?? Future<void>.value());
+        }
+      }
+      if (!retry) {
+        _voiceSequentialMode = AppCore.voiceInputEnabled && AppCore.voiceSequentialAutoStart;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !saving && AppCore.voiceInputEnabled &&
+              AppCore.voiceSequentialAutoStart) _startSequentialVoiceMode();
+        });
+      }
+    } catch (_) {
+      debugPrint('تعذر تحميل بعض قوائم نموذج الإضافة من EMIS.');
+      // Cached/previously loaded values stay available. The recovery banner
+      // gives the user a retry without leaving the form.
+    } finally {
+      if (mounted) setState(() { loading = false; _refreshingFormCatalogs = false; });
     }
   }
 
-  Future<void> _loadAddressStructure() async {
+  Future<void> _loadAddressStructure({bool applyDefaults = true}) async {
     try {
       final nodes = AppCore.getDropdownOptions('countryStructure');
       if (nodes.isEmpty) return;
       _addressCountries = nodes;
+      if (!applyDefaults) return;
       final targetCountry = AppCore.defaultCountry.trim();
       Map<String, dynamic>? selectedCountry;
       for (final item in nodes) {
@@ -3510,6 +3561,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                 _buildTopHeader(isDark),
                                 if (Platform.isAndroid) _nationalIdImportCard(),
                                 _sequentialVoiceControl(isDark),
+                                _catalogRecovery(),
                                 if (!AppCore.voiceInputEnabled) ...[
                                   const SizedBox(height: 8),
                                   _buildBannerBox(

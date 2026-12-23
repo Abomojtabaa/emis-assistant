@@ -25,6 +25,7 @@ import 'national_id_nfc_test_screen.dart';
 import 'central_keyboard_navigation.dart';
 import 'emis_live_sync.dart';
 import 'emis_options.dart';
+import 'emis_dropdown_importer.dart';
 import 'emis_loading_log.dart';
 
 class AddEmployeeScreen extends StatefulWidget {
@@ -1076,28 +1077,101 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
       '${x['displayName'] ?? x['label'] ?? x['name'] ?? x['text'] ?? _value(x)}'
           .trim();
 
-  Future<void> _load() async {
+
+  bool _refreshingFormCatalogs = false;
+
+  List<String> get _missingFormCatalogs {
+    final catalog = <String, List<dynamic>>{
+      ...options,
+      'countryStructure': _addressCountries,
+      
+    };
+    final missing = EmisOptions.missingFormCatalogs(
+      EmisDropdownImporter.staffFormFields, catalog,
+    );
+    // Classification is legitimately dependent on the selected employment type.
+    if ((c['employmentType']?.text ?? '').trim().isEmpty) missing.remove('classification');
+    return missing;
+  }
+
+  Widget _catalogRecovery() {
+    final missing = _missingFormCatalogs;
+    if (missing.isEmpty && !_refreshingFormCatalogs) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_refreshingFormCatalogs) const LinearProgressIndicator(),
+      if (missing.isNotEmpty) Text(
+        'بعض قوائم EMIS غير متاحة: ${missing.map((key) => key == 'countryStructure' ? 'الدولة والعنوان' : key == 'stageId' ? 'الصف الدراسي' : labels[key] ?? key).join('، ')}',
+      ),
+      TextButton.icon(
+        onPressed: _refreshingFormCatalogs || saving ? null : () => _load(retry: true),
+        icon: const Icon(Icons.refresh),
+        label: const Text('إعادة تحميل القوائم'),
+      ),
+    ]);
+  }
+
+  Future<void> _load({bool retry = false}) async {
+    if (!mounted || _refreshingFormCatalogs) return;
+    if (retry) setState(() => _refreshingFormCatalogs = true);
     try {
       await AppCore.ensureLoaded();
       await AppCore.loadTeacherDropdownOptions(widget.schoolId);
-      options
-        ..clear()
-        ..addAll(AppCore.getTeacherDropdownOptionsSnapshot());
-      _applyCurrentAppCoreDefaultsToControllers();
-      await _loadCountryStructure();
-      await EmisLoadingLog.recordDropdownSnapshot(screen: 'add_employee', options: options);
-      if (mounted) setState(() => loading = false);
-    } catch (e) {
-      debugPrint('خطأ أثناء تحميل الخيارات المساندة: $e');
-      if (mounted) setState(() => loading = false);
+      
+      // Catalog preparation is independent of user-configured default values.
+      try {
+        await EmisDropdownImporter.ensureForForm(
+          token: widget.token, schoolId: widget.schoolId, student: false,
+        );
+      } catch (_) {
+        debugPrint('تعذر تحديث القوائم؛ سيتم استخدام البيانات المحفوظة المتاحة.');
+      }
+      if (!mounted || !AppCore.hasDropdownCatalogForSchool(widget.schoolId)) return;
+      final snapshot = AppCore.getDropdownCatalogSnapshot();
+      if (!retry) {
+        options
+          ..clear()
+          ..addAll(snapshot);
+      } else {
+        // Do not overwrite choices already entered in the form or discard
+        // live options obtained while a retry was in progress.
+        for (final entry in snapshot.entries) {
+          if (!EmisOptions.hasUsableFormCatalog(entry.key, options[entry.key])) {
+            options[entry.key] = entry.value;
+          }
+        }
+      }
+      if (!retry) {
+        _applyCurrentAppCoreDefaultsToControllers();
+        await _loadCountryStructure();
+      } else if (!EmisOptions.hasUsableFormCatalog('countryStructure', _addressCountries) &&
+          _addressCountryId == null) {
+        await _loadCountryStructure(applyDefaults: false);
+      }
+      if (!mounted) return;
+      unawaited(EmisLoadingLog.recordDropdownSnapshot(screen: 'add_employee', options: options));
+      if (retry) {
+        final missing = _missingFormCatalogs.where((key) =>
+            key != 'countryStructure' && key != 'stageId').toList();
+        if (missing.isNotEmpty) {
+          unawaited(_liveSyncKey.currentState?.refreshOptions(missing) ?? Future<void>.value());
+        }
+      }
+      
+    } catch (_) {
+      debugPrint('تعذر تحميل بعض قوائم نموذج الإضافة من EMIS.');
+      // Cached/previously loaded values stay available. The recovery banner
+      // gives the user a retry without leaving the form.
+    } finally {
+      if (mounted) setState(() { loading = false; _refreshingFormCatalogs = false; });
     }
   }
 
-  Future<void> _loadCountryStructure() async {
+  Future<void> _loadCountryStructure({bool applyDefaults = true}) async {
     try {
       final list = AppCore.getTeacherDropdownOptions('countryStructure');
       if (list.isEmpty) return;
       _addressCountries = list;
+      if (!applyDefaults) return;
 
       final targetCountry = AppCore.defaultCountry.trim();
       final targetGov = AppCore.defaultGovernorate.trim();
@@ -3105,6 +3179,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                               _buildTopHeader(isDark),
                               if (Platform.isAndroid) _nationalIdImportCard(),
                               _employeeVoiceNavigationControl(isDark),
+                                _catalogRecovery(),
                               if (error != null) ...[
                                 const SizedBox(height: 12),
                                 _error(error!, isDark),
@@ -3700,7 +3775,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                       entity: 'employee',
                       token: widget.token,
                       aliases: _liveAliases(),
-                      optionKeys: const ['employmentType'],
+                      optionKeys: <String>{'employmentType', ..._missingFormCatalogs.where((key) => key != 'countryStructure')}.toList(),
                       onSnapshot: _applyLiveSnapshot,
                       onOptions: _applyLiveOptions,
                       onStatus: (v) {

@@ -135,7 +135,9 @@ class _DropdownPreparationScreenState extends State<DropdownPreparationScreen> {
         await Future.wait(batch.map((entry) async {
           try {
             final decoded = await _get(entry.value);
-            final parsed = EmisOptions.parseList(decoded)
+            final parsed = (entry.key == 'countryStructure'
+                ? EmisOptions.parseGeographicTree(decoded)
+                : EmisOptions.parseList(decoded))
                 .where((item) => !EmisOptions.isPlaceholderOption(item))
                 .toList(growable: false);
             if (parsed.isNotEmpty) _loaded[entry.key] = parsed;
@@ -193,9 +195,15 @@ class _DropdownPreparationScreenState extends State<DropdownPreparationScreen> {
       for (final key in allKeys) {
         final cached = AppCore.getDropdownOptions(key);
         if (cached.isNotEmpty) {
-          _loaded[key] = EmisOptions.mergeCatalogs([
-            cached, _loaded[key] ?? const <Map<String, dynamic>>[],
-          ]);
+          if (key == 'countryStructure') {
+            if (!EmisOptions.hasUsableFormCatalog(key, _loaded[key])) {
+              _loaded[key] = cached;
+            }
+          } else {
+            _loaded[key] = EmisOptions.mergeCatalogs([
+              _loaded[key] ?? const <Map<String, dynamic>>[], cached,
+            ]);
+          }
         }
       }
       await AppCore.setTeacherDropdownOptions(_loaded, schoolId: widget.schoolId);

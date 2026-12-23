@@ -2,6 +2,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iraq_emis/emis_options.dart';
 
 void main() {
+  group('add form catalog readiness without configured defaults', () {
+    test('available options are usable with no selected default', () {
+      final catalogs = <String, List<dynamic>>{
+        'idType': [{'value': 12, 'displayName': 'البطاقة الوطنية'}],
+        'gender': [{'value': 1, 'displayName': 'ذكر'}],
+      };
+      expect(EmisOptions.missingFormCatalogs(['idType', 'gender'], catalogs), isEmpty);
+      expect(EmisOptions.missingFormCatalogs(['idType', 'religion'], catalogs), ['religion']);
+    });
+    test('empty and placeholder lists require a refresh', () {
+      expect(EmisOptions.hasUsableFormCatalog('religion', []), isFalse);
+      expect(EmisOptions.hasUsableFormCatalog('religion', [
+        {'value': 'message', 'displayName': 'No options'},
+      ]), isFalse);
+    });
+    test('geographic hierarchy must include actual child nodes', () {
+      expect(EmisOptions.hasUsableFormCatalog('countryStructure', [
+        {'value': 'IQ', 'displayName': 'العراق'},
+      ]), isFalse);
+      expect(EmisOptions.hasUsableFormCatalog('countryStructure', [
+        {'value': 'IQ', 'displayName': 'العراق', 'children': [
+          {'value': 'Q', 'displayName': 'القادسية'},
+        ]},
+      ]), isTrue);
+    });
+  });
+
   group('EMIS live dropdown protection', () {
     test('placeholder rows are rejected as non-options', () {
       expect(
