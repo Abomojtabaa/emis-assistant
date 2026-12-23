@@ -367,26 +367,18 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
     final alternate = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: 12, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), backgroundColorHex: xls.ExcelColor.fromHexString('FFF8FAFC'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
     final nameNormal = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: ExcelA4Layout.studentNameFontSize, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
     final nameAlternate = xls.CellStyle(bold: true, fontFamily: 'Arial', fontSize: ExcelA4Layout.studentNameFontSize, fontColorHex: xls.ExcelColor.fromHexString('FF1E293B'), backgroundColorHex: xls.ExcelColor.fromHexString('FFF8FAFC'), horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText, bottomBorder: xls.Border(borderStyle: xls.BorderStyle.Thin, borderColorHex: xls.ExcelColor.fromHexString('FFCBD5E1')));
-    final photoBytes = List<Uint8List?>.filled(rows.length, null);
-    if (_photos) {
-      var nextPhoto = 0;
-      var completedPhotos = 0;
-      Future<void> photoWorker() async {
-        while (true) {
-          final index = nextPhoto++;
-          if (index >= rows.length) return;
-          photoBytes[index] = await _photo(rows[index]);
-          completedPhotos++;
-          if (mounted) {
-            setState(() {
-              _progress = 0.38 + (completedPhotos / rows.length) * 0.10;
-              _status = 'تحميل صور الطلاب: $completedPhotos / ${rows.length}';
-            });
-          }
-        }
-      }
-      await Future.wait(List.generate(math.min(4, rows.length), (_) => photoWorker()));
-    }
+    final photoBytes = _photos
+        ? await readEmisBatch<Uint8List?>(
+            count: rows.length, concurrency: 4,
+            cancelled: () => !mounted, read: (i) => _photo(rows[i]),
+            onProgress: (done, total) {
+              if (mounted) setState(() {
+                _progress = 0.38 + (done / total) * 0.10;
+                _status = 'تحميل صور الطلاب: $done / $total';
+              });
+            },
+          )
+        : List<Uint8List?>.filled(rows.length, null);
     for (var p=0;p<panels.length;p++) {
       final selected = panels[p];
       final cols = [for (final c in selected) allCols[c]];
@@ -451,27 +443,12 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
     final bytes=book.encode();
     if (bytes==null||bytes.isEmpty) throw Exception('تعذر إنشاء ملف الشعبة $group');
     final file=File('${dir.path}/${index.toString().padLeft(3,'0')}_${_fileSafe(group)}.xlsx');
-    await file.writeAsBytes(EmisFileStorage.ensureRtlWorkbook(bytes),flush:true);
+    await EmisFileStorage.writeGeneratedFile(file, EmisFileStorage.ensureRtlWorkbook(bytes));
     return file;
   }
 
-  Future<pw.Font> _loadPdfArabicFont() async {
-    final dir = await getTemporaryDirectory();
-    final cached = File('${dir.path}/NotoNaskhArabic-EMIS.ttf');
-    if (await cached.exists() && await cached.length() > 10000) {
-      return pw.Font.ttf(await cached.readAsBytes().then((b) => ByteData.sublistView(b)));
-    }
-    // Use an Arabic-capable font so the PDF displays connected Arabic glyphs
-    // on Android, iOS and Windows rather than relying on PDF base fonts.
-    final response = await http.get(Uri.parse(
-      'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf',
-    )).timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200 || response.bodyBytes.length < 10000) {
-      throw Exception('تعذر تحميل خط العربية اللازم لإنشاء PDF.');
-    }
-    await cached.writeAsBytes(response.bodyBytes, flush: true);
-    return pw.Font.ttf(ByteData.sublistView(response.bodyBytes));
-  }
+  Future<pw.Font> _loadPdfArabicFont() async =>
+      pw.Font.ttf(ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()));
 
   pw.Widget _pdfCell(
     String value,
@@ -529,26 +506,18 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
       color: const pdf.PdfColor(0.20, 0.25, 0.36),
     );
 
-    final photos = List<Uint8List?>.filled(rows.length, null);
-    if (_photos && rows.isNotEmpty) {
-      var next = 0;
-      var done = 0;
-      Future<void> worker() async {
-        while (true) {
-          final i = next++;
-          if (i >= rows.length) return;
-          photos[i] = await _photo(rows[i]);
-          done++;
-          if (mounted) {
-            setState(() {
-              _progress = 0.15 + done / rows.length * 0.25;
-              _status = 'تحميل صور PDF: $done / ${rows.length}';
-            });
-          }
-        }
-      }
-      await Future.wait(List.generate(math.min(4, rows.length), (_) => worker()));
-    }
+    final photos = _photos
+        ? await readEmisBatch<Uint8List?>(
+            count: rows.length, concurrency: 4,
+            cancelled: () => !mounted, read: (i) => _photo(rows[i]),
+            onProgress: (done, total) {
+              if (mounted) setState(() {
+                _progress = 0.15 + done / total * 0.25;
+                _status = 'تحميل صور PDF: $done / $total';
+              });
+            },
+          )
+        : List<Uint8List?>.filled(rows.length, null);
 
     final tableRows = <pw.TableRow>[
       pw.TableRow(
@@ -660,7 +629,7 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
     ));
     final bytes = await document.save();
     final file = File('${dir.path}/${index.toString().padLeft(3, '0')}_${_fileSafe(group)}.pdf');
-    await file.writeAsBytes(bytes, flush: true);
+    await EmisFileStorage.writeGeneratedFile(file, bytes);
     return file;
   }
 

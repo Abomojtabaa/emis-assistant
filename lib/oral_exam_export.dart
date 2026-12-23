@@ -1,10 +1,7 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/services.dart';
-import 'emis_http.dart' as http;
 import 'package:image/image.dart' as img;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 
@@ -270,21 +267,8 @@ class OralExamExport {
     return EmisFileStorage.ensureRtlWorkbook(result);
   }
 
-  Future<pw.Font> _font() async {
-    final dir=await getTemporaryDirectory();
-    final file=File('${dir.path}/NotoNaskhArabic-EMIS.ttf');
-    if(await file.exists() && await file.length()>10000) {
-      return pw.Font.ttf(ByteData.sublistView(await file.readAsBytes()));
-    }
-    final response=await http.get(Uri.parse(
-      'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf',
-    )).timeout(const Duration(seconds:30));
-    if(response.statusCode!=200 || response.bodyBytes.length<10000) {
-      throw StateError('تعذر تحميل خط العربية اللازم لإنشاء PDF.');
-    }
-    await file.writeAsBytes(response.bodyBytes,flush:true);
-    return pw.Font.ttf(ByteData.sublistView(response.bodyBytes));
-  }
+  Future<pw.Font> _font() async =>
+      pw.Font.ttf(ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()));
 
   Future<Uint8List> pdfBytes(List<OralReport> reports) async {
     final font=await _font();

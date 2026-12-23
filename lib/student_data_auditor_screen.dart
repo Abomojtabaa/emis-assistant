@@ -1290,7 +1290,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       final fileName =
           'تقرير_نواقص_الطلاب_${stamp.year}-${stamp.month.toString().padLeft(2, '0')}-${stamp.day.toString().padLeft(2, '0')}_${stamp.millisecondsSinceEpoch}.xlsx';
       final file = File('${directory.path}/${fileName}');
-      await file.writeAsBytes(EmisFileStorage.ensureRtlWorkbook(bytes), flush: true);
+      await EmisFileStorage.writeGeneratedFile(file, EmisFileStorage.ensureRtlWorkbook(bytes));
 
       try {
         if (!mounted) return;

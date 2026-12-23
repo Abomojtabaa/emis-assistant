@@ -828,13 +828,8 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
     if(v!=null&&mounted)setState(()=>_summonsTime=v);
   }
 
-  Future<pw.Font> _font() async {
-    final dir=await getTemporaryDirectory(); final f=File(dir.path+'/NotoNaskhArabic-EMIS.ttf');
-    if(await f.exists()&&await f.length()>10000){final b=await f.readAsBytes();return pw.Font.ttf(ByteData.sublistView(b));}
-    final r=await http.get(Uri.parse('https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf')).timeout(const Duration(seconds:30));
-    if(r.statusCode!=200||r.bodyBytes.length<10000)throw Exception('تعذر تحميل خط العربية.');
-    await f.writeAsBytes(r.bodyBytes,flush:true); return pw.Font.ttf(ByteData.sublistView(r.bodyBytes));
-  }
+  Future<pw.Font> _font() async =>
+      pw.Font.ttf(ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()));
 
   String get _title {
     switch(_type){
@@ -1080,7 +1075,7 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
   Future<void> _sharePdf(Uint8List bytes, String filename) async {
     final dir = await getTemporaryDirectory();
     final file = File(dir.path + '/' + filename);
-    await file.writeAsBytes(bytes, flush: true);
+    await EmisFileStorage.writeGeneratedFile(file, bytes);
     await Share.shareXFiles([XFile(file.path, mimeType: 'application/pdf')], text: _title);
     await _advanceLetterNumber();
   }

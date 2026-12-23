@@ -1,6 +1,5 @@
 import 'emis_page_design.dart';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -10,7 +9,6 @@ import 'emis_http.dart' as http;
 import 'emis_batch_control.dart';
 import 'emis_roster_requests.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:excel_community/excel_community.dart' as xls;
 import 'emis_appointment_date.dart';
@@ -433,19 +431,8 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
       ? ['أولاً: معلومات الاسم والنسب', 'ثانياً: وثيقة التعريف والبيانات الشخصية', 'ثالثاً: الحالة الاجتماعية والتعليمية والدراسية / الاحتياجات الخاصة (إن وجد)', 'رابعاً: معلومات السكن والعمل']
       : ['أولاً: معلومات الاسم والنسب', 'ثانياً: وثيقة التعريف والبيانات الشخصية', 'ثالثاً: المعلومات الوظيفية والتحصيل الدراسي', 'رابعاً: ذوي الاحتياجات الخاصة والطوارئ والسكن والاتصال'];
 
-  Future<pw.Font> _loadArabicFont() async {
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/NotoNaskhArabic-EMIS.ttf');
-    if (!await file.exists()) {
-      final response = await http.get(Uri.parse(
-        'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf',
-      )).timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) throw Exception('تعذر تحميل خط الاستمارة.');
-      await file.writeAsBytes(response.bodyBytes, flush: true);
-    }
-    final bytes = await file.readAsBytes();
-    return pw.Font.ttf(ByteData.sublistView(bytes));
-  }
+  Future<pw.Font> _loadArabicFont() async =>
+      pw.Font.ttf(ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()));
 
   Future<Uint8List?> _loadPhoto(Map<String, dynamic> record) async {
     final raw = _first(record, ['imageUrl', 'avatarUrl', 'photoUrl', 'image', 'photo']);

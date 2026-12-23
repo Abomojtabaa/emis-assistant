@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'emis_http.dart' as http;
 
 /// Stores generated EMIS documents in persistent, app-owned device storage.
 /// On Android this uses the app-specific external files directory, so no
@@ -35,6 +36,57 @@ class EmisFileStorage {
   }
 
   static const _androidSaver = MethodChannel('emis.document_save');
+
+  /// App-owned temporary/generated files and desktop saves share verification.
+  /// Never use this with a content URI returned by a mobile document picker.
+  static Future<File> writeGeneratedFile(File file, List<int> bytes) async {
+    if (bytes.isEmpty) throw StateError('لا يمكن حفظ ملف فارغ.');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes, flush: true);
+    if (!await file.exists() || await file.length() != bytes.length) {
+      throw FileSystemException('حجم الملف المحفوظ لا يطابق البيانات الأصلية.', file.path);
+    }
+    return file;
+  }
+
+  static Future<Uint8List>? _fontLoad;
+  static bool validArabicFontBytes(List<int> bytes) {
+    if (bytes.length <= 10000) return false;
+    // SFNT TrueType/OpenType signatures; never cache a returned HTML page.
+    return (bytes[0] == 0 && bytes[1] == 1 && bytes[2] == 0 && bytes[3] == 0) ||
+        (bytes[0] == 0x4f && bytes[1] == 0x54 && bytes[2] == 0x54 && bytes[3] == 0x4f) ||
+        (bytes[0] == 0x74 && bytes[1] == 0x72 && bytes[2] == 0x75 && bytes[3] == 0x65);
+  }
+
+  /// One public font request/cache for PDF generators, with no EMIS token.
+  static Future<Uint8List> arabicPdfFontBytes() async {
+    final active = _fontLoad;
+    if (active != null) return active;
+    final future = _loadArabicPdfFont();
+    _fontLoad = future;
+    try { return await future; }
+    finally { if (identical(_fontLoad, future)) _fontLoad = null; }
+  }
+
+  static Future<Uint8List> _loadArabicPdfFont() async {
+    final directory = await getTemporaryDirectory();
+    final file = File('${directory.path}/NotoNaskhArabic-EMIS.ttf');
+    if (await file.exists()) {
+      final cached = await file.readAsBytes();
+      if (validArabicFontBytes(cached)) return cached;
+    }
+    final client = http.sessionClient(timeout: const Duration(seconds: 30));
+    try {
+      final response = await client.get(Uri.parse(
+        'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf',
+      ));
+      if (response.statusCode != 200 || !validArabicFontBytes(response.bodyBytes)) {
+        throw StateError('تعذر تحميل خط العربية اللازم لإنشاء PDF.');
+      }
+      await writeGeneratedFile(file, response.bodyBytes);
+      return response.bodyBytes;
+    } finally { client.close(); }
+  }
 
   /// Keep the duplicate suffix before the extension, including names already
   /// produced by a document provider with a suffix after the extension.
@@ -120,22 +172,7 @@ class EmisFileStorage {
 
     // Desktop save dialogs select a destination; Dart writes the contents.
     final output = await _normalizedDesktopFile(selectedPath);
-    await output.parent.create(recursive: true);
-    await output.writeAsBytes(data, flush: true);
-
-    if (!await output.exists()) {
-      throw FileSystemException(
-        'لم يتم إنشاء الملف في المسار المحدد.',
-        selectedPath,
-      );
-    }
-    final actualLength = await output.length();
-    if (actualLength != data.length) {
-      throw FileSystemException(
-        'حجم الملف المحفوظ لا يطابق حجم البيانات الأصلية.',
-        selectedPath,
-      );
-    }
+    await writeGeneratedFile(output, data);
     return output.absolute.path;
   }
 
