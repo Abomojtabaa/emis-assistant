@@ -1,7 +1,46 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import '../lib/emis_staff_dates.dart';
 
 void main() {
+  const formatter = EmisAppointmentDateInputFormatter();
+  TextEditingValue value(String text, [int? offset]) => TextEditingValue(
+      text: text, selection: TextSelection.collapsed(offset: offset ?? text.length));
+
+  test('insert date separators immediately after fourth and sixth digit', () {
+    var current = value('');
+    final expected = ['2', '20', '200', '2005-', '2005-1', '2005-11-', '2005-11-0', '2005-11-07'];
+    final digits = '20051107';
+    for (var i = 0; i < digits.length; i++) {
+      current = formatter.formatEditUpdate(current, value(current.text + digits[i]));
+      expect(current.text, expected[i]);
+      expect(current.selection.extentOffset, current.text.length);
+    }
+    expect(validStaffDate(current.text), '2005-11-07');
+  });
+
+  test('paste English Arabic and Persian digits into canonical date', () {
+    for (final raw in ['20051107', '2005-11-07', '٢٠٠٥١١٠٧', '۲۰۰۵/۱۱/۰۷']) {
+      final result = formatter.formatEditUpdate(value(''), value(raw));
+      expect(result.text, '2005-11-07');
+      expect(result.selection.extentOffset, 10);
+    }
+  });
+
+  test('backspace over automatically inserted separator can delete year or month digit', () {
+    expect(formatter.formatEditUpdate(value('2005-'), value('2005')).text, '200');
+    expect(formatter.formatEditUpdate(value('2005-11-'), value('2005-11')).text, '2005-1');
+  });
+
+  test('editing a digit in the middle preserves cursor and rejects extra digits', () {
+    final old = value('2005-11-07', 3);
+    final edited = formatter.formatEditUpdate(old, value('2006-11-07', 5));
+    expect(edited.text, '2006-11-07');
+    expect(edited.selection.extentOffset, 5);
+    expect(formatter.formatEditUpdate(old, value('20055-11-07')), old);
+    expect(formatter.formatEditUpdate(old, value('abc')), old);
+  });
+
   test('read official root value as captured in getemployee HAR', () {
     final record = <String,dynamic>{
       'dateOfStartWorking': '2005-11-07T00:00:00',

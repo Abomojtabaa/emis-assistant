@@ -1036,8 +1036,12 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
             ),
           ),
           keyboardType: TextInputType.number,
+          textDirection: TextDirection.ltr,
           inputFormatters: [
-            TextInputFormatter.withFunction((oldValue, newValue) {
+            if (key == 'dateOfStartWorking')
+              const EmisAppointmentDateInputFormatter()
+            else
+              TextInputFormatter.withFunction((oldValue, newValue) {
               final formatted = _formatTypedDate(newValue.text);
               return TextEditingValue(
                 text: formatted,

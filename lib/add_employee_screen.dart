@@ -1687,16 +1687,18 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
       textInputAction:
           centralEnabled ? TextInputAction.next : TextInputAction.done,
       maxLines: maxLines,
-      textDirection: (_employeeNumericVoiceFields.contains(key) ||
+      textDirection: (isDate || _employeeNumericVoiceFields.contains(key) ||
               RegExp(r'[0-9٠-٩۰-۹]').hasMatch(c[key]?.text ?? ''))
           ? TextDirection.ltr
           : TextDirection.rtl,
-      textAlign: (_employeeNumericVoiceFields.contains(key) ||
+      textAlign: (isDate || _employeeNumericVoiceFields.contains(key) ||
               RegExp(r'[0-9٠-٩۰-۹]').hasMatch(c[key]?.text ?? ''))
           ? TextAlign.left
           : TextAlign.start,
       inputFormatters: [
-        if (isDate)
+        if (key == 'dateOfStartWorking')
+          const EmisAppointmentDateInputFormatter()
+        else if (isDate)
           TextInputFormatter.withFunction((oldVal, newVal) {
             final formatted = _formatTypedDate(newVal.text);
             return TextEditingValue(

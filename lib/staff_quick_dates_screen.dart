@@ -197,8 +197,9 @@ class _StaffDateDialogState extends State<_StaffDateDialog> {
     if (mounted && date != null) setState(() { _controller.text = date.toIso8601String().split('T').first; _error = null; });
   }
   void _submit() {
-    final parsed = validStaffDate(_controller.text) ??
-        validStaffDate(VoiceResultProcessor.resolveSpokenDate(_controller.text, fieldKey: 'dateOfStartWorking'));
+    // Manual input is already normalized by the formatter. Do not run
+    // speech heuristics on an invalid manually entered calendar date.
+    final parsed = validStaffDate(_controller.text);
     if (parsed == null) { setState(() => _error = 'أدخل تاريخاً صالحاً بصيغة YYYY-MM-DD.'); return; }
     Navigator.pop(context, parsed);
   }
@@ -208,7 +209,10 @@ class _StaffDateDialogState extends State<_StaffDateDialog> {
     content: Column(mainAxisSize: MainAxisSize.min, children: [
       Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w800)),
       TextField(controller: _controller, textDirection: TextDirection.ltr,
-        decoration: InputDecoration(labelText: 'YYYY-MM-DD', errorText: _error,
+        keyboardType: TextInputType.number,
+        inputFormatters: const [EmisAppointmentDateInputFormatter()],
+        onChanged: (_) { if (_error != null) setState(() => _error = null); },
+        decoration: InputDecoration(labelText: 'YYYY-MM-DD', hintText: '2005-11-07', errorText: _error,
           suffixIcon: IconButton(tooltip: 'الإدخال الصوتي', icon: Icon(_listening ? Icons.stop_circle : Icons.mic), onPressed: _mic))),
       TextButton.icon(onPressed: _calendar, icon: const Icon(Icons.calendar_month), label: const Text('اختيار من التقويم')),
     ]),

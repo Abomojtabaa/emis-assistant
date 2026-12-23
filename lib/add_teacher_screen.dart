@@ -1784,16 +1784,18 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
       textInputAction:
           centralEnabled ? TextInputAction.next : TextInputAction.done,
       maxLines: maxLines,
-      textDirection: (_teacherNumericVoiceFields.contains(key) ||
+      textDirection: (isDate || _teacherNumericVoiceFields.contains(key) ||
               RegExp(r'[0-9٠-٩۰-۹]').hasMatch(c[key]?.text ?? ''))
           ? TextDirection.ltr
           : TextDirection.rtl,
-      textAlign: (_teacherNumericVoiceFields.contains(key) ||
+      textAlign: (isDate || _teacherNumericVoiceFields.contains(key) ||
               RegExp(r'[0-9٠-٩۰-۹]').hasMatch(c[key]?.text ?? ''))
           ? TextAlign.left
           : TextAlign.start,
       inputFormatters: [
-        if (isDate)
+        if (key == 'dateOfStartWorking')
+          const EmisAppointmentDateInputFormatter()
+        else if (isDate)
           TextInputFormatter.withFunction((oldVal, newVal) {
             final formatted = _formatTypedDate(newVal.text);
             return TextEditingValue(
