@@ -865,14 +865,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         changed = true;
       }
     }
-    if (values.containsKey('isCoveredBySocialWelfare')) {
-      final v = values['isCoveredBySocialWelfare']!.trim().toLowerCase();
-      final next = v == 'true' || v == 'نعم' || v == 'yes';
-      if (_socialWelfare != next) {
-        _socialWelfare = next;
-        changed = true;
-      }
-    }
+    // Welfare is opt-in. Never overwrite the local choice from the hidden form.
     if (values.containsKey('addressDistrict') && _addressDistricts.isNotEmpty) {
       final v = values['addressDistrict']!;
       final match = _addressDistricts
@@ -4459,10 +4452,11 @@ class _AddStudentScreenState extends State<AddStudentScreen>
     // EMIS may omit the lookup catalog for this boolean field. The API
     // payload is already a bool, so keep the field usable with the canonical
     // نعم/لا choices instead of rendering an empty, unavailable dropdown.
-    if (welfareOptions.isEmpty) {
-      welfareOptions
-        ..add(const MapEntry<bool, String>(true, 'نعم'))
-        ..add(const MapEntry<bool, String>(false, 'لا'));
+    if (!welfareOptions.any((entry) => entry.key)) {
+      welfareOptions.add(const MapEntry<bool, String>(true, 'نعم'));
+    }
+    if (!welfareOptions.any((entry) => !entry.key)) {
+      welfareOptions.add(const MapEntry<bool, String>(false, 'لا'));
     }
     final hasCurrent = welfareOptions.any((entry) => entry.key == _socialWelfare);
     final fieldKey = _centralNav.keyForField(

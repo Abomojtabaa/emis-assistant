@@ -1,3 +1,4 @@
+import 'emis_edit_snapshot.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
@@ -54,6 +55,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   Map<String, dynamic>? _teacherData;
+  EmisEditSnapshot? _editSnapshot;
   File? _pickedImage;
   final Map<String, TextEditingController> _dateControllers = {};
 
@@ -395,92 +397,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
   }
 
   void _applyLiveSnapshot(Map<String, String> values) {
-    final data = _teacherData;
-    if (data == null) return;
-
-    final identification = data['identification'] is Map
-        ? Map<String, dynamic>.from(data['identification'] as Map)
-        : <String, dynamic>{};
-    final address = data['address'] is Map
-        ? Map<String, dynamic>.from(data['address'] as Map)
-        : <String, dynamic>{};
-
-    const identificationKeys = <String>{
-      'idNumber',
-      'issuingCountry',
-      'idType',
-      'nameOfDocument',
-      'recordNumber',
-      'pageNumber',
-      'issuer',
-      'issuingDate',
-    };
-    const addressKeys = <String>{
-      'countryStructureId',
-      'town',
-      'area',
-      'quarter',
-      'street',
-      'address1',
-      'address2',
-      'closestLocation',
-      'mobilePhoneNumber',
-      'email',
-    };
-
-    bool changed = false;
-    for (final entry in values.entries) {
-      final key = entry.key;
-      if (key == 'nationality' || key == 'employmentType') continue;
-      final value = entry.value;
-
-      dynamic currentValue;
-      if (data.containsKey(key)) {
-        currentValue = data[key];
-      } else if (identificationKeys.contains(key) ||
-          identification.containsKey(key)) {
-        currentValue = identification[key];
-      } else if (addressKeys.contains(key) || address.containsKey(key)) {
-        currentValue = address[key];
-      }
-
-      final incomingIsEmpty = value.trim().isEmpty;
-      final currentIsNonEmpty =
-          currentValue != null && currentValue.toString().trim().isNotEmpty;
-      if (incomingIsEmpty && currentIsNonEmpty) {
-        continue;
-      }
-
-      if (data.containsKey(key)) {
-        final next = _liveCoerce(data[key], value);
-        if ('${data[key]}' != '$next') {
-          data[key] = next;
-          changed = true;
-        }
-      } else if (identificationKeys.contains(key) ||
-          identification.containsKey(key)) {
-        final next = _liveCoerce(identification[key], value);
-        if ('${identification[key]}' != '$next') {
-          identification[key] = next;
-          changed = true;
-        }
-      } else if (addressKeys.contains(key) || address.containsKey(key)) {
-        final next = _liveCoerce(address[key], value);
-        if ('${address[key]}' != '$next') {
-          address[key] = next;
-          changed = true;
-        }
-      } else {
-        data[key] = value;
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      data['identification'] = identification;
-      data['address'] = address;
-      if (mounted) setState(() {});
-    }
+    // Hidden web form is a catalog source, not a source of edit values.
   }
 
   dynamic _normalizeApiValue(dynamic value) {
@@ -603,15 +520,15 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
     final address = rawAddr is Map
         ? rawAddr.map((k, v) => MapEntry(k.toString(), v))
         : <String, dynamic>{};
-    address['addressType'] = address['addressType'] ?? 1;
+    // Keep the address type from the API.
 
     final currentTown = (address['town'] ?? '').toString().trim();
     address['town'] =
-        currentTown.isNotEmpty ? currentTown : AppCore.defaultTown;
+        currentTown;
 
     final currentArea = (address['area'] ?? '').toString().trim();
     address['area'] =
-        currentArea.isNotEmpty ? currentArea : AppCore.defaultArea;
+        currentArea;
 
     address['quarter'] = (address['quarter'] ?? '').toString();
     address['street'] = (address['street'] ?? '').toString();
@@ -622,12 +539,10 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         .toString()
         .trim();
     address['address2'] =
-        currentAddr2.isNotEmpty ? currentAddr2 : AppCore.defaultAddress2;
+        currentAddr2;
 
     final currentClosest = (address['closestLocation'] ?? '').toString().trim();
-    address['closestLocation'] = currentClosest.isNotEmpty
-        ? currentClosest
-        : AppCore.defaultClosestLocation;
+    address['closestLocation'] = currentClosest;
 
     address['mobilePhoneNumber'] =
         (address['mobilePhoneNumber'] ?? '').toString();
@@ -651,7 +566,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
 
     final currentHomeTown = (teacher['homeTown'] ?? '').toString().trim();
     teacher['homeTown'] =
-        currentHomeTown.isNotEmpty ? currentHomeTown : AppCore.defaultHomeTown;
+        currentHomeTown;
 
     teacher['motherTongue'] = (teacher['motherTongue'] ?? '').toString();
     teacher['maritalStatus'] = (teacher['maritalStatus'] ?? '').toString();
@@ -663,7 +578,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         (teacher['employeeIdNumber'] ?? '').toString();
     teacher['familyNumber'] = (teacher['familyNumber'] ?? '').toString();
     teacher['notes'] = (teacher['notes'] ?? '').toString();
-    teacher['status'] = teacher['status'] ?? 1;
+    // Keep an absent status absent.
 
     final currentEmpType =
         (teacher['employmentType'] ?? teacher['EmploymentType'] ?? '')
@@ -706,6 +621,8 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
   }
 
   Future<void> _fetchTeacherData() async {
+    _editSnapshot = null;
+    _teacherData = null;
     try {
       setState(() => _isLoading = true);
 
@@ -728,6 +645,10 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       }
 
       final teacher = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
+      if (teacher['id']?.toString() != widget.teacherId.toString()) {
+        throw StateError('استجابة السجل غير مطابقة');
+      }
+      final rawRecord = EmisEditSnapshot.copy(teacher);
       _normalizeTeacherFields(teacher);
 
       _teacherData = teacher;
@@ -759,13 +680,14 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                     EmisOptions.norm(savedClassification);
           })) {
         // لا نعرض تصنيفاً قديماً لا ينتمي إلى نوع التوظيف الحالي.
-        teacher['classification'] = null;
+        // Keep the saved classification even if the catalog is incomplete.
       }
       final employmentStatuses = AppCore.getTeacherDropdownOptions('employmentStatus');
       if (employmentStatuses.isNotEmpty) {
         _options['employmentStatus'] = employmentStatuses;
       }
       await _loadCountryStructure();
+      _editSnapshot = EmisEditSnapshot(rawRecord, teacher);
 
       if (mounted) setState(() {});
     } catch (e) {
@@ -799,27 +721,16 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
           : <String, dynamic>{};
       final stored = address['countryStructureId']?.toString();
 
-      final targetCountry = AppCore.defaultCountry.trim();
-      final targetGov = AppCore.defaultGovernorate.trim();
-      final targetDist = AppCore.defaultDistrict.trim();
-
-      Map<String, dynamic>? defaultCountryNode;
-      for (final item in _addressCountries) {
-        final text = _optionText(item);
-        if (targetCountry.isNotEmpty && text.contains(targetCountry)) {
-          defaultCountryNode = item;
-          break;
-        }
-      }
-      _addressCountryId = defaultCountryNode == null
-          ? null
-          : _optionValue(defaultCountryNode)?.toString();
-      _addressGovernorates = defaultCountryNode == null
-          ? <Map<String, dynamic>>[]
-          : _childrenOf(defaultCountryNode);
+      _addressCountryId = null;
+      _addressGovernorateId = null;
+      _addressDistrictId = null;
+      _addressTownId = null;
+      _addressGovernorates = [];
+      _addressDistricts = [];
+      _addressTowns = [];
 
       var foundStoredLocation = false;
-      if (stored != null && stored.isNotEmpty && stored != '1') {
+      if (stored != null && stored.isNotEmpty) {
         for (final country in _addressCountries) {
           for (final gov in _childrenOf(country)) {
             final districts = _childrenOf(gov);
@@ -847,30 +758,6 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
             if (foundStoredLocation) break;
           }
           if (foundStoredLocation) break;
-        }
-      }
-
-      if (!foundStoredLocation && _addressGovernorates.isNotEmpty) {
-        for (final gov in _addressGovernorates) {
-          if (targetGov.isNotEmpty && _optionText(gov).contains(targetGov)) {
-            _addressGovernorateId = _optionValue(gov)?.toString();
-            _addressDistricts = _childrenOf(gov);
-            if (_addressDistricts.isNotEmpty) {
-              final matchedDist = _addressDistricts
-                  .where(
-                    (d) =>
-                        targetDist.isNotEmpty &&
-                        _optionText(d).contains(targetDist),
-                  )
-                  .toList();
-              if (matchedDist.isNotEmpty) {
-                final chosenDist = matchedDist.first;
-                _addressDistrictId = _optionValue(chosenDist)?.toString();
-                _addressTowns = _childrenOf(chosenDist);
-              }
-            }
-            break;
-          }
         }
       }
 
@@ -2223,7 +2110,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
   }
 
   Future<void> _saveTeacherData() async {
-    if (_teacherData == null) return;
+    if (_teacherData == null || _editSnapshot == null || _isSaving) return;
     if (EmisOptions.isNationalityClassification(_teacherData!['nationality'])) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
       return;
@@ -2286,14 +2173,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       }
 
       final quota = int.tryParse(text('weeklyTeachingQuota'));
-      final todayIso = DateTime.now().toIso8601String().split('T').first;
-      final structureIdInt = int.tryParse(
-            _addressTownId ??
-                _addressDistrictId ??
-                oldAddress['countryStructureId']?.toString() ??
-                '1',
-          ) ??
-          1;
+      final structureIdInt = int.tryParse(oldAddress['countryStructureId']?.toString() ?? '');
 
       final payload = <String, dynamic>{
         'Id': int.tryParse(widget.teacherId) ?? old['id'],
@@ -2322,7 +2202,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         'MothersFatherName': text('mothersFatherName'),
         'MothersGrandFatherName': text('mothersGrandFatherName'),
         'ImageUrl': old['imageUrl']?.toString() ?? '',
-        'DateOfBirth': dateOnly(text('dateOfBirth')) ?? todayIso,
+        'DateOfBirth': dateOnly(text('dateOfBirth')),
         'Gender': _intOrNull(text('gender')),
         'Nationality': text('nationality'),
         'CountryOfBirth': text('countryOfBirth'),
@@ -2348,7 +2228,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         'BloodGroup': text('bloodGroup'),
         'Religion': text('religion'),
         'HomePhoneNumber': old['homePhoneNumber']?.toString() ?? '',
-        'Status': _intOrNull(text('status')) ?? 1,
+        'Status': _intOrNull(text('status')),
         'Notes': text('notes'),
         'SpecialNeedsInformation': _nullable(text('specialNeedsInformation')),
         'EmergencyContactName': _nullable(text('emergencyContactName')),
@@ -2359,22 +2239,22 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
           text('emergencyContactPhoneNumber'),
         ),
         'Address': <String, dynamic>{
-          'AddressType': 1,
-          'Town': (oldAddress['town'] ?? AppCore.defaultTown).toString().trim(),
-          'Area': (oldAddress['area'] ?? AppCore.defaultArea).toString().trim(),
+          'AddressType': oldAddress['addressType'],
+          'Town': (oldAddress['town'] ?? '').toString().trim(),
+          'Area': (oldAddress['area'] ?? '').toString().trim(),
           'Quarter': (oldAddress['quarter'] ?? '').toString().trim(),
           'Street': (oldAddress['street'] ?? '').toString().trim(),
           'ClosestLocation':
-              (oldAddress['closestLocation'] ?? AppCore.defaultClosestLocation)
+              (oldAddress['closestLocation'] ?? '')
                   .toString()
                   .trim(),
           'countryStructureId': structureIdInt,
-          'Latitude': '0',
-          'Longitude': '0',
+          'Latitude': oldAddress['latitude'],
+          'Longitude': oldAddress['longitude'],
           'ApartmentNumber': oldAddress['apartmentNumber']?.toString() ?? '',
           'BuildingNumber': oldAddress['buildingNumber']?.toString() ?? '',
           'Address1': (oldAddress['address1'] ?? '').toString().trim(),
-          'Address2': (oldAddress['address2'] ?? AppCore.defaultAddress2)
+          'Address2': (oldAddress['address2'] ?? '')
               .toString()
               .trim(),
           'SchoolPhoneNumber':
@@ -2393,13 +2273,14 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         ..._buildEmploymentRecord(oldEmployment),
       };
 
-      final response = await _sendUpdateRequest(payload);
+      final safePayload = _editSnapshot!.staff(_teacherData!, payload);
+      final response = await _sendUpdateRequest(safePayload);
 
       if (!mounted) return;
 
       if (response.statusCode == 200 || response.statusCode == 204) {
         final expectedAppointment = emisAppointmentDate({'dateOfStartWorking': appointmentInput});
-        if (expectedAppointment != null) {
+        if (expectedAppointment != null && !EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], appointmentInput)) {
           await verifyEmisAppointmentDate(token: widget.token, employeeId: widget.teacherId,
               expected: expectedAppointment);
         }

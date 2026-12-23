@@ -1,3 +1,4 @@
+import 'emis_edit_snapshot.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
@@ -55,6 +56,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   Map<String, dynamic>? _studentData;
+  EmisEditSnapshot? _editSnapshot;
   File? _pickedImage;
   StreamSubscription<Map<String, dynamic>>? _speechSubscription;
   VoidCallback? _appCoreSettingsListener;
@@ -323,45 +325,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
   }
 
   void _applyLiveSnapshot(Map<String, String> values) {
-    if (_isSaving) return;
-    final data = _studentData;
-    if (data == null) return;
-    final identification = data['identification'] is Map
-        ? Map<String, dynamic>.from(data['identification'])
-        : <String, dynamic>{};
-    final address = data['address'] is Map
-        ? Map<String, dynamic>.from(data['address'])
-        : <String, dynamic>{};
-    bool changed = false;
-    for (final entry in values.entries) {
-      final key = entry.key;
-      if (key == 'gender' || key == 'genderExceptionReason' || key == 'nationality') continue;
-      if (_fatherNfcLocal && ['fatherIdentification', 'fathersGrandFatherName', 'fatherNationalId', 'fatherIdNumber', 'fatherIdType', 'fatherIssuingCountry'].contains(key)) continue;
-      if (data.containsKey(key)) {
-        final next = _liveCoerce(data[key], entry.value);
-        if ('${data[key]}' != '$next') {
-          data[key] = next;
-          changed = true;
-        }
-      } else if (identification.containsKey(key)) {
-        final next = _liveCoerce(identification[key], entry.value);
-        if ('${identification[key]}' != '$next') {
-          identification[key] = next;
-          changed = true;
-        }
-      } else if (address.containsKey(key)) {
-        final next = _liveCoerce(address[key], entry.value);
-        if ('${address[key]}' != '$next') {
-          address[key] = next;
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      data['identification'] = identification;
-      data['address'] = address;
-      if (mounted) setState(() {});
-    }
+    // Hidden web form is a catalog source, not a source of edit values.
   }
 
   Map<String, dynamic> _unwrap(dynamic decoded) {
@@ -396,6 +360,8 @@ class _EditStudentScreenState extends State<EditStudentScreen>
   }
 
   Future<void> _fetchStudentData() async {
+    _editSnapshot = null;
+    _studentData = null;
     try {
       await AppCore.ensureLoaded();
 
@@ -408,6 +374,10 @@ class _EditStudentScreenState extends State<EditStudentScreen>
       if (response.statusCode != 200)
         throw Exception('HTTP ${response.statusCode}');
       final student = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
+      if (student['id']?.toString() != widget.studentId.toString()) {
+        throw StateError('استجابة سجل الطالب غير مطابقة');
+      }
+      final rawRecord = EmisEditSnapshot.copy(student);
       await _loadSchoolGender(student['schoolId']);
       student['gender'] = StudentGenderPolicy.studentCode(student['gender']);
       student['genderExceptionReason'] ??= '';
@@ -481,22 +451,9 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         };
       }
 
-      if (student['address'] is Map) {
-        final address = Map<String, dynamic>.from(student['address']);
-        if ((address['town']?.toString().trim() ?? '').isEmpty) {
-          address['town'] = AppCore.defaultTown;
-        }
-        if ((address['area']?.toString().trim() ?? '').isEmpty) {
-          address['area'] = AppCore.defaultArea;
-        }
-        if ((address['address1']?.toString().trim() ?? '').isEmpty) {
-          address['address1'] = AppCore.defaultAddress1;
-        }
-        student['address'] = address;
-      }
-
       _studentData = student;
       await _loadCountryStructure();
+      _editSnapshot = EmisEditSnapshot(rawRecord, student);
 
       if (!mounted) return;
       setState(() {
@@ -538,24 +495,13 @@ class _EditStudentScreenState extends State<EditStudentScreen>
           : <String, dynamic>{};
       final stored = address['countryStructureId']?.toString();
 
-      final targetCountry = AppCore.defaultCountry.trim();
-      final targetGov = AppCore.defaultGovernorate.trim();
-      final targetDist = AppCore.defaultDistrict.trim();
-
-      Map<String, dynamic>? defaultCountryNode;
-      for (final item in _addressCountries) {
-        final text = _optionText(item);
-        if (targetCountry.isNotEmpty && text.contains(targetCountry)) {
-          defaultCountryNode = item;
-          break;
-        }
-      }
-      _addressCountryId = defaultCountryNode == null
-          ? null
-          : _optionValue(defaultCountryNode)?.toString();
-      _addressGovernorates = defaultCountryNode == null
-          ? <Map<String, dynamic>>[]
-          : _childrenOf(defaultCountryNode);
+      _addressCountryId = null;
+      _addressGovernorateId = null;
+      _addressDistrictId = null;
+      _addressTownId = null;
+      _addressGovernorates = [];
+      _addressDistricts = [];
+      _addressTowns = [];
 
       var foundStoredLocation = false;
       if (stored != null && stored.isNotEmpty) {
@@ -586,30 +532,6 @@ class _EditStudentScreenState extends State<EditStudentScreen>
             if (foundStoredLocation) break;
           }
           if (foundStoredLocation) break;
-        }
-      }
-
-      if (!foundStoredLocation && _addressGovernorates.isNotEmpty) {
-        for (final gov in _addressGovernorates) {
-          if (targetGov.isNotEmpty && _optionText(gov).contains(targetGov)) {
-            _addressGovernorateId = _optionValue(gov)?.toString();
-            _addressDistricts = _childrenOf(gov);
-            if (_addressDistricts.isNotEmpty) {
-              final matchedDist = _addressDistricts
-                  .where(
-                    (d) =>
-                        targetDist.isNotEmpty &&
-                        _optionText(d).contains(targetDist),
-                  )
-                  .toList();
-              if (matchedDist.isNotEmpty) {
-                final chosenDist = matchedDist.first;
-                _addressDistrictId = _optionValue(chosenDist)?.toString();
-                _addressTowns = _childrenOf(chosenDist);
-              }
-            }
-            break;
-          }
         }
       }
 
@@ -2532,7 +2454,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
   }
 
   Future<void> _saveStudentData() async {
-    if (_studentData == null || _fatherNfcImporting || _isSaving) return;
+    if (_studentData == null || _editSnapshot == null || _fatherNfcImporting || _isSaving) return;
     if (EmisOptions.isNationalityClassification(_studentData!['nationality'])) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('يرجى اختيار بلد الجنسية')));
       return;
@@ -2647,6 +2569,12 @@ class _EditStudentScreenState extends State<EditStudentScreen>
         }
       }
 
+      final edited = EmisEditSnapshot.copy(_studentData!);
+      if (!_includeFatherId) edited['fatherIdentification'] = null;
+      if (!_includeFatherId && _editSnapshot!.original['fatherIdentification'] == null) {
+        edited['fatherIdentification'] = _editSnapshot!.baseline['fatherIdentification'];
+      }
+      final safePayload = _editSnapshot!.student(edited, studentPayload);
       final response = await http.post(
         Uri.parse('https://emis.moedu.gov.iq/api/student/updatestudent'),
         headers: {
@@ -2654,7 +2582,7 @@ class _EditStudentScreenState extends State<EditStudentScreen>
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        body: jsonEncode(studentPayload),
+        body: jsonEncode(safePayload),
       );
 
       unawaited(EmisLoadingLog.record('student_gender_policy screen=edit_student; schoolType=${_schoolGender.name}; studentGenderValid=true; exceptionProvided=${genderException != null}; saveHttp=${response.statusCode}'));
