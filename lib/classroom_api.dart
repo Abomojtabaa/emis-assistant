@@ -1,8 +1,51 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'emis_http.dart' as http;
 
 typedef ClassroomRecord = Map<String, dynamic>;
+
+enum ClassroomDataset { rooms, teachers, stages, options }
+
+/// A failed refresh does not erase a previously successful in-memory snapshot.
+/// A stale snapshot is safe for viewing, but not for enabling dependent writes.
+class ClassroomLoadState {
+  final Set<ClassroomDataset> _loaded = {};
+  final Map<ClassroomDataset, String> _errors = {};
+  Map<ClassroomDataset, String> get errors => Map.unmodifiable(_errors);
+  bool hasData(ClassroomDataset part) => _loaded.contains(part);
+  bool ready(ClassroomDataset part) => hasData(part) && !_errors.containsKey(part);
+  bool readyFor(Iterable<ClassroomDataset> parts) => parts.every(ready);
+  List<ClassroomDataset> targets({bool failedOnly = false}) =>
+      ClassroomDataset.values.where((part) => !failedOnly || !ready(part)).toList();
+  void succeed(ClassroomDataset part) {
+    _loaded.add(part);
+    _errors.remove(part);
+  }
+  void fail(ClassroomDataset part, String diagnostic) {
+    _errors[part] = diagnostic;
+  }
+}
+
+/// Deliberately excludes server bodies, credentials, query parameters and IDs.
+class ClassroomRequestFailure extends StateError {
+  ClassroomRequestFailure(this.endpoint, this.reason, this.elapsedMs,
+      {this.statusCode}) : super(reason);
+  final String endpoint, reason;
+  final int elapsedMs;
+  final int? statusCode;
+  String get diagnostic =>
+      '$endpoint: $reason${statusCode == null ? '' : ' (HTTP $statusCode)'} — $elapsedMs ms';
+}
+
+String classroomLoadDiagnostic(Object error, int elapsedMs) {
+  if (error is ClassroomRequestFailure) return error.diagnostic;
+  if (error is FormatException) return 'صيغة البيانات غير متوقعة — $elapsedMs ms';
+  if (error is TimeoutException) return 'انتهت مهلة الاتصال — $elapsedMs ms';
+  if (error is http.ClientException) return 'تعذر الاتصال بالخادم — $elapsedMs ms';
+  if (error is StateError) return 'تعذر التحقق من اكتمال البيانات — $elapsedMs ms';
+  return 'خطأ غير متوقع — $elapsedMs ms';
+}
 
 class ClassroomApi {
   ClassroomApi(this.token, this.schoolId, this.client);
@@ -21,12 +64,14 @@ class ClassroomApi {
 
   static List<ClassroomRecord> records(dynamic raw) {
     if (raw is Map) {
-      for (final key in ['data', 'result', 'items', 'stages', 'value']) {
+      for (final key in ['data', 'result', 'items', 'stages', 'value', 'rows', 'records']) {
         if (raw[key] is List || raw[key] is Map) return records(raw[key]);
       }
     }
-    if (raw is! List) throw const FormatException('تعذر قراءة قائمة EMIS');
-    return raw.whereType<Map>().map((e) => ClassroomRecord.from(e)).toList();
+    if (raw is! List || raw.any((row) => row is! Map)) {
+      throw const FormatException('تعذر قراءة قائمة EMIS');
+    }
+    return raw.cast<Map>().map((e) => ClassroomRecord.from(e)).toList();
   }
 
   Future<dynamic> _request(String path, {
@@ -34,15 +79,43 @@ class ClassroomApi {
     ClassroomRecord? body,
   }) async {
     final uri = Uri.https('emis.moedu.gov.iq', '/api/$path', query);
-    final response = await (body == null
-        ? client.get(uri, headers: _headers)
-        : client.post(uri, headers: _headers, body: jsonEncode(body)))
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('استجابة EMIS: ${response.statusCode}');
+    // The session transport owns the per-attempt timeout, including safe
+    // read retries and token renewal. Never race it with an outer timeout.
+    final watch = Stopwatch()..start();
+    final endpoint = path.split('/').take(2).join('/');
+    int? status;
+    try {
+      final response = await (body == null
+          ? client.get(uri, headers: _headers)
+          : client.post(uri, headers: _headers, body: jsonEncode(body)));
+      status = response.statusCode;
+      if (status < 200 || status >= 300) {
+        final reason = status == 401 ? 'تعذر التحقق من الجلسة'
+            : status == 403 ? 'رفض الخادم الوصول'
+            : 'استجابة غير ناجحة من الخادم';
+        throw ClassroomRequestFailure(endpoint, reason, watch.elapsedMilliseconds,
+            statusCode: status);
+      }
+      if (response.bodyBytes.isEmpty) {
+        if (body != null) return null;
+        throw const FormatException('Empty read response');
+      }
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on ClassroomRequestFailure {
+      rethrow;
+    } on TimeoutException {
+      throw ClassroomRequestFailure(endpoint, 'انتهت مهلة الاتصال',
+          watch.elapsedMilliseconds, statusCode: status);
+    } on http.ClientException {
+      throw ClassroomRequestFailure(endpoint, 'تعذر الاتصال بالخادم',
+          watch.elapsedMilliseconds, statusCode: status);
+    } on FormatException {
+      throw ClassroomRequestFailure(endpoint, 'صيغة الاستجابة غير متوقعة',
+          watch.elapsedMilliseconds, statusCode: status);
+    } on StateError {
+      throw ClassroomRequestFailure(endpoint, 'تعذر استخدام جلسة الاتصال الحالية',
+          watch.elapsedMilliseconds, statusCode: status);
     }
-    if (response.bodyBytes.isEmpty) return null;
-    return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
   Future<List<ClassroomRecord>> classrooms() async {
@@ -55,12 +128,20 @@ class ClassroomApi {
         'sortBy': 'id', 'sortOrder': 'desc',
       });
       final rows = records(raw);
+      final previousCount = result.length;
       for (final row in rows) {
-        final id = row['id']?.toString();
-        if (id != null && ids.add(id)) result.add(row);
+        final id = row['id']?.toString().trim() ?? '';
+        if (id.isEmpty) throw const FormatException('Missing classroom ID');
+        if (ids.add(id)) result.add(row);
       }
       final meta = raw is Map ? raw['meta'] : null;
       final total = meta is Map ? int.tryParse('${meta['totalCount']}') : null;
+      if (total != null && total < 0) {
+        throw const FormatException('Invalid classroom total');
+      }
+      if (rows.isNotEmpty && result.length == previousCount) {
+        throw StateError('تكررت صفحة الشعب دون بيانات جديدة');
+      }
       if (total != null ? result.length >= total : rows.length < size) {
         return result;
       }
@@ -160,8 +241,26 @@ class ClassroomApi {
     return after;
   }
 
+  static ClassroomRecord parseOptions(dynamic raw) {
+    // Accept direct or commonly wrapped catalogs, but never invent enum IDs.
+    if (raw is Map) {
+      final normalized = <String, dynamic>{
+        for (final entry in raw.entries) entry.key.toString().toLowerCase(): entry.value,
+      };
+      bool valid(dynamic list) => list is List && list.isNotEmpty &&
+          list.every((value) => value is String && value.trim().isNotEmpty);
+      if (valid(normalized['classroomgender']) && valid(normalized['language'])) {
+        return normalized;
+      }
+      for (final key in ['data', 'result', 'value']) {
+        if (normalized[key] is Map) return parseOptions(normalized[key]);
+      }
+    }
+    throw const FormatException('Invalid classroom options');
+  }
+
   Future<ClassroomRecord> options() async =>
-      ClassroomRecord.from(await _request('classroom/getallclassroomsoptions') as Map);
+      parseOptions(await _request('classroom/getallclassroomsoptions'));
 
   Future<List<ClassroomRecord>> teachers() async => records(
       await _request('classroom/getteachersbyschool/$schoolId'))

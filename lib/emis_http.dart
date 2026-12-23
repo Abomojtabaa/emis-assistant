@@ -9,13 +9,15 @@ export 'package:http/http.dart' hide get, post, put, patch, delete, head, read,
     readBytes, Request, MultipartRequest, StreamedRequest, runWithClient;
 
 class _SessionClient extends raw.BaseClient {
-  _SessionClient(this._engine);
+  _SessionClient(this._engine, this._timeout, this._readRetries);
   final EmisApiClient _engine;
+  final Duration _timeout;
+  final int _readRetries;
   bool _closed = false;
   @override
   Future<raw.StreamedResponse> send(raw.BaseRequest request) {
     if (_closed) throw StateError('HTTP facade closed');
-    return _engine.sendRequest(request);
+    return _engine.sendRequest(request, timeout: _timeout, readRetries: _readRetries);
   }
   @override
   void close() { _closed = true; }
@@ -23,7 +25,10 @@ class _SessionClient extends raw.BaseClient {
 
 /// A client facade is bound to the session at creation. Closing it never
 /// closes the pooled transport shared by other pages.
-raw.Client sessionClient() => _SessionClient(EmisApiClient.shared);
+raw.Client sessionClient({
+  Duration timeout = const Duration(seconds: 90),
+  int readRetries = 0,
+}) => _SessionClient(EmisApiClient.shared, timeout, readRetries);
 
 Future<raw.Response> _withClient(Future<raw.Response> Function(raw.Client) action) async {
   final client = sessionClient();

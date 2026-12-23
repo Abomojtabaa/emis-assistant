@@ -59,6 +59,36 @@ void main() {
     expect(client.retries, 1);
   });
 
+  test('opt-in facade reads retry temporary errors but writes never replay', () async {
+    var reads = 0, writes = 0;
+    final client = EmisApiClient(client: MockClient((request) async {
+      if (request.method == 'GET') {
+        return http.Response('', ++reads == 1 ? 503 : 200);
+      }
+      writes++;
+      return http.Response('', 503);
+    }));
+    addTearDown(client.close);
+    final read = await client.sendRequest(http.Request('GET', uri), readRetries: 1);
+    expect(read.statusCode, 200);
+    expect(reads, 2);
+    final write = await client.sendRequest(http.Request('POST', uri), readRetries: 1);
+    expect(write.statusCode, 503);
+    expect(writes, 1);
+  });
+
+  test('opt-in read retry does not retry permission denial', () async {
+    var calls = 0;
+    final client = EmisApiClient(client: MockClient((_) async {
+      calls++;
+      return http.Response('', 403);
+    }));
+    addTearDown(client.close);
+    final response = await client.sendRequest(http.Request('GET', uri), readRetries: 1);
+    expect(response.statusCode, 403);
+    expect(calls, 1);
+  });
+
   test('closed session cannot send further requests', () async {
     final client = EmisApiClient(client: MockClient((_) async {
       fail('closed session sent a request');

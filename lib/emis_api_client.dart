@@ -321,7 +321,7 @@ class EmisApiClient {
   /// Compatibility path for existing request payloads and multipart uploads.
   /// It deliberately does not retry writes or change the original body.
   Future<http.StreamedResponse> sendRequest(http.BaseRequest request,
-      {Duration timeout = const Duration(seconds: 90)}) async {
+      {Duration timeout = const Duration(seconds: 90), int readRetries = 0}) async {
     final http.Response response;
     if (isPublicFont(request)) {
       response = await _dispatch(request, timeout, publicAsset: true);
@@ -330,7 +330,7 @@ class EmisApiClient {
       if (request.method.toUpperCase() == 'GET' &&
           request is http.Request && request.bodyBytes.isEmpty) {
         response = await get(request.url, request.headers,
-          coalesce: true, maxRetries: 0, timeout: timeout);
+          coalesce: true, maxRetries: readRetries, timeout: timeout);
       } else {
         response = await _dispatch(request, timeout);
       }

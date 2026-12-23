@@ -12,6 +12,70 @@ http.Response _jsonResponse(String body, int statusCode) =>
       headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  test('independent datasets retain successful values and retry only failures', () {
+    final state = ClassroomLoadState();
+    expect(state.targets(failedOnly: true), ClassroomDataset.values);
+    state.succeed(ClassroomDataset.rooms);
+    state.succeed(ClassroomDataset.teachers);
+    state.succeed(ClassroomDataset.stages);
+    state.fail(ClassroomDataset.options, 'HTTP 503');
+    expect(state.hasData(ClassroomDataset.rooms), isTrue);
+    expect(state.readyFor([ClassroomDataset.rooms, ClassroomDataset.teachers]), isTrue);
+    expect(state.readyFor(ClassroomDataset.values), isFalse);
+    expect(state.targets(failedOnly: true), [ClassroomDataset.options]);
+    state.succeed(ClassroomDataset.options);
+    expect(state.readyFor(ClassroomDataset.values), isTrue);
+    state.fail(ClassroomDataset.rooms, 'timeout');
+    expect(state.hasData(ClassroomDataset.rooms), isTrue);
+    expect(state.ready(ClassroomDataset.rooms), isFalse);
+    expect(state.targets(failedOnly: true), [ClassroomDataset.rooms]);
+  });
+
+  test('classroom errors contain status and endpoint but no identifiers or body', () async {
+    final client = MockClient((_) async => http.Response('PRIVATE BODY', 403));
+    addTearDown(client.close);
+    final api = ClassroomApi('PRIVATE TOKEN', '12345', client);
+    try {
+      await api.teachers();
+      fail('Expected a request failure');
+    } on ClassroomRequestFailure catch (error) {
+      expect(error.statusCode, 403);
+      expect(error.diagnostic, contains('classroom/getteachersbyschool'));
+      expect(error.diagnostic, contains('HTTP 403'));
+      expect(error.diagnostic, isNot(contains('PRIVATE')));
+      expect(error.diagnostic, isNot(contains('12345')));
+    }
+  });
+
+  test('empty or malformed successful reads are not accepted as empty lists', () async {
+    final client = MockClient((_) async => http.Response('', 200));
+    addTearDown(client.close);
+    final api = ClassroomApi('test-token', '12', client);
+    await expectLater(api.classrooms(), throwsA(isA<ClassroomRequestFailure>()));
+    expect(() => ClassroomApi.records([{'id': 1}, 'bad']), throwsFormatException);
+    expect(ClassroomApi.records({'data': {'rows': [{'id': 1}]}}), [{'id': 1}]);
+  });
+
+  test('options allow wrapped catalogs without inventing enum IDs', () {
+    final options = ClassroomApi.parseOptions({'data': {
+      'classRoomGender': ['بنين', 'بنات'], 'language': ['العربية'],
+    }});
+    expect(options['classroomgender'], ['بنين', 'بنات']);
+    expect(options['language'], ['العربية']);
+    expect(() => ClassroomApi.parseOptions({'language': ['العربية']}), throwsFormatException);
+  });
+
+  test('repeated classroom page fails instead of silently showing incomplete data', () async {
+    var calls = 0;
+    final client = MockClient((_) async {
+      calls++;
+      return _jsonResponse('{"data":[{"id":1}],"meta":{"totalCount":2}}', 200);
+    });
+    addTearDown(client.close);
+    await expectLater(ClassroomApi('test-token', '12', client).classrooms(), throwsStateError);
+    expect(calls, 2);
+  });
+
   test('creates classroom with HAR payload and uses returned ID for assignments', () async {
     final calls = <http.Request>[];
     final client = MockClient((request) async {

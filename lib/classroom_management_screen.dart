@@ -30,11 +30,29 @@ class ClassroomManagementScreen extends StatefulWidget {
 
 class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
   static const _guestKey = 'guest_classrooms_v1';
-  final _client = http.sessionClient();
+  final _client = http.sessionClient(
+    timeout: const Duration(seconds: 30), readRetries: 1,
+  );
   late final ClassroomApi _api = ClassroomApi(widget.token, widget.schoolId, _client);
   bool get _guest => widget.guestTeachers != null;
   bool _busy = true;
-  String? _error;
+  String? _error; // Guest-mode local storage only.
+  final _loadState = ClassroomLoadState();
+  bool _loading = false, _guestLoaded = false;
+  bool get _roomsKnown => _guest ? _guestLoaded : _loadState.hasData(ClassroomDataset.rooms);
+  bool get _stagesKnown => _guest ? _guestLoaded : _loadState.hasData(ClassroomDataset.stages);
+  bool _ready(Iterable<ClassroomDataset> parts) => _guest
+      ? _guestLoaded && _error == null : _loadState.readyFor(parts);
+  bool get _canAdd => !_busy && _ready(ClassroomDataset.values) &&
+      _stages.isNotEmpty && _teachers.isNotEmpty &&
+      _choices('classroomgender').isNotEmpty && _choices('language').isNotEmpty;
+  bool get _canEdit => !_busy && _ready(const [
+    ClassroomDataset.rooms, ClassroomDataset.teachers, ClassroomDataset.options,
+  ]) && _teachers.isNotEmpty && _choices('classroomgender').isNotEmpty &&
+      _choices('language').isNotEmpty;
+  bool get _canAssign => !_busy && _ready(const [
+    ClassroomDataset.rooms, ClassroomDataset.teachers,
+  ]) && _teachers.isNotEmpty;
   List<ClassroomRecord> _rooms = [], _teachers = [], _stages = [];
   ClassroomRecord _options = {};
   final Map<String, Map<String, String>> _lastSubmitted = {};
@@ -142,8 +160,53 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() { _busy = true; _error = null; });
+  static const _partLabels = {
+    ClassroomDataset.rooms: 'الشعب',
+    ClassroomDataset.teachers: 'المعلمون',
+    ClassroomDataset.stages: 'الصفوف',
+    ClassroomDataset.options: 'خيارات الشعب',
+  };
+  static const _partEndpoints = {
+    ClassroomDataset.rooms: 'classroom/getallclassrooms',
+    ClassroomDataset.teachers: 'classroom/getteachersbyschool',
+    ClassroomDataset.stages: 'selectoption/getschoolstages',
+    ClassroomDataset.options: 'classroom/getallclassroomsoptions',
+  };
+
+  void _normalizeTeachers() {
+    _teachers = {for (final t in _teachers) if (_id(t).isNotEmpty) _id(t): t}.values.toList()
+      ..sort((a, b) => _teacherLabel(a).compareTo(_teacherLabel(b)));
+  }
+
+  void _normalizeStages() {
+    _stages = {for (final s in _stages) if (_stageId(s).isNotEmpty) _stageId(s): s}.values.toList();
+    if (!_stages.any((s) => _stageId(s) == _filter)) _filter = null;
+  }
+
+  Future<void> _loadPart<T>(ClassroomDataset part,
+      Future<T> Function() fetch, void Function(T) apply) async {
+    final watch = Stopwatch()..start();
+    try {
+      final value = await fetch();
+      if (!mounted) return;
+      setState(() {
+        apply(value);
+        _loadState.succeed(part);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final detail = classroomLoadDiagnostic(error, watch.elapsedMilliseconds);
+      final diagnostic = error is ClassroomRequestFailure ? detail
+          : '${_partEndpoints[part]}: $detail';
+      // Never print the exception itself, response body or authorization.
+      debugPrint('Classroom load: $diagnostic');
+      setState(() => _loadState.fail(part, diagnostic));
+    }
+  }
+
+  Future<void> _load({bool failedOnly = false, bool keepBusy = false}) async {
+    if (!mounted || _loading) return;
+    setState(() { _busy = true; _loading = true; _error = null; });
     try {
       if (_guest) {
         final students = widget.guestStudents!;
@@ -178,24 +241,38 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
           }
           _rooms = seed.values.toList();
         }
+        _normalizeTeachers();
+        _normalizeStages();
+        _guestLoaded = true;
       } else {
-        final results = await Future.wait<dynamic>([
-          _api.classrooms(), _api.teachers(), _api.stages(), _api.options(),
+        final targets = _loadState.targets(failedOnly: failedOnly);
+        // Each task handles its own error and publishes successful data
+        // immediately. Failure of a catalog cannot hide the classroom list.
+        await Future.wait<void>([
+          if (targets.contains(ClassroomDataset.rooms))
+            _loadPart(ClassroomDataset.rooms, _api.classrooms, (value) => _rooms = value),
+          if (targets.contains(ClassroomDataset.teachers))
+            _loadPart(ClassroomDataset.teachers, _api.teachers, (value) {
+              _teachers = value;
+              _normalizeTeachers();
+            }),
+          if (targets.contains(ClassroomDataset.stages))
+            _loadPart(ClassroomDataset.stages, _api.stages, (value) {
+              _stages = value;
+              _normalizeStages();
+            }),
+          if (targets.contains(ClassroomDataset.options))
+            _loadPart(ClassroomDataset.options, _api.options, (value) => _options = value),
         ]);
-        _rooms = results[0] as List<ClassroomRecord>;
-        _teachers = results[1] as List<ClassroomRecord>;
-        _stages = results[2] as List<ClassroomRecord>;
-        _options = results[3] as ClassroomRecord;
-        try { await _restoreAssignments(); } catch (_) { /* Optional cache. */ }
+        if (mounted && targets.contains(ClassroomDataset.rooms) &&
+            _loadState.ready(ClassroomDataset.rooms)) {
+          try { await _restoreAssignments(); } catch (_) { /* Optional cache. */ }
+        }
       }
-      _teachers = {for (final t in _teachers) if (_id(t).isNotEmpty) _id(t): t}.values.toList()
-        ..sort((a, b) => _teacherLabel(a).compareTo(_teacherLabel(b)));
-      _stages = {for (final s in _stages) if (_stageId(s).isNotEmpty) _stageId(s): s}.values.toList();
-      if (!_stages.any((s) => _stageId(s) == _filter)) _filter = null;
     } catch (_) {
-      _error = 'تعذر تحميل بيانات الشعب والمعلمين. تحقق من الاتصال ثم أعد المحاولة.';
+      if (mounted) _error = 'تعذر تحميل البيانات المحلية. أعد المحاولة.';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _loading = false; _busy = keepBusy; });
     }
   }
 
@@ -234,7 +311,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
   }
 
   Future<void> _editRoom(ClassroomRecord room) async {
-    if (_busy || _error != null || room['isDisabled'] == true) return;
+    if (!_canEdit || room['isDisabled'] == true) return;
     if (!_guest) {
       setState(() => _busy = true);
       try {
@@ -336,7 +413,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
             AppCore.cachedClassRoomsByStage[stage] = normalized;
           }
         } catch (_) { _message('تم الحفظ؛ قد تحتاج قوائم الطلاب إلى تحديث.'); }
-        if (mounted) await _load();
+        if (mounted) await _load(keepBusy: true);
         if (mounted) {
           final index = _rooms.indexWhere((r) => _id(r) == _id(room));
           if (index >= 0) setState(() => _rooms[index] = updated);
@@ -351,7 +428,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
       } else r]);
       _message('تم تعديل بيانات الشعبة التجريبية.');
     } catch (_) {
-      if (!_guest && mounted) await _load();
+      if (!_guest && mounted) await _load(keepBusy: true);
       _message('تعذر تأكيد حفظ بيانات الشعبة والتوزيع. راجع البيانات قبل إعادة المحاولة.');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -359,7 +436,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
   }
 
   Future<void> _add() async {
-    if (_busy || _error != null) return;
+    if (!_canAdd) return;
     if (_stages.isEmpty || _teachers.isEmpty) {
       _message('يلزم توفر صفوف ومعلمين نشطين قبل إنشاء شعبة.'); return;
     }
@@ -452,13 +529,13 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
         }
       }
       if (!mounted) return;
-      await _load();
+      await _load(keepBusy: true);
       if (!mounted) return;
       _message('تم إنشاء الشعبة بنجاح. اختر توزيع المعلمين من قائمة الشعب.');
       setState(() => _filter = stage);
     } catch (_) {
       if (mounted) {
-        await _load();
+        await _load(keepBusy: true);
         _message(createdId == null
             ? 'تعذر تأكيد إنشاء الشعبة. راجع القائمة قبل إعادة المحاولة.'
             : 'تم إنشاء الشعبة لكن تعذر تحديث القائمة.');
@@ -469,7 +546,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
   }
 
   Future<void> _assign(ClassroomRecord room) async {
-    if (_busy || _error != null || room['isDisabled'] == true) return;
+    if (!_canAssign || room['isDisabled'] == true) return;
     final id = _id(room);
     final stage = '${room['stageId']}';
     setState(() => _busy = true);
@@ -690,7 +767,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
       }
       _message('تم حفظ توزيع المعلمين بنجاح.');
       if (mounted) {
-        await _load();
+        await _load(keepBusy: true);
         if (!_guest && mounted) {
           final fresh = await _api.classroom(id);
           final index = _rooms.indexWhere((r) => _id(r) == id);
@@ -752,15 +829,15 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
         ]),
         const SizedBox(height: 16),
         Row(children: [
-          _stat(Icons.groups_outlined, '${visible.length}', 'الشعب'),
+          _stat(Icons.groups_outlined, _roomsKnown ? '${visible.length}' : '—', 'الشعب'),
           const SizedBox(width: 8),
-          _stat(Icons.school_outlined, '$students', 'الطلاب'),
+          _stat(Icons.school_outlined, _roomsKnown ? '$students' : '—', 'الطلاب'),
           const SizedBox(width: 8),
-          _stat(Icons.event_seat_outlined, '$capacity', 'الاستيعاب'),
+          _stat(Icons.event_seat_outlined, _roomsKnown ? '$capacity' : '—', 'الاستيعاب'),
         ]),
         const SizedBox(height: 14),
         FilledButton.icon(
-          onPressed: _busy || _error != null ? null : _add,
+          onPressed: _canAdd ? _add : null,
           icon: const Icon(Icons.add),
           label: const Text('إضافة شعبة جديدة'),
         ),
@@ -843,14 +920,14 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
           if (!disabled) ...[
             const SizedBox(height: 10),
             FilledButton.tonalIcon(
-              onPressed: _busy || _error != null ? null : () => _assign(room),
+              onPressed: _canAssign ? () => _assign(room) : null,
               icon: const Icon(Icons.assignment_ind_outlined),
               label: const Text('إدارة توزيع المعلمين'),
             ),
           ],
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _busy || _error != null || disabled ? null : () => _editRoom(room),
+            onPressed: _canEdit && !disabled ? () => _editRoom(room) : null,
             icon: const Icon(Icons.edit_outlined),
             label: const Text('تعديل بيانات الشعبة'),
           ),
@@ -899,21 +976,29 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
                         if (_guest) const Padding(padding: EdgeInsets.only(bottom: 12),
                           child: Text('بيانات تجريبية محفوظة محلياً فقط')),
                         _summary(visible),
-                        if (_error != null) Padding(
+                        if (_error != null || _loadState.errors.isNotEmpty) Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Card(child: Padding(
                             padding: const EdgeInsets.all(12),
                             child: Column(children: [
-                              Text(_error!, style: TextStyle(color: colors.error)),
-                              TextButton(onPressed: _busy ? null : _load,
-                                child: const Text('إعادة المحاولة')),
+                              if (_error != null)
+                                Text(_error!, style: TextStyle(color: colors.error)),
+                              for (final entry in _loadState.errors.entries) ...[
+                                Text('تعذر تحميل ${_partLabels[entry.key]}${_loadState.hasData(entry.key) ? ' — عرض آخر بيانات ناجحة' : ''}',
+                                  style: TextStyle(color: colors.error, fontWeight: FontWeight.bold)),
+                                Text(entry.value, textDirection: TextDirection.ltr,
+                                  style: theme.textTheme.bodySmall),
+                                const SizedBox(height: 6),
+                              ],
+                              TextButton(onPressed: _busy ? null : () => _load(failedOnly: true),
+                                child: const Text('إعادة محاولة البيانات المتعثرة')),
                             ]),
                           )),
                         ),
                         const SizedBox(height: 16),
                         EmisSection(title: 'البحث والتصفية', icon: Icons.manage_search_rounded, children: [
                         TextField(
-                          enabled: !_busy,
+                          enabled: !_busy || _loading,
                           onChanged: (v) => setState(() => _query = v),
                           decoration: InputDecoration(
                             hintText: 'البحث عن شعبة أو صف أو مرشد',
@@ -938,13 +1023,14 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
                               DropdownMenuItem(value: _stageId(s),
                                 child: Text(_label(s), overflow: TextOverflow.ellipsis)),
                           ],
-                          onChanged: _busy ? null : (v) => setState(() => _filter = v == '' ? null : v),
+                          onChanged: (!_busy || _loading) && _stagesKnown
+                              ? (v) => setState(() => _filter = v == '' ? null : v) : null,
                         ),
                         ]),
                         const SizedBox(height: 16),
                         Row(children: [
                           Expanded(child: Text('قائمة الشعب', style: theme.textTheme.titleMedium)),
-                          Text('${visible.length} من ${_rooms.length}',
+                          Text(_roomsKnown ? '${visible.length} من ${_rooms.length}' : '—',
                             style: theme.textTheme.labelMedium),
                         ]),
                       ],
@@ -956,7 +1042,10 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
                       child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.meeting_room_outlined, size: 48, color: colors.onSurfaceVariant),
                         const SizedBox(height: 12),
-                        Text(_busy ? 'جارٍ تحميل الشعب...' : 'لا توجد شعب مطابقة'),
+                        Text(!_roomsKnown
+                            ? (_loading && !_loadState.errors.containsKey(ClassroomDataset.rooms)
+                                ? 'جارٍ تحميل الشعب...' : 'بيانات الشعب غير متاحة')
+                            : 'لا توجد شعب مطابقة'),
                       ])),
                     )
                   else
