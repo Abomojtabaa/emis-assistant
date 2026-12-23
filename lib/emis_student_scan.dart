@@ -330,9 +330,102 @@ class EmisStudentScan {
     throw StateError('تعذر تحميل البيانات');
   }
 
-  Future<http.Response> _read(Uri uri) =>
-      (client?.get(uri, headers: headers) ?? _transport.get(uri, headers, maxRetries: 0))
-          .timeout(const Duration(seconds: 20));
+  Future<http.Response> _read(Uri uri) => client == null
+      ? _transport.get(uri, headers, maxRetries: 0, timeout: const Duration(seconds: 20))
+      : client!.get(uri, headers: headers).timeout(const Duration(seconds: 20));
+
+  /// Write the original, freshly read record once; the verification may
+  /// repeat reads, never the mutation. No other fields receive defaults.
+  Future<void> _saveVerifiedStudent(String id, Map<String,dynamic> student,
+      bool Function(Map<String,dynamic>) verify) async {
+    final uri = Uri.https('emis.moedu.gov.iq', '/api/student/updatestudent');
+    final body = jsonEncode(student);
+    final response = await (client == null
+        ? _transport.post(uri, headers, body, timeout: const Duration(seconds: 25))
+        : client!.post(uri, headers: headers, body: body).timeout(const Duration(seconds: 25)));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _ScanHttpException(response.statusCode);
+    }
+    clearRosterCache();
+    await _retry(() async {
+      if (!verify(await fetchStudent(id))) {
+        throw const FormatException('لم يؤكد الخادم حفظ التعديل المطلوب');
+      }
+    });
+  }
+
+  void _checkSchool(Map<String,dynamic> student) {
+    if (student['schoolId'] != null && student['schoolId'].toString() != schoolId) {
+      throw StateError('السجل خارج نطاق المدرسة الحالية');
+    }
+  }
+
+  /// Distribution and stage promotion share this operation. The source
+  /// stage is verified again immediately before the one-time write.
+  Future<void> updateAcademicPlacement({
+    required String id, required String originalStageId,
+    required String targetStageId, String? targetRoomId,
+    bool Function()? cancelled,
+  }) async {
+    final stage = int.tryParse(targetStageId);
+    final room = targetRoomId == null ? null : int.tryParse(targetRoomId);
+    if ((stage ?? 0) <= 0 || (int.tryParse(originalStageId) ?? 0) <= 0 ||
+        (targetRoomId != null && (room ?? 0) <= 0)) {
+      throw ArgumentError('Invalid academic placement');
+    }
+    final student = await fetchStudent(id, cancelled: cancelled);
+    _checkSchool(student);
+    if (StudentScanScope(stageId: originalStageId).includesDetail(student) != true) {
+      throw StateError('تغير صف الطالب. أعد تحميل القائمة.');
+    }
+    if (cancelled?.call() ?? false) throw StateError('تم إلغاء العملية');
+    student['stageId'] = stage;
+    student['classRoomId'] = room;
+    if (student.containsKey('studentStageId')) student['studentStageId'] = stage;
+    if (student.containsKey('classroomId')) student['classroomId'] = room;
+    await _saveVerifiedStudent(id, student, (saved) {
+      _checkSchool(saved);
+      if (StudentScanScope(stageId: targetStageId).includesDetail(saved) != true) return false;
+      if (targetRoomId != null) {
+        return StudentScanScope(stageId: targetStageId, roomId: targetRoomId).includesDetail(saved) == true;
+      }
+      return StudentScanScope._roomKeys.any((key) => saved.containsKey(key)) &&
+          StudentScanScope._roomKeys.every((key) => !saved.containsKey(key) ||
+            saved[key] == null || saved[key].toString().trim() == '0');
+    });
+  }
+
+  /// Remove the AA prefix only when the exact original identity is still
+  /// present; keep the full address and every unrelated field unchanged.
+  Future<void> updateAaIdentity({
+    required String id, required String original, required String replacement,
+    bool Function()? cancelled,
+  }) async {
+    final wanted = original.trim().replaceFirst(RegExp(r'^AA', caseSensitive: false), '')
+        .replaceFirst(RegExp(r'^0+'), '');
+    if (!RegExp(r'^AA', caseSensitive: false).hasMatch(original.trim()) ||
+        wanted != replacement || !RegExp(r'^\d{12}$').hasMatch(replacement)) {
+      throw ArgumentError('Invalid identity correction');
+    }
+    final student = await fetchStudent(id, cancelled: cancelled);
+    _checkSchool(student);
+    final raw = student['identification'] ?? student['Identification'];
+    if (raw is! Map) throw StateError('لا توجد وثيقة كاملة للتحقق');
+    final current = (raw['idNumber'] ?? raw['IdNumber'])?.toString().trim();
+    if (current == replacement) return;
+    if (current != original.trim()) throw StateError('تغير رقم الوثيقة. أعد الفحص.');
+    if (cancelled?.call() ?? false) throw StateError('تم إلغاء العملية');
+    final doc = Map<String,dynamic>.from(raw)..remove('IdNumber');
+    doc['idNumber'] = replacement;
+    student.remove('Identification');
+    student['identification'] = doc;
+    await _saveVerifiedStudent(id, student, (saved) {
+      _checkSchool(saved);
+      final value = saved['identification'] ?? saved['Identification'];
+      return value is Map &&
+          (value['idNumber'] ?? value['IdNumber'])?.toString().trim() == replacement;
+    });
+  }
 
   Future<dynamic> _get(Uri uri, {bool Function()? cancelled}) => _retry(() async {
     final res = await _read(uri);

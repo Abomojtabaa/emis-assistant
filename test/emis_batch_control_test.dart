@@ -3,6 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/emis_batch_control.dart';
 
 void main() {
+  test('mutation scheduler never repeats a failed write', () async {
+    final calls = <int>[];
+    await expectLater(runEmisMutationBatch(count:3, concurrency:1,
+      task:(i) async {calls.add(i); throw StateError('unconfirmed write');},
+      cancelled:() => false,onProgress:(_,__){}), throwsStateError);
+    expect(calls,[0]);
+  });
   test('ordered read batch returns full results even when reads finish out of order', () async {
     final result = await readEmisBatch<int>(count: 4, concurrency: 3,
       read: (i) async { await Future<void>.delayed(Duration(milliseconds: 4-i)); return i; },

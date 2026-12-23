@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'emis_http.dart' as http;
+import 'emis_student_scan.dart';
+import 'emis_batch_control.dart';
 
 import 'app_core.dart';
 
@@ -108,173 +108,8 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
     return result;
   }
 
-  Future<Map<String, dynamic>?> _fetchFullStudent(String studentId) async {
-    try {
-      final response = await http.get(
-        Uri.parse(
-          'https://emis.moedu.gov.iq/api/student/getstudent/${Uri.encodeComponent(studentId)}',
-        ),
-        headers: {'Authorization': widget.token, 'Accept': 'application/json'},
-      );
-      if (response.statusCode == 200 && response.body.isNotEmpty) {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['data'] is Map) {
-          return Map<String, dynamic>.from(decoded['data']);
-        } else if (decoded is Map) {
-          return Map<String, dynamic>.from(decoded);
-        }
-      }
-    } catch (e) {
-      debugPrint('Error fetching full student $studentId: $e');
-    }
-    return null;
-  }
-
-  Map<String, dynamic> _buildUpdateDTO(Map<String, dynamic> student) {
-    final identification = student['identification'] is Map
-        ? Map<String, dynamic>.from(student['identification'])
-        : <String, dynamic>{};
-
-    final address = student['address'] is Map
-        ? Map<String, dynamic>.from(student['address'])
-        : <String, dynamic>{};
-
-    Map<String, dynamic>? fatherIdentification;
-    if (student['fatherIdentification'] is Map) {
-      final fIdent = student['fatherIdentification'] as Map;
-      fatherIdentification = {
-        'idNumber': fIdent['idNumber'] ?? '',
-        'issuingCountry': fIdent['issuingCountry'] ?? '',
-        'idType': fIdent['idType'],
-        'nameOfDocument': fIdent['nameOfDocument'] ?? '',
-        'recordNumber': fIdent['recordNumber'] ?? '',
-        'pageNumber': fIdent['pageNumber'] ?? '',
-        'issuer': fIdent['issuer'] ?? '',
-        'issuingDate': fIdent['issuingDate'],
-      };
-    }
-
-    final oldIdentId =
-        identification['idNumber']?.toString() ?? _nationalId(student) ?? '';
-    final newIdNumber = _newId(oldIdentId);
-
-    return {
-      'id': student['id'],
-      'name': student['name'] ?? '',
-      'fatherName': student['fatherName'] ?? '',
-      'grandFatherName': student['grandFatherName'] ?? '',
-      'fathersGrandFatherName': student['fathersGrandFatherName'] ?? '',
-      'surName': student['surName'] ?? '',
-      'motherName': student['motherName'] ?? '',
-      'mothersFatherName': student['mothersFatherName'] ?? '',
-      'mothersGrandFatherName': student['mothersGrandFatherName'] ?? '',
-      'imageUrl': student['imageUrl'] ?? '',
-      'dateOfBirth': student['dateOfBirth'],
-      'gender': student['gender'],
-      'nationality': student['nationality'] ?? '',
-      'countryOfBirth': student['countryOfBirth'] ?? '',
-      'homeTown': student['homeTown'] ?? '',
-      'motherTongue': student['motherTongue'] ?? '',
-      'maritalStatus': student['maritalStatus'] ?? '',
-      'bloodGroup': student['bloodGroup'] ?? '',
-      'religion': student['religion'] ?? '',
-      'homePhoneNumber': student['homePhoneNumber'] ?? '',
-      'notes': student['notes'] ?? '',
-      'censusNumber': student['censusNumber'] ?? '',
-      'isDisabled': student['isDisabled'] == true,
-      'identification': {
-        'idNumber': newIdNumber,
-        'issuingCountry': identification['issuingCountry'] ?? '',
-        'idType': identification['idType'],
-        'nameOfDocument': identification['nameOfDocument'] ?? '',
-        'recordNumber': identification['recordNumber'] ?? '',
-        'pageNumber': identification['pageNumber'] ?? '',
-        'issuer': identification['issuer'] ?? '',
-        'issuingDate': identification['issuingDate'],
-      },
-      'fatherIdentification': fatherIdentification,
-      'specialNeeds':
-          student['specialNeeds'] is List ? student['specialNeeds'] : [''],
-      'studyLanguage': student['studyLanguage'] ?? '',
-      'economicLevel': student['economicLevel'] ?? '',
-      'isCoveredBySocialWelfare': student['isCoveredBySocialWelfare'] == true,
-      'isDroppedOutFromSchool': student['isDroppedOutFromSchool'] == true,
-      'lastYearResult': student['lastYearResult'],
-      'schoolId': int.tryParse(student['schoolId']?.toString() ?? '') ??
-          int.parse(widget.schoolId),
-      'stageId': student['stageId'],
-      'classRoomId': student['classRoomId'],
-      'ageExceptionReason': student['ageExceptionReason'],
-      'genderExceptionReason': student['genderExceptionReason'],
-      'address': {
-        'addressType': address['addressType'] ?? 1,
-        'countryStructureId': address['countryStructureId'],
-        'town': address['town'] ?? '0',
-        'area': address['area'] ?? '0',
-        'quarter': address['quarter'] ?? '0',
-        'street': address['street'] ?? '0',
-        'apartmentNumber': address['apartmentNumber'] ?? '',
-        'buildingNumber': address['buildingNumber'] ?? '',
-        'address1': address['address1'] ?? '0',
-        'address2': address['address2'] ?? '',
-        'closestLocation': address['closestLocation'] ?? '1',
-        'latitude': address['latitude'] ?? 0,
-        'longitude': address['longitude'] ?? 0,
-        'schoolPhoneNumber': address['schoolPhoneNumber'] ?? '',
-        'mobilePhoneNumber': address['mobilePhoneNumber'] ?? '',
-        'email': address['email'] ?? '',
-        'website': address['website'] ?? '',
-      },
-    };
-  }
-
-  Future<bool> _updateStudent(dynamic studentBasic) async {
-    final studentId = _studentKey(studentBasic);
-    if (studentId.isEmpty) return false;
-
-    final fullStudent = await _fetchFullStudent(studentId);
-    if (fullStudent == null || fullStudent['identification'] == null) {
-      return false;
-    }
-
-    final oldId =
-        (fullStudent['identification'] as Map)['idNumber']?.toString().trim() ??
-            '';
-    if (!_hasAA(oldId)) {
-      return true;
-    }
-
-    final newId = _newId(oldId);
-    if (newId.length != 12 || !RegExp(r'^\d{12}$').hasMatch(newId)) {
-      return false;
-    }
-
-    final dto = _buildUpdateDTO(fullStudent);
-
-    final response = await http.post(
-      Uri.parse('https://emis.moedu.gov.iq/api/student/updatestudent'),
-      headers: {
-        'Authorization': widget.token,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-      body: jsonEncode(dto),
-    );
-
-    if (response.statusCode != 200 && response.statusCode != 204) {
-      debugPrint('AA update failed ${response.statusCode}: ${response.body}');
-      return false;
-    }
-
-    final verifyStudent = await _fetchFullStudent(studentId);
-    final verifyId = (verifyStudent?['identification'] is Map)
-        ? (verifyStudent!['identification'] as Map)['idNumber']
-            ?.toString()
-            .trim()
-        : null;
-
-    return verifyId == newId;
-  }
+  late final EmisStudentScan _studentService =
+      EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
 
   Future<void> _run() async {
     final isDark = AppCore.themeNotifier.value == ThemeMode.dark;
@@ -391,54 +226,34 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
     // إذا كانت مفعلة، نطبق نظام الطوابير الذكية والتدفق المتزامن المقيد لمنع إرهاق السيرفر
     // وإذا كانت معطلة، نعمل بالتدفق العادي
     final concurrency = fastQueueEnabled ? 2 : 5;
-    int currentIndex = 0;
-
-    Future<void> worker() async {
-      while (true) {
-        int index;
-        {
-          if (currentIndex >= targets.length) return;
-          index = currentIndex++;
-        }
-
-        final target = targets[index];
-        final student = target['student'] as Map<String, dynamic>;
-        final id = _studentKey(student);
+    // A single verified mutation per student; never retry a write.
+    final seen = <String>{};
+    final unique = targets.where((target) =>
+        seen.add(_studentKey(target['student']))).toList();
+    await runEmisMutationBatch(
+      count: unique.length, concurrency: concurrency,
+      pace: fastQueueEnabled ? const Duration(milliseconds: 150) : Duration.zero,
+      cancelled: () => !mounted,
+      onProgress: (_, __) { if (mounted) setState(() {}); },
+      task: (index) async {
+        final target = unique[index];
+        final id = _studentKey(target['student']);
         final oldId = target['oldId'] as String;
         final newId = target['newId'] as String;
-
-        if (newId.length != 12 || !RegExp(r'^\d{12}$').hasMatch(newId)) {
+        if (id.isEmpty || !RegExp(r'^\d{12}$').hasMatch(newId)) {
           _skippedIds.add(id);
-          if (mounted) setState(() {});
-          continue;
+          return;
         }
-
         try {
-          final ok = await _updateStudent(student);
-          if (ok) {
-            _successfulIds.add(id);
-          } else {
-            _failedIds.add(id);
-          }
-        } catch (e) {
-          debugPrint('AA update error for $oldId: $e');
+          await _studentService.updateAaIdentity(id: id, original: oldId,
+              replacement: newId, cancelled: () => !mounted);
+          _successfulIds.add(id);
+        } catch (error) {
+          debugPrint('AA update failed: ${error.runtimeType}');
           _failedIds.add(id);
         }
-
-        // إضافة فترة راحة ذكية قصيرة عند تفعيل الطوابير لمنع حظر الطلبات السريعة
-        if (fastQueueEnabled) {
-          await Future.delayed(const Duration(milliseconds: 150));
-        }
-
-        if (mounted) setState(() {});
-      }
-    }
-
-    final workers = List.generate(
-      math.min(concurrency, targets.length),
-      (_) => worker(),
+      },
     );
-    await Future.wait(workers);
 
     if (mounted) {
       setState(() => _isWorking = false);

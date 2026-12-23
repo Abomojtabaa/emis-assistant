@@ -67,6 +67,20 @@ Future<void> runEmisBatch({
   if (error != null) Error.throwWithStackTrace(error, failureStack!);
 }
 
+/// A mutation job owns its fresh read, one-time write and verification.
+/// The scheduler never replays a task. In-flight writes finish before it
+/// returns, including when cancellation prevents further scheduling.
+Future<void> runEmisMutationBatch({
+  required int count,
+  required Future<void> Function(int index) task,
+  required bool Function() cancelled,
+  required void Function(int completed, int total) onProgress,
+  int concurrency = 1,
+  Duration pace = const Duration(milliseconds: 100),
+  EmisBatchControl? control,
+}) => runEmisBatch(count: count, task: task, cancelled: cancelled,
+    onProgress: onProgress, concurrency: concurrency, pace: pace, control: control);
+
 /// Ordered bounded read-only mapping; never return a partial document.
 Future<List<T>> readEmisBatch<T>({
   required int count,

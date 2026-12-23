@@ -11,6 +11,60 @@ http.Response _jsonResponse(String body, int statusCode) =>
       headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  test('academic placement writes once, preserves fields and confirms new room', () async {
+    var record = <String,dynamic>{'id':1,'schoolId':12,'stageId':3,'classRoomId':4,
+      'address':{'closestLocation':'fixture'}};
+    var writes = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
+        writes++;
+        record = Map<String,dynamic>.from(jsonDecode(request.body) as Map);
+        expect(record['address'], {'closestLocation':'fixture'});
+        return _jsonResponse('{}', 200);
+      }
+      return _jsonResponse(jsonEncode(record), 200);
+    });
+    addTearDown(client.close);
+    final service = EmisStudentScan(schoolId:'12',token:'test',client:client);
+    await service.updateAcademicPlacement(id:'1',originalStageId:'3',targetStageId:'3',targetRoomId:'5');
+    expect(writes,1);
+    expect(record['classRoomId'],5);
+    await expectLater(service.updateAcademicPlacement(id:'1',originalStageId:'9',targetStageId:'3',targetRoomId:'5'), throwsStateError);
+    expect(writes,1);
+  });
+  test('stage promotion clears room and verifies source stage', () async {
+    var record = <String,dynamic>{'id':1,'schoolId':12,'stageId':3,'classRoomId':4};
+    final client = MockClient((request) async {
+      if (request.method == 'POST') record = Map<String,dynamic>.from(jsonDecode(request.body) as Map);
+      return _jsonResponse(jsonEncode(record),200);
+    });
+    addTearDown(client.close);
+    final service=EmisStudentScan(schoolId:'12',token:'test',client:client);
+    await service.updateAcademicPlacement(id:'1',originalStageId:'3',targetStageId:'5');
+    expect(record['stageId'],5);
+    expect(record['classRoomId'],isNull);
+  });
+  test('AA correction preserves every other record field and refuses changed original', () async {
+    var record = <String,dynamic>{'id':1,'schoolId':12,
+      'identification':{'idNumber':'AA0123456789123','idType':12},
+      'address':{'closestLocation':'fixture'}};
+    var writes = 0;
+    final client=MockClient((request) async {
+      if (request.method == 'POST') {
+        writes++;
+        record = Map<String,dynamic>.from(jsonDecode(request.body) as Map);
+      }
+      return _jsonResponse(jsonEncode(record),200);
+    });
+    addTearDown(client.close);
+    final service=EmisStudentScan(schoolId:'12',token:'test',client:client);
+    await service.updateAaIdentity(id:'1',original:'AA0123456789123',replacement:'123456789123');
+    expect(record['identification'],{'idNumber':'123456789123','idType':12});
+    expect(record['address'],{'closestLocation':'fixture'});
+    expect(writes,1);
+    await expectLater(service.updateAaIdentity(id:'1',original:'AA987654321123',replacement:'987654321123'), throwsStateError);
+    expect(writes,1);
+  });
   test('phone audit accepts eleven digits with 077 or 078 prefix', () {
     for (final value in ['07700000000', '07812345678', '٠٧٨١٢٣٤٥٦٧٨', '۰۷۷۰۰۰۰۰۰۰۰']) {
       expect(studentAuditPhoneReason(value), isEmpty, reason: value);

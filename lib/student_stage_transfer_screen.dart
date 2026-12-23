@@ -1,9 +1,8 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'emis_http.dart' as http;
 import 'emis_roster_requests.dart';
+import 'emis_student_scan.dart';
 
 import 'app_core.dart';
 import 'emis_options.dart';
@@ -43,24 +42,8 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
         'Content-Type': 'application/json',
       };
 
-  dynamic _unwrap(dynamic value) => EmisOptions.unwrap(value);
-
-  List<Map<String, dynamic>> _maps(dynamic value) =>
-      EmisOptions.parseList(value);
-
-  Future<dynamic> _get(String endpoint) async {
-    final r = await http.get(
-      Uri.parse('https://emis.moedu.gov.iq/api$endpoint'),
-      headers: h,
-    );
-    if (r.statusCode < 200 || r.statusCode >= 300) {
-      throw Exception('HTTP ${r.statusCode}: ${utf8.decode(r.bodyBytes)}');
-    }
-    return jsonDecode(utf8.decode(r.bodyBytes));
-  }
-
-  Future<List<Map<String, dynamic>>> _list(String endpoint) async =>
-      _maps(await _get(endpoint));
+  late final EmisStudentScan _studentService =
+      EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
 
   String _id(Map<String, dynamic> x) =>
       '${x['id'] ?? x['value'] ?? x['stageId'] ?? ''}';
@@ -145,7 +128,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
             (stageName.isNotEmpty && name.trim() == stageName.trim());
       }).toList();
 
-      if (!mounted) return;
+      if (!mounted || fromStage != value) return;
       setState(() {
         students = filtered;
         loadingStudents = false;
@@ -157,15 +140,6 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
         error = '$e';
       });
     }
-  }
-
-  Future<Map<String, dynamic>> _fullStudent(dynamic id) async {
-    final raw = await _get('/student/getstudent/$id');
-    final data = _unwrap(raw);
-    if (data is! Map) {
-      throw Exception('بيانات الطالب $id غير صالحة');
-    }
-    return Map<String, dynamic>.from(data);
   }
 
   Future<void> _run() async {
@@ -253,24 +227,11 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
     try {
       for (final id in selected.toList()) {
         try {
-          final dto = await _fullStudent(id);
-
-          dto['stageId'] = int.tryParse(toStage!);
-          dto['classRoomId'] = null;
-
-          final response = await http.post(
-            Uri.parse('https://emis.moedu.gov.iq/api/student/updatestudent'),
-            headers: h,
-            body: jsonEncode(dto),
+          await _studentService.updateAcademicPlacement(
+            id: '$id', originalStageId: fromStage!,
+            targetStageId: toStage!, cancelled: () => !mounted,
           );
-
-          if (response.statusCode >= 200 && response.statusCode < 300) {
-            ok++;
-          } else {
-            failed++;
-            lastError = 'الطالب $id: HTTP ${response.statusCode}: '
-                '${utf8.decode(response.bodyBytes)}';
-          }
+          ok++;
 
           // إذا كانت المعالجة السريعة مفعلة، نضيف فترة راحة قصيرة لتجنب ضغط السيرفر
           if (fastQueueEnabled) {
