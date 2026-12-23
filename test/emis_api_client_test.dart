@@ -16,6 +16,95 @@ void main() {
     await expectLater(client.get(Uri.https('example.com', '/'), {}), throwsArgumentError);
   });
 
+  test('classroom reads use isolated central transport; writes remain on shared pool', () async {
+    final route = Uri.https('emis.moedu.gov.iq', '/api/classroom/getteachersbyschool/12');
+    var ordinary = 0, classroom = 0;
+    final client = EmisApiClient(token: 'A',
+      client: MockClient((request) async {
+        ordinary++;
+        expect(request.followRedirects, isFalse);
+        return http.Response('{}', 200);
+      }),
+      classroomReadClient: MockClient((request) async {
+        classroom++;
+        expect(request.url, route);
+        expect(request.method, 'GET');
+        expect(request.headers['authorization'], 'Bearer A');
+        expect(request.followRedirects, isFalse);
+        return http.Response('[]', 200);
+      }));
+    addTearDown(client.close);
+    expect((await client.get(route, {'Authorization': 'Bearer A'})).body, '[]');
+    await client.get(uri, {'Authorization': 'Bearer A'});
+    await client.post(route, {'Authorization': 'Bearer A'}, '{}');
+    expect(classroom, 1);
+    expect(ordinary, 2);
+  });
+
+  test('classroom read follows same HTTPS route canonicalization only', () async {
+    final route = Uri.https('emis.moedu.gov.iq', '/api/classroom/getteachersbyschool/12');
+    var calls = 0;
+    final client = EmisApiClient(token: 'A', client: MockClient((request) async {
+      calls++;
+      expect(request.followRedirects, isFalse);
+      expect(request.headers['authorization'], 'Bearer A');
+      if (calls == 1) {
+        return http.Response('', 307, headers: {'location': '${route.path}/'});
+      }
+      expect(request.url.path, '${route.path}/');
+      return http.Response('[]', 200);
+    }));
+    addTearDown(client.close);
+    expect((await client.get(route, {'Authorization': 'Bearer A'})).statusCode, 200);
+    expect(calls, 2);
+    expect(client.classroomRedirects, 1);
+  });
+
+  test('classroom rejects unsafe or different-route redirects and never replays POST', () async {
+    final route = Uri.https('emis.moedu.gov.iq', '/api/classroom/getteachersbyschool/12');
+    for (final target in [
+      'https://example.com${route.path}',
+      'http://emis.moedu.gov.iq${route.path}',
+      '/account/login',
+      '/api/classroom/getteachersbyschool/13',
+      '${route.path}?schoolId=13',
+      route.toString(),
+    ]) {
+      var calls = 0;
+      final client = EmisApiClient(token: 'A', client: MockClient((request) async {
+        calls++;
+        expect(request.followRedirects, isFalse);
+        return http.Response('', 302, headers: {'location': target});
+      }));
+      addTearDown(client.close);
+      expect((await client.get(route, {'Authorization': 'Bearer A'})).statusCode, 302);
+      expect(client.classroomBlockedRedirects, 1);
+      expect(calls, 1);
+      expect((await client.post(route, {'Authorization': 'Bearer A'}, '{}')).statusCode, 302);
+      expect(calls, 2);
+    }
+  });
+
+  test('classroom reads retain central token renewal and logout protection', () async {
+    final route = Uri.https('emis.moedu.gov.iq', '/api/classroom/getteachersbyschool/12');
+    var refreshes = 0, reads = 0;
+    final client = EmisApiClient(token: 'A', refreshToken: 'R',
+      client: MockClient((request) async {
+        refreshes++;
+        expect(request.url.path, '/api/account/refresh');
+        return http.Response('{"accessToken":"B"}', 200);
+      }),
+      classroomReadClient: MockClient((request) async {
+        reads++;
+        return http.Response('[]', request.headers['authorization'] == 'Bearer B' ? 200 : 401);
+      }));
+    expect((await client.get(route, {'Authorization': 'Bearer A'})).statusCode, 200);
+    expect(refreshes, 1);
+    expect(reads, 2);
+    client.close();
+    await expectLater(client.get(route, {'Authorization': 'Bearer A'}), throwsStateError);
+  });
+
   test('coalesces identical overlapping reads but isolates credentials', () async {
     final gate = Completer<void>();
     var count = 0;

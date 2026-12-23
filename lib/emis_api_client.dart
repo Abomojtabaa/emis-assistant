@@ -7,9 +7,11 @@ import 'emis_data_engine.dart';
 /// GET may be retried; mutations are never replayed automatically.
 /// Refresh credentials and prior token aliases live only in this session.
 class EmisApiClient {
-  EmisApiClient({http.Client? client, String? token, String? refreshToken,
-    bool loggedOut = false})
-      : _client = client ?? http.Client(), _sessionToken = _normalizeToken(token),
+  EmisApiClient({http.Client? client, http.Client? classroomReadClient,
+    String? token, String? refreshToken, bool loggedOut = false})
+      : _client = client ?? http.Client(),
+        _classroomReadClient = classroomReadClient ?? client ?? http.Client(),
+        _sessionToken = _normalizeToken(token),
         _refreshToken = _normalizeToken(refreshToken), _loggedOut = loggedOut;
   String? _sessionToken;
   bool _loggedOut;
@@ -196,6 +198,10 @@ class EmisApiClient {
 
   static EmisApiClient shared = EmisApiClient();
   final http.Client _client;
+  // Preserve the independent classroom read connection pool of v28.2,
+  // but own it here, within the authenticated central session.
+  final http.Client _classroomReadClient;
+  int classroomReads = 0, classroomRedirects = 0, classroomBlockedRedirects = 0;
   final EmisDataEngine data = EmisDataEngine();
   final Map<String, Future<http.Response>> _inFlight = {};
   bool _closed = false;
@@ -216,6 +222,7 @@ class EmisApiClient {
     data.close();
     _sessionToken = null;
     _client.close();
+    if (!identical(_classroomReadClient, _client)) _classroomReadClient.close();
   }
 
   static bool isTrusted(Uri uri) => uri.scheme == 'https' &&
@@ -272,6 +279,58 @@ class EmisApiClient {
       !request.url.hasQuery &&
       !request.headers.keys.any((k) => const {'authorization','cookie','proxy-authorization','referer'}.contains(k.toLowerCase()));
 
+  static bool _isClassroomRead(http.BaseRequest request) =>
+      request.method.toUpperCase() == 'GET' &&
+      request.url.path.toLowerCase().startsWith('/api/classroom/');
+
+  static String _canonicalClassroomPath(Uri uri) =>
+      uri.path.toLowerCase().replaceFirst(RegExp(r'/+$'), '');
+
+  /// A redirect can only canonicalize the same classroom read route.
+  /// Do not follow a login page, different school/endpoint, non-HTTPS URL,
+  /// changed query, or any cross-origin location with session credentials.
+  static bool _safeClassroomRedirect(Uri previous, Uri target) =>
+      isTrusted(target) && !target.hasFragment &&
+      _canonicalClassroomPath(previous) == _canonicalClassroomPath(target) &&
+      previous.hasQuery == target.hasQuery && previous.query == target.query;
+
+  Future<http.Response> _classroomRead(http.BaseRequest original, Duration timeout) async {
+    classroomReads++;
+    final watch = Stopwatch()..start();
+    var request = original;
+    final visited = <String>{request.url.toString()};
+    for (var hop = 0; ; hop++) {
+      _validate(request.url);
+      // The underlying IO client must never auto-follow a redirect.
+      request.followRedirects = false;
+      final response = await http.Response.fromStream(
+        await _classroomReadClient.send(request),
+      );
+      if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
+        return response;
+      }
+      final location = response.headers['location'];
+      final target = location == null ? null : request.url.resolve(location);
+      if (hop >= 3 || target == null ||
+          !_safeClassroomRedirect(request.url, target) ||
+          !visited.add(target.toString())) {
+        classroomBlockedRedirects++;
+        return response;
+      }
+      if (watch.elapsed >= timeout || _closed || _loggedOut) {
+        throw TimeoutException('Classroom read deadline exceeded', timeout);
+      }
+      final next = http.Request('GET', target)..headers.addAll(request.headers);
+      await _prepareAuthorization(next);
+      _validate(next.url);
+      if (watch.elapsed >= timeout) {
+        throw TimeoutException('Classroom read deadline exceeded', timeout);
+      }
+      classroomRedirects++;
+      request = next;
+    }
+  }
+
   Future<http.Response> _dispatch(http.BaseRequest request, Duration timeout,
       {bool publicAsset = false, bool recoverUnauthorized = true}) async {
     if (!publicAsset) {
@@ -286,10 +345,12 @@ class EmisApiClient {
     final watch = Stopwatch()..start();
     requests++;
     try {
-      final operation = (() async {
-        final stream = await _client.send(request);
-        return http.Response.fromStream(stream);
-      })();
+      final operation = !publicAsset && _isClassroomRead(request)
+          ? _classroomRead(request, timeout)
+          : (() async {
+              final stream = await _client.send(request);
+              return http.Response.fromStream(stream);
+            })();
       // If the caller times out, the server may still commit the write.
       // Keep the cache blocked until the underlying request has settled.
       final response = await (mutation
@@ -393,5 +454,8 @@ class EmisApiClient {
     'sessionChecks': sessionChecks,
     'sessionRefreshes': sessionRefreshes,
     'sessionRefreshFailures': sessionRefreshFailures,
+    'classroomReads': classroomReads,
+    'classroomRedirects': classroomRedirects,
+    'classroomBlockedRedirects': classroomBlockedRedirects,
   };
 }

@@ -153,7 +153,9 @@ class ClassroomApi {
       if (status < 200 || status >= 300) {
         final reason = status == 401 ? 'تعذر التحقق من الجلسة'
             : status == 403 ? 'رفض الخادم الوصول'
-            : 'استجابة غير ناجحة من الخادم';
+            : const {301, 302, 303, 307, 308}.contains(status)
+                ? 'إعادة توجيه غير مطابقة لمسار API الآمن'
+                : 'استجابة غير ناجحة من الخادم';
         throw ClassroomRequestFailure(endpoint, reason, watch.elapsedMilliseconds,
             statusCode: status);
       }
@@ -442,19 +444,16 @@ class ClassroomApi {
       'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
           '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
     };
-    // Chrome advertises Brotli and Zstd in the HAR. The native Dart HTTP
-    // client does not necessarily decode those encodings. Ask for identity
-    // explicitly; retry once with gzip only if a successful HTTP response
-    // cannot be decoded or validated. Never retry a denied request here.
+    // First use the exact application-level headers from the working v28.2
+    // route. The central engine supplies the isolated read pool and session
+    // renewal. Only change the wire headers if this original request fails
+    // to decode; do not send browser headers on the normal path.
     try {
-      return await _request(path, extraHeaders: {
-        ...browserHeaders, 'Accept-Encoding': 'identity',
-      }, validate: parseTeachers) as List<ClassroomRecord>;
+      return await _request(path, validate: parseTeachers) as List<ClassroomRecord>;
     } on ClassroomRequestFailure catch (error) {
       if (!error.invalidResponse || error.statusCode != 200) rethrow;
-      // An actual HTML document is not a compressed JSON decoding error.
-      // Switch to the supported school roster directly, not another
-      // compression setting. Never use the alternative after a 401/403.
+      // Keep the existing verified-live roster fallback for HTML;
+      // never use it after explicit authentication or permission errors.
       if (error.reason.startsWith('استجابة HTML')) {
         return _teachersFromSchoolRoster();
       }

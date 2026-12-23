@@ -27,8 +27,13 @@ void main() {
       calls++;
       expect(request.url.path, '/api/classroom/getteachersbyschool/12');
       expect(request.url.hasQuery, isFalse);
-      expect(request.headers['accept-encoding'], 'identity');
-      expect(request.headers['referer'], 'https://emis.moedu.gov.iq/centers/schools/12/classrooms');
+      // Exact original v28.2 request headers; no browser spoofing.
+      expect(request.headers['accept-encoding'], isNull);
+      expect(request.headers['referer'], isNull);
+      expect(request.headers['user-agent'], isNull);
+      expect(request.headers['accept'], 'application/json');
+      expect(request.headers['content-type'], 'application/json');
+      expect(request.headers['cache-control'], 'no-cache');
       return _jsonResponse(jsonEncode([for (var i = 1; i <= 67; i++) teacher(i)]), 200);
     });
     addTearDown(client.close);
@@ -52,7 +57,7 @@ void main() {
     });
     addTearDown(client.close);
     expect((await ClassroomApi('test-token', '12', client).teachers()).single['id'], 1);
-    expect(encodings, ['identity', 'gzip']);
+    expect(encodings, [null, 'gzip']);
   });
 
   test('already decompressed JSON with retained compression header is accepted', () async {
