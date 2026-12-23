@@ -54,6 +54,7 @@ class ClassroomApi {
   final String token;
   final String schoolId;
   final http.Client client;
+  String? teacherRosterNotice;
 
   Map<String, String> get _headers => {
     'Authorization': token.trim().toLowerCase().startsWith('bearer ')
@@ -322,7 +323,7 @@ class ClassroomApi {
 
   /// Both classroom HAR captures return an array of teacher records with
   /// numeric id, name components and explicit isTeacher/isDisabled flags.
-  /// Do not substitute a general employee roster: its eligibility can differ.
+  /// This remains the preferred source of classroom eligibility.
   static List<ClassroomRecord> parseTeachers(dynamic raw) {
     if (raw is Map && (raw['success'] == false || raw['isSuccess'] == false)) {
       throw const FormatException('teacher schema');
@@ -343,7 +344,96 @@ class ClassroomApi {
     return result;
   }
 
+  /// The management roster is independently scoped to this school and
+  /// isTeacher=true. Prefer explicit disable flags; where the roster does
+  /// not expose them, only the recognized Active employment status is
+  /// accepted. An unrecognized status is not silently treated as active.
+  static bool? rosterTeacherEligibility(ClassroomRecord row) {
+    if (row['isTeacher'] == false || row['isDisabled'] == true ||
+        row['isActive'] == false) return false;
+    if (row['isDisabled'] == false || row['isActive'] == true) return true;
+    final status = (row['currentEmploymentStatus'] ?? '').toString().trim();
+    if (status == 'مستمر' || status.toLowerCase() == 'active') return true;
+    if (status.isNotEmpty) return false;
+    return null;
+  }
+
+  static ClassroomRecord? normalizeRosterTeacher(ClassroomRecord row) {
+    final id = int.tryParse(row['id']?.toString() ?? '');
+    final fullName = (row['employeeFullName'] ?? row['fullName'] ?? '').toString().trim();
+    final name = (row['name'] ?? '').toString().trim();
+    final combined = ['name', 'fatherName', 'grandFatherName']
+        .map((key) => (row[key] ?? '').toString().trim())
+        .where((part) => part.isNotEmpty).join(' ');
+    final label = fullName.isNotEmpty ? fullName : combined;
+    if (id == null || id <= 0 || label.isEmpty) return null;
+    return <String, dynamic>{
+      'id': id, 'name': name.isNotEmpty ? name : label,
+      'employeeFullName': label,
+      'isTeacher': true, 'isDisabled': false,
+    };
+  }
+
+  Future<List<ClassroomRecord>> _teachersFromSchoolRoster() async {
+    final seen = <String>{};
+    final result = <ClassroomRecord>[];
+    var excluded = 0, unknown = 0;
+    const size = 1000;
+    final watch = Stopwatch()..start();
+    for (var page = 1; page <= 200; page++) {
+      // Same route and parameters as TeachersListScreen / dashboard.
+      final raw = await _request('employee/getemployeesbyentities', query: {
+        'page': '$page', 'rowsPerPage': '$size',
+        'sortBy': 'id', 'sortOrder': 'desc',
+        'entityId': schoolId, 'isTeacher': 'true',
+      }, validate: (raw) {
+        if (raw is Map && (raw['success'] == false || raw['isSuccess'] == false)) {
+          throw const FormatException('roster schema');
+        }
+        records(raw);
+        return raw;
+      });
+      final rows = records(raw);
+      for (final row in rows) {
+        final id = row['id']?.toString() ?? '';
+        if ((int.tryParse(id) ?? 0) <= 0 || !seen.add(id)) {
+          throw ClassroomRequestFailure('employee/getemployeesbyentities',
+              'بيانات أو صفحات معلمين مكررة أو غير صالحة', watch.elapsedMilliseconds);
+        }
+        final eligibility = rosterTeacherEligibility(row);
+        if (eligibility == false) { excluded++; continue; }
+        final teacher = normalizeRosterTeacher(row);
+        if (eligibility == null || teacher == null) {
+          unknown++;
+          continue;
+        }
+        result.add(teacher);
+      }
+      final meta = raw is Map ? raw['meta'] : null;
+      final totalRaw = meta is Map ? meta['totalCount'] : null;
+      final total = totalRaw == null ? null : int.tryParse('$totalRaw');
+      if (totalRaw != null && (total == null || total < 0 || seen.length > total)) {
+        throw ClassroomRequestFailure('employee/getemployeesbyentities',
+            'عدد سجلات المعلمين غير متطابق', watch.elapsedMilliseconds);
+      }
+      if (total != null ? seen.length == total : rows.length < size) {
+        if (unknown > 0 && result.isEmpty) {
+          throw ClassroomRequestFailure('employee/getemployeesbyentities',
+              'تعذر تأكيد أهلية المعلمين من قائمة المدرسة', watch.elapsedMilliseconds);
+        }
+        teacherRosterNotice = 'تم تحميل ${result.length} معلماً من قائمة معلمي المدرسة البديلة.'
+            '${excluded > 0 ? ' استُبعد $excluded لعدم تحقق شرط النشاط.' : ''}'
+            '${unknown > 0 ? ' لم تُدرج $unknown سجلات لتعذر التحقق من حالتها أو اسمها.' : ''}';
+        return result;
+      }
+      if (rows.isEmpty) break;
+    }
+    throw ClassroomRequestFailure('employee/getemployeesbyentities',
+        'لم يكتمل تحميل قائمة معلمي المدرسة', watch.elapsedMilliseconds);
+  }
+
   Future<List<ClassroomRecord>> teachers() async {
+    teacherRosterNotice = null;
     final path = 'classroom/getteachersbyschool/$schoolId';
     final browserHeaders = <String, String>{
       'Accept': 'application/json, text/plain, */*',
@@ -362,9 +452,20 @@ class ClassroomApi {
       }, validate: parseTeachers) as List<ClassroomRecord>;
     } on ClassroomRequestFailure catch (error) {
       if (!error.invalidResponse || error.statusCode != 200) rethrow;
-      return await _request(path, extraHeaders: {
-        ...browserHeaders, 'Accept-Encoding': 'gzip',
-      }, validate: parseTeachers) as List<ClassroomRecord>;
+      // An actual HTML document is not a compressed JSON decoding error.
+      // Switch to the supported school roster directly, not another
+      // compression setting. Never use the alternative after a 401/403.
+      if (error.reason.startsWith('استجابة HTML')) {
+        return _teachersFromSchoolRoster();
+      }
+      try {
+        return await _request(path, extraHeaders: {
+          ...browserHeaders, 'Accept-Encoding': 'gzip',
+        }, validate: parseTeachers) as List<ClassroomRecord>;
+      } on ClassroomRequestFailure catch (second) {
+        if (!second.invalidResponse || second.statusCode != 200) rethrow;
+        return _teachersFromSchoolRoster();
+      }
     }
   }
 

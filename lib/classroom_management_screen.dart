@@ -137,10 +137,13 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
       '${record['value'] ?? record['id'] ?? record['stageId'] ?? ''}';
   String _label(ClassroomRecord record) =>
       '${record['displayName'] ?? record['name'] ?? record['label'] ?? record['stageName'] ?? _id(record)}';
-  String _teacherLabel(ClassroomRecord record) =>
-      ['name', 'fatherName', 'grandFatherName']
-          .map((k) => '${record[k] ?? ''}'.trim())
-          .where((s) => s.isNotEmpty).join(' ');
+  String _teacherLabel(ClassroomRecord record) {
+    final full = '${record['employeeFullName'] ?? ''}'.trim();
+    if (full.isNotEmpty) return full;
+    return ['name', 'fatherName', 'grandFatherName']
+        .map((k) => '${record[k] ?? ''}'.trim())
+        .where((s) => s.isNotEmpty).join(' ');
+  }
   String _teacherName(String id) {
     for (final teacher in _teachers) {
       if (_id(teacher) == id) return _teacherLabel(teacher);
@@ -976,6 +979,13 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
                         if (_guest) const Padding(padding: EdgeInsets.only(bottom: 12),
                           child: Text('بيانات تجريبية محفوظة محلياً فقط')),
                         _summary(visible),
+                        if (!_guest && _api.teacherRosterNotice != null &&
+                            _loadState.ready(ClassroomDataset.teachers))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(_api.teacherRosterNotice!,
+                                style: theme.textTheme.bodySmall),
+                          ),
                         if (_error != null || _loadState.errors.isNotEmpty) Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Card(child: Padding(

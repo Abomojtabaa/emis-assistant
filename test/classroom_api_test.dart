@@ -78,7 +78,65 @@ void main() {
     expect(ClassroomApi.decodeJsonBytes(utf8.encode(jsonEncode(raw))), [teacher(1)]);
   });
 
-  test('malformed 200 retries once and reports safe diagnostics', () async {
+  test('HTML 200 switches to the live school roster and filters ineligible teachers', () async {
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      calls.add(request.url.path);
+      if (request.url.path.contains('/classroom/')) {
+        return http.Response('<html>Not a JSON response</html>', 200,
+          headers: {'content-type': 'text/html'});
+      }
+      expect(request.url.path, '/api/employee/getemployeesbyentities');
+      expect(request.url.queryParameters, {
+        'page': '1', 'rowsPerPage': '1000', 'sortBy': 'id',
+        'sortOrder': 'desc', 'entityId': '12', 'isTeacher': 'true',
+      });
+      return _jsonResponse(jsonEncode({
+        'data': [
+          {'id': 1, 'employeeFullName': 'معلم تجريبي', 'isDisabled': false},
+          {'id': 2, 'employeeFullName': 'معلم آخر', 'currentEmploymentStatus': 'مستمر'},
+          {'id': 3, 'employeeFullName': 'غير نشط', 'isDisabled': true},
+          {'id': 4, 'employeeFullName': 'حالة غير معروفة'},
+          {'id': 5, 'employeeFullName': 'ليس معلماً', 'isTeacher': false},
+          {'id': 6, 'employeeFullName': 'متقاعد', 'currentEmploymentStatus': 'متقاعد'},
+        ], 'meta': {'totalCount': 6}
+      }), 200);
+    });
+    addTearDown(client.close);
+    final api = ClassroomApi('test-token', '12', client);
+    final rows = await api.teachers();
+    expect(rows.map((r) => r['id']), [1, 2]);
+    expect(rows.first['employeeFullName'], 'معلم تجريبي');
+    expect(api.teacherRosterNotice, contains('2'));
+    expect(api.teacherRosterNotice, contains('لم تُدرج 1'));
+    expect(calls, ['/api/classroom/getteachersbyschool/12',
+      '/api/employee/getemployeesbyentities']);
+  });
+
+  test('fallback roster honors server pagination and does not accept duplicate IDs', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.contains('/classroom/')) return http.Response('<html/>', 200);
+      calls++;
+      return _jsonResponse(jsonEncode({'data': [
+        {'id': calls, 'employeeFullName': 'معلم تجريبي', 'isDisabled': false},
+      ], 'meta': {'totalCount': 2}}), 200);
+    });
+    addTearDown(client.close);
+    expect((await ClassroomApi('test-token', '12', client).teachers()).length, 2);
+    expect(calls, 2);
+  });
+
+  test('fallback excludes unknown eligibility instead of treating it as active', () {
+    expect(ClassroomApi.rosterTeacherEligibility({'id': 1}), isNull);
+    expect(ClassroomApi.rosterTeacherEligibility({
+      'isDisabled': true, 'currentEmploymentStatus': 'مستمر',
+    }), isFalse);
+    expect(ClassroomApi.rosterTeacherEligibility({'currentEmploymentStatus': 'Active'}), isTrue);
+    expect(ClassroomApi.normalizeRosterTeacher({'id': 0, 'name': 'test'}), isNull);
+  });
+
+  test('HTML 200 from both sources reports safe diagnostics', () async {
     var calls = 0;
     final client = MockClient((_) async {
       calls++;
@@ -121,7 +179,11 @@ void main() {
   });
 
   test('classroom errors contain status and endpoint but no identifiers or body', () async {
-    final client = MockClient((_) async => http.Response('PRIVATE BODY', 403));
+    var calls = 0;
+    final client = MockClient((_) async {
+      calls++;
+      return http.Response('PRIVATE BODY', 403);
+    });
     addTearDown(client.close);
     final api = ClassroomApi('PRIVATE TOKEN', '12345', client);
     try {
@@ -134,6 +196,7 @@ void main() {
       expect(error.diagnostic, isNot(contains('PRIVATE')));
       expect(error.diagnostic, isNot(contains('12345')));
     }
+    expect(calls, 1);
   });
 
   test('empty or malformed successful reads are not accepted as empty lists', () async {
