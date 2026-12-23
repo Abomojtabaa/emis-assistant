@@ -589,7 +589,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
     teacher['employmentGrade'] = (teacher['employmentGrade'] ?? '').toString();
     teacher['weeklyTeachingQuota'] =
         (teacher['weeklyTeachingQuota'] ?? '').toString();
-    teacher['dateOfStartWorking'] = staffDate(teacher, StaffDateKind.appointment) ?? '';
+    teacher['dateOfStartWorking'] = emisAppointmentDate(teacher) ?? '';
     teacher['educationLevel'] = (teacher['educationLevel'] ?? '').toString();
     teacher['universityName'] = (teacher['universityName'] ?? '').toString();
     teacher['graduationYear'] = _cleanDate(teacher['graduationYear']);
@@ -643,6 +643,9 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       }
       final rawRecord = EmisEditSnapshot.copy(teacher);
       _normalizeTeacherFields(teacher);
+      // A reused controller must display the newly fetched value, not an old blank.
+      _dateControllers['dateOfStartWorking']?.text =
+          teacher['dateOfStartWorking']?.toString() ?? '';
 
       _teacherData = teacher;
       _ensureOptionIncludesCurrentValue(teacher);
@@ -2135,7 +2138,9 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
 
       final old = _teacherData!;
       final appointmentInput = old['dateOfStartWorking']?.toString().trim() ?? '';
-      if (!EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], appointmentInput) && appointmentInput.isNotEmpty && validStaffDate(appointmentInput) == null) {
+      final appointmentChanged = !EmisEditSnapshot.equal(
+          _editSnapshot!.baseline['dateOfStartWorking'], appointmentInput);
+      if (appointmentChanged && validStaffDate(appointmentInput) == null) {
         throw Exception('يرجى إدخال تاريخ تعيين صحيح بصيغة YYYY-MM-DD');
       }
       final identification = old['identification'] is Map
@@ -2164,7 +2169,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         'JobDesignation': _nullable(text('jobDesignation')),
         'EmploymentGrade': _nullable(text('employmentGrade')),
         'WeeklyTeachingQuota': quota,
-        'DateOfStartWorking': emisAppointmentDate({'dateOfStartWorking': text('dateOfStartWorking')}),
+        'DateOfStartWorking': validStaffDate(appointmentInput),
         'EducationLevel': text('educationLevel').isNotEmpty
             ? text('educationLevel')
             : '',
@@ -2264,19 +2269,22 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       final latest = _unwrap(jsonDecode(utf8.decode(latestResponse.bodyBytes)));
       final rebased = _editSnapshot!.rebase(latest);
       var safePayload = rebased.staff(edited, payload);
-      if (!EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], edited['dateOfStartWorking']) &&
-          validStaffDate(edited['dateOfStartWorking']) != null) {
-        safePayload = staffDatePayload(safePayload, StaffDateKind.appointment, validStaffDate(edited['dateOfStartWorking'])!);
+      // Retain the server's current first appointment when editing any other field.
+      // If it was genuinely missing, do not invent a date.
+      final expectedAppointment = appointmentChanged
+          ? validStaffDate(appointmentInput)
+          : emisAppointmentDate(latest);
+      if (expectedAppointment != null) {
+        safePayload = staffDatePayload(safePayload, StaffDateKind.appointment, expectedAppointment);
       }
       final response = await _sendUpdateRequest(safePayload);
 
       if (!mounted) return;
 
       if (response.statusCode == 200 || response.statusCode == 204) {
-        final expectedAppointment = emisAppointmentDate({'dateOfStartWorking': appointmentInput});
-        if (expectedAppointment != null && !EmisEditSnapshot.equal(_editSnapshot!.baseline['dateOfStartWorking'], appointmentInput)) {
+        if (expectedAppointment != null) {
           await verifyEmisAppointmentDate(token: widget.token, employeeId: widget.teacherId,
-              expected: expectedAppointment, strict: true);
+              expected: expectedAppointment);
         }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

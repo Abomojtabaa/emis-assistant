@@ -2,44 +2,48 @@ import 'emis_staff_dates.dart';
 import 'dart:convert';
 import 'emis_http.dart' as http;
 
-/// Read the first appointment date from the employee response, including
-/// the employment record used by older EMIS responses.
-String? emisAppointmentDate(Map<String, dynamic> record) {
-  String? valid(dynamic raw) {
-    if (raw == null) return null;
-    final match = RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T ])')
-        .firstMatch(raw.toString().trim());
-    if (match == null) return null;
-    final year = int.parse(match.group(1)!);
-    final month = int.parse(match.group(2)!);
-    final day = int.parse(match.group(3)!);
-    if (year < 1900 || year > 2100) return null;
-    final date = DateTime(year, month, day);
-    if (date.year != year || date.month != month || date.day != day) return null;
-    return date.toIso8601String().split('T').first;
-  }
+/// First appointment has a single authoritative field in the profile.
+String? emisAppointmentDate(Map<String, dynamic> record) =>
+    staffDate(record, StaffDateKind.appointment);
 
-  final employment = record['employmentRecord'] ?? record['EmploymentRecord'];
-  final nested = employment is Map ? employment : const {};
-  for (final map in [record, nested]) {
-    for (final key in ['dateOfStartWorking', 'DateOfStartWorking',
-      'firstAppointmentDate', 'firstEmploymentDate', 'appointmentDate']) {
-      final value = valid(map[key]);
-      if (value != null) return value;
+/// The successful addemployee response in the captured web request contains
+/// the created record ID. Missing IDs cannot be verified safely.
+String? emisAddedStaffId(String body) {
+  try {
+    dynamic data = jsonDecode(body);
+    for (var depth = 0; depth < 3 && data is Map; depth++) {
+      final nested = data['data'] ?? data['result'];
+      if (nested is! Map) break;
+      data = nested;
     }
+    if (data is! Map) return null;
+    final id = (data['id'] ?? data['Id'])?.toString().trim() ?? '';
+    return (int.tryParse(id) ?? 0) > 0 ? id : null;
+  } catch (_) {
+    return null;
   }
-  for (final map in [record, nested]) {
-    final value = valid(map['initiateDate']) ?? valid(map['InitiateDate']);
-    if (value != null) return value;
+}
+
+Future<bool> confirmEmisAddedStaffAppointment({
+  required String token,
+  required String responseBody,
+  required String expected,
+}) async {
+  final id = emisAddedStaffId(responseBody);
+  if (id == null) return false;
+  try {
+    await verifyEmisAppointmentDate(token: token, employeeId: id, expected: expected);
+    return true;
+  } catch (_) {
+    // The create call already succeeded. Never submit a duplicate create.
+    return false;
   }
-  return null;
 }
 
 Future<void> verifyEmisAppointmentDate({
   required String token,
   required String employeeId,
   required String expected,
-  bool strict = false,
 }) async {
   final uri = Uri.https('emis.moedu.gov.iq', '/api/employee/getemployee/$employeeId');
   final headers = {
@@ -59,7 +63,9 @@ Future<void> verifyEmisAppointmentDate({
         if (nested is! Map) break;
         data = nested;
       }
-      if (data is Map && (strict ? staffDate(data, StaffDateKind.appointment) : emisAppointmentDate(Map<String, dynamic>.from(data))) == expected) return;
+      if (data is Map &&
+          (data['id'] ?? data['Id'])?.toString() == employeeId &&
+          staffDate(data, StaffDateKind.appointment) == expected) return;
     } catch (_) {}
   }
   throw Exception('لم يؤكد خادم EMIS حفظ تاريخ التعيين المدخل. تحقق من البيانات وأعد المحاولة.');

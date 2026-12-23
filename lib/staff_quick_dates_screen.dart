@@ -47,8 +47,7 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
   Future<void> _edit(Map<String, dynamic> row, StaffDateKind kind) async {
     if (_busy || !_complete) return;
     final field = staffDateField(row, kind);
-    if (kind == StaffDateKind.commencement && (field == null || field.nested)) return;
-    final label = kind == StaffDateKind.appointment ? 'تاريخ أول تعيين' : 'تاريخ المباشرة';
+    const label = 'تاريخ أول تعيين';
     final value = await showDialog<String>(context: context,
       builder: (_) => _StaffDateDialog(name: _name(row), label: label, initial: field?.date ?? ''));
     if (!mounted || value == null || _busy) return;
@@ -78,14 +77,11 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
   @override
   Widget build(BuildContext context) {
     final rows = _rows.where((r) => _name(r).contains(_query) &&
-      (!_missingOnly || staffDate(r, StaffDateKind.appointment) == null ||
-        staffDate(r, StaffDateKind.commencement) == null)).toList();
-    final independent = _rows.where((row) {
-      final f = staffDateField(row, StaffDateKind.commencement);
-      return f != null && !f.nested;
-    }).length;
+      (!_missingOnly || staffDate(r, StaffDateKind.appointment) == null)).toList();
+    final missing = _rows.where((row) =>
+        staffDate(row, StaffDateKind.appointment) == null).length;
     return Directionality(textDirection: TextDirection.rtl, child: Scaffold(
-      appBar: AppBar(title: Text('التعديل السريع لتواريخ ${widget.isTeacher ? 'المعلمين' : 'الموظفين'}',
+      appBar: AppBar(title: Text('التعديل السريع لتاريخ أول تعيين',
         style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -93,26 +89,19 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
           if (_busy) LinearProgressIndicator(value: _total > 0 ? (_done / _total).clamp(0.0, 1.0).toDouble() : null),
           if (_busy && _batch != null) Row(children: [Expanded(child: Text('$_done / $_total')), TextButton(onPressed: () => _batch?.cancel(), child: const Text('إيقاف'))]),
           Text(_status, style: const TextStyle(fontWeight: FontWeight.w800)),
-          if (_complete) Text('المفحوصون: ${_rows.length} | حقل مباشرة مستقل متاح: $independent', style: const TextStyle(fontWeight: FontWeight.w900)),
-          if (_complete && independent < _rows.length) const Text('لا يُستبدل تاريخ التعيين بتاريخ بدء السجل. تُعطّل مباشرة غير مؤكدة حتى يتوفر حقل مستقل.', style: TextStyle(fontSize: 12)),
+          if (_complete) Text('المفحوصون: ${_rows.length} | المسجل: ${_rows.length - missing} | غير المسجل: $missing', style: const TextStyle(fontWeight: FontWeight.w900)),
           if (_rows.isNotEmpty) ...[
             TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(labelText: 'البحث بالاسم', prefixIcon: Icon(Icons.search))),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('عرض التواريخ الناقصة أو غير المؤكدة فقط'), value: _missingOnly, onChanged: (v) => setState(() => _missingOnly = v)),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('عرض تاريخ أول تعيين غير المسجل فقط'), value: _missingOnly, onChanged: (v) => setState(() => _missingOnly = v)),
           ],
         ])),
         Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
-          final commencement = staffDateField(row, StaffDateKind.commencement);
-          final canCommence = commencement != null && !commencement.nested;
-          final initiate = staffRecordInitiation(row);
           return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(_name(row), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
             Text('تاريخ أول تعيين: ${staffDate(row, StaffDateKind.appointment) ?? 'غير مسجل'}'),
-            Text('تاريخ المباشرة: ${commencement?.date ?? (canCommence ? 'غير مسجل' : 'غير مؤكد')}'),
-            if (initiate != null && !canCommence) Text('تاريخ بدء السجل (InitiateDate): $initiate — للعرض فقط'),
             Wrap(spacing: 8, runSpacing: 4, children: [
               OutlinedButton.icon(onPressed: _busy || !_complete ? null : () => _edit(row, StaffDateKind.appointment), icon: const Icon(Icons.edit_calendar), label: const Text('تعديل التعيين')),
-              OutlinedButton.icon(onPressed: _busy || !_complete || !canCommence ? null : () => _edit(row, StaffDateKind.commencement), icon: const Icon(Icons.edit_calendar), label: const Text('تعديل المباشرة')),
             ]),
           ])));
         })),

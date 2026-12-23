@@ -6,7 +6,7 @@ import 'emis_http.dart' as http;
 import 'emis_options.dart';
 import 'emis_roster_requests.dart';
 
-enum StaffDateKind { appointment, commencement }
+enum StaffDateKind { appointment }
 
 String? validStaffDate(dynamic raw) {
   final m = RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T ])')
@@ -19,62 +19,28 @@ String? validStaffDate(dynamic raw) {
   return value.toIso8601String().split('T').first;
 }
 
-const _appointmentKeys = ['dateOfStartWorking', 'firstAppointmentDate',
-  'firstEmploymentDate', 'appointmentDate'];
-// InitiateDate may refer to a position/status record, not commencement.
-// Never infer that it is the separate commencement field.
-const _commencementKeys = ['commencementDate', 'dateOfCommencement',
-  'dateOfAssumingDuty', 'assumptionOfDutyDate'];
-
-Map _employment(Map record) {
-  final value = EmisEditSnapshot.read(record, 'employmentRecord');
-  return value is Map ? value : const {};
-}
+/// The current EMIS profile exposes exactly one appointment field at root.
 class StaffDateField {
-  const StaffDateField(this.key, this.nested, this.raw);
+  const StaffDateField(this.key, this.raw);
   final String key;
-  final bool nested;
   final dynamic raw;
   String? get date => validStaffDate(raw);
 }
-StaffDateField? staffDateField(Map record, StaffDateKind kind) {
-  final keys = kind == StaffDateKind.appointment ? _appointmentKeys : _commencementKeys;
-  final nested = _employment(record);
-  for (final key in keys) {
-    for (final isNested in [false, true]) {
-      final owner = isNested ? nested : record;
-      final actual = EmisEditSnapshot.matchingKey(owner, key);
-      if (actual != null) return StaffDateField(actual, isNested, owner[actual]);
-    }
-  }
-  return null;
-}
-String? staffDate(Map record, StaffDateKind kind) => staffDateField(record, kind)?.date;
-String? staffRecordInitiation(Map record) => validStaffDate(
-  EmisEditSnapshot.read(record, 'initiateDate') ??
-      EmisEditSnapshot.read(_employment(record), 'initiateDate'));
 
+StaffDateField? staffDateField(Map record, StaffDateKind kind) {
+  final key = EmisEditSnapshot.matchingKey(record, 'dateOfStartWorking');
+  return key == null ? null : StaffDateField(key, record[key]);
+}
+
+String? staffDate(Map record, StaffDateKind kind) => staffDateField(record, kind)?.date;
+
+/// Preserve unrelated fields, including any historical employment dates.
+/// Only the official root write key is sent for first appointment.
 Map<String, dynamic> staffDatePayload(Map<String, dynamic> raw, StaffDateKind kind, String date) {
   if (validStaffDate(date) != date) throw ArgumentError('تاريخ غير صالح');
-  final field = staffDateField(raw, kind);
-  if (kind == StaffDateKind.commencement && (field == null || field.nested)) {
-    throw StateError('حقل المباشرة المستقل غير مؤكد في سجل EMIS');
-  }
   final result = EmisEditSnapshot.copy(raw);
-  if (field != null) {
-    if (field.nested) {
-      final employmentKey = EmisEditSnapshot.matchingKey(result, 'employmentRecord')!;
-      final nested = Map<String, dynamic>.from(result[employmentKey] as Map);
-      EmisEditSnapshot.write(nested, field.key, date);
-      result[employmentKey] = nested;
-    } else {
-      EmisEditSnapshot.write(result, field.key, date);
-    }
-  }
-  // Existing updateemployee contract uses DateOfStartWorking at root.
-  if (kind == StaffDateKind.appointment) {
-    EmisEditSnapshot.write(result, 'DateOfStartWorking', date);
-  }
+  result.removeWhere((key, value) => key.toLowerCase() == 'dateofstartworking');
+  result['DateOfStartWorking'] = date;
   return result;
 }
 
@@ -145,14 +111,10 @@ class EmisStaffDates {
     final raw = await fetch(id);
     final current = staffDateField(raw, kind);
     if (current?.key.toLowerCase() != scannedField?.key.toLowerCase() ||
-        current?.nested != scannedField?.nested ||
         !EmisEditSnapshot.equal(current?.raw, scannedField?.raw)) {
       throw StateError('تغير التاريخ بعد الفحص؛ أعد الفحص');
     }
     if (current?.date == date) return raw;
-    final otherKind = kind == StaffDateKind.appointment ? StaffDateKind.commencement : StaffDateKind.appointment;
-    final other = staffDateField(raw, otherKind);
-    final initiate = staffRecordInitiation(raw);
     final payload = staffDatePayload(raw, kind, date);
     final uri = Uri.https('emis.moedu.gov.iq', '/api/employee/updateemployee');
     final body = jsonEncode(payload);
@@ -171,10 +133,6 @@ class EmisStaffDates {
       if (attempt > 0) await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
       final saved = await fetch(id);
       if (staffDate(saved, kind) != date) continue;
-      if (staffDate(saved, otherKind) != other?.date ||
-          staffRecordInitiation(saved) != initiate) {
-        throw StateError('تغير تاريخ آخر في الخادم؛ راجع السجل قبل أي تعديل إضافي');
-      }
       return saved;
     }
     throw StateError('لم يؤكد الخادم حفظ التاريخ؛ أعد الفحص ولا تكرر الحفظ تلقائياً');

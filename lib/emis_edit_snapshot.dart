@@ -123,7 +123,7 @@ class EmisEditSnapshot {
     }
     for (final key in ['employmentStatuses', 'employmentPositions',
       'currentEmploymentPosition', 'currentPosition', 'currentBelongToEntityId',
-      'initiateDate', 'isCurrentlyActive']) {
+      'isCurrentlyActive']) {
       if (matchingKey(result, key) == null && matchingKey(employment, key) != null) {
         write(result, key, read(employment, key));
       }

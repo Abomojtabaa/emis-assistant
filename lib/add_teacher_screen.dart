@@ -1,3 +1,5 @@
+import 'emis_appointment_date.dart';
+import 'emis_staff_dates.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -2348,6 +2350,10 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         }
       }
 
+      final appointment = validStaffDate(_n('dateOfStartWorking'));
+      if (appointment == null) {
+        throw Exception('يرجى إدخال تاريخ أول تعيين صحيح بصيغة YYYY-MM-DD.');
+      }
       final todayIso = DateTime.now().toIso8601String().split('T').first;
       final quota = int.tryParse(c['weeklyTeachingQuota']?.text.trim() ?? '');
       final empStatus = _n('status') ?? '';
@@ -2379,7 +2385,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         'JobDesignation': _n('jobDesignation'),
         'EmploymentGrade': _n('employmentGrade'),
         'WeeklyTeachingQuota': quota,
-        'DateOfStartWorking': _dateOnly(_n('dateOfStartWorking')) ?? todayIso,
+        'DateOfStartWorking': appointment,
         'EducationLevel': _n('educationLevel') ?? '',
         'GraduationYear': _dateOnly(_n('graduationYear')),
         'UniversityName': _n('universityName'),
@@ -2446,7 +2452,6 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         'AgeExceptionReason': null,
         'AgeExceptionAttachmentUrl': null,
         'ageExceptionAttachment': null,
-        'InitiateDate': _dateOnly(_n('dateOfStartWorking')) ?? todayIso,
         'EmploymentStatuses': <Map<String, dynamic>>[
           <String, dynamic>{
             'StatusType': empStatus,
@@ -2471,6 +2476,22 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         );
       }
 
+      final appointmentConfirmed = await confirmEmisAddedStaffAppointment(
+        token: widget.token, responseBody: utf8.decode(response.bodyBytes),
+        expected: appointment,
+      );
+      if (!mounted) return;
+      if (!appointmentConfirmed) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          duration: Duration(seconds: 12),
+          content: Text('تم إنشاء السجل، لكن لم يؤكد EMIS حفظ تاريخ أول تعيين. راجع السجل في أداة تعديل تاريخ أول تعيين ولا تكرر الإضافة.'),
+          backgroundColor: Color(0xFFF97316),
+        ));
+        await cleanupGeneratedEmisImage(_pickedImage);
+        _pickedImage = null;
+        if (mounted) Navigator.pop(context, true);
+        return;
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

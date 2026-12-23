@@ -1,27 +1,48 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/emis_staff_dates.dart';
+
 void main() {
-  test('employment initiation is never assumed to be appointment or commencement', () {
-    final record = <String,dynamic>{'dateOfStartWorking': '0001-01-01', 'initiateDate': '2016-09-10'};
-    expect(staffDate(record, StaffDateKind.appointment), isNull);
-    expect(staffDate(record, StaffDateKind.commencement), isNull);
-    expect(staffRecordInitiation(record), '2016-09-10');
-    expect(() => staffDatePayload(record, StaffDateKind.commencement, '2020-01-01'), throwsStateError);
+  test('read official root value as captured in getemployee HAR', () {
+    final record = <String,dynamic>{
+      'dateOfStartWorking': '2005-11-07T00:00:00',
+      'employmentRecord': {
+        'employmentPositions': [{'initiateDate': '2005-11-07'}],
+        'employmentStatuses': [{'initiateDate': '2026-10-04T00:00:00'}],
+      },
+    };
+    expect(staffDate(record, StaffDateKind.appointment), '2005-11-07');
+    expect(staffDate({'DateOfStartWorking':'2019-02-01'}, StaffDateKind.appointment), '2019-02-01');
   });
-  test('appointment edit preserves explicit commencement and unrelated fields', () {
-    final raw = <String,dynamic>{'id':1, 'dateOfStartWorking':'2010-03-01',
-      'commencementDate':'2011-06-02','initiateDate':'2015-06-01', 'address':{'town':''}};
+  test('null or missing official date never falls back to legacy values', () {
+    for (final value in [null, '', '0001-01-01']) {
+      final record = <String,dynamic>{
+        'dateOfStartWorking': value, 'initiateDate': '2016-09-10',
+        'employmentRecord': {'dateOfStartWorking': '2000-01-01'},
+        'appointmentDate': '2001-01-01',
+      };
+      expect(staffDate(record, StaffDateKind.appointment), isNull);
+    }
+    expect(staffDate({'initiateDate':'2016-09-10'}, StaffDateKind.appointment), isNull);
+  });
+  test('write canonical DateOfStartWorking only, retain all other fields', () {
+    final raw = <String,dynamic>{
+      'id': 1, 'dateOfStartWorking':'2010-03-01',
+      'initiateDate':'2015-06-01',
+      'employmentRecord': {'employmentPositions':[{'initiateDate':'2011-06-02'}]},
+      'address':{'town':''},
+    };
     final payload = staffDatePayload(raw, StaffDateKind.appointment, '2010-04-02');
-    expect(payload['dateOfStartWorking'], '2010-04-02');
-    expect(payload['commencementDate'], raw['commencementDate']);
+    expect(payload['DateOfStartWorking'], '2010-04-02');
+    expect(payload.containsKey('dateOfStartWorking'), isFalse);
     expect(payload['initiateDate'], raw['initiateDate']);
+    expect(payload['employmentRecord'], raw['employmentRecord']);
     expect(payload['address'], raw['address']);
     expect(raw['dateOfStartWorking'], '2010-03-01');
   });
-  test('explicit commencement field changes independently', () {
-    final raw = <String,dynamic>{'DateOfStartWorking':'2010-03-01', 'CommencementDate':'2011-06-02'};
-    expect(staffDatePayload(raw, StaffDateKind.commencement, '2011-07-02'),
-      {'DateOfStartWorking':'2010-03-01', 'CommencementDate':'2011-07-02'});
+  test('missing root can be filled without changing historical dates', () {
+    final record = <String,dynamic>{'id':1,'initiateDate':'2010-01-01'};
+    expect(staffDatePayload(record, StaffDateKind.appointment, '2011-01-01'),
+      {'id':1,'initiateDate':'2010-01-01','DateOfStartWorking':'2011-01-01'});
   });
   test('invalid calendar date is rejected', () {
     expect(validStaffDate('2025-02-29'), isNull);

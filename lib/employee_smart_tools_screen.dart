@@ -277,7 +277,7 @@ class _EmployeeSmartToolsScreenState extends State<EmployeeSmartToolsScreen>
                       const SizedBox(height: 16),
                       _toolCard(
                         context,
-                        title: 'التعديل السريع لتاريخ المباشرة وتاريخ التعيين',
+                        title: 'التعديل السريع لتاريخ أول تعيين',
                         subtitle: 'فحص التواريخ من EMIS وتعديل السجل المختار باستخدام الكتابة أو الميكروفون.',
                         icon: Icons.edit_calendar,
                         accentColor: emeraldNeon,
