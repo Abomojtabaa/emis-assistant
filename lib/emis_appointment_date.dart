@@ -52,6 +52,7 @@ Future<void> verifyEmisAppointmentDate({
     'Cache-Control': 'no-cache, no-store',
     'Pragma': 'no-cache',
   };
+  String readState = 'تعذر قراءة السجل';
   for (var attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
     try {
@@ -63,10 +64,12 @@ Future<void> verifyEmisAppointmentDate({
         if (nested is! Map) break;
         data = nested;
       }
-      if (data is Map &&
-          (data['id'] ?? data['Id'])?.toString() == employeeId &&
-          staffDate(data, StaffDateKind.appointment) == expected) return;
+      if (data is Map && (data['id'] ?? data['Id'])?.toString() == employeeId) {
+        if (staffDate(data, StaffDateKind.appointment) == expected) return;
+        readState = staffAppointmentReadState(data);
+        if (readState == 'مسجل') readState = 'الخادم أعاد تاريخاً مختلفاً';
+      }
     } catch (_) {}
   }
-  throw Exception('لم يؤكد خادم EMIS حفظ تاريخ التعيين المدخل. تحقق من البيانات وأعد المحاولة.');
+  throw Exception('لم يؤكد خادم EMIS حفظ تاريخ التعيين: $readState. تحقق من السجل قبل إعادة الحفظ.');
 }

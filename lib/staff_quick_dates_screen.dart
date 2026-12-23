@@ -80,6 +80,10 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
       (!_missingOnly || staffDate(r, StaffDateKind.appointment) == null)).toList();
     final missing = _rows.where((row) =>
         staffDate(row, StaffDateKind.appointment) == null).length;
+    final absent = _rows.where((row) =>
+        staffDateField(row, StaffDateKind.appointment) == null).length;
+    final invalid = _rows.where((row) =>
+        staffAppointmentReadState(row) == 'صيغة تاريخ غير معروفة من الخادم').length;
     return Directionality(textDirection: TextDirection.rtl, child: Scaffold(
       appBar: AppBar(title: Text('التعديل السريع لتاريخ أول تعيين',
         style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
@@ -89,7 +93,7 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
           if (_busy) LinearProgressIndicator(value: _total > 0 ? (_done / _total).clamp(0.0, 1.0).toDouble() : null),
           if (_busy && _batch != null) Row(children: [Expanded(child: Text('$_done / $_total')), TextButton(onPressed: () => _batch?.cancel(), child: const Text('إيقاف'))]),
           Text(_status, style: const TextStyle(fontWeight: FontWeight.w800)),
-          if (_complete) Text('المفحوصون: ${_rows.length} | المسجل: ${_rows.length - missing} | غير المسجل: $missing', style: const TextStyle(fontWeight: FontWeight.w900)),
+          if (_rows.isNotEmpty) Text('المفحوصون: ${_rows.length} | المسجل: ${_rows.length - missing} | فارغ: ${missing - absent - invalid} | الحقل غائب: $absent | صيغة غير معروفة: $invalid', style: const TextStyle(fontWeight: FontWeight.w900)),
           if (_rows.isNotEmpty) ...[
             TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(labelText: 'البحث بالاسم', prefixIcon: Icon(Icons.search))),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('عرض تاريخ أول تعيين غير المسجل فقط'), value: _missingOnly, onChanged: (v) => setState(() => _missingOnly = v)),
@@ -99,7 +103,7 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
           final row = rows[i];
           return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(_name(row), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            Text('تاريخ أول تعيين: ${staffDate(row, StaffDateKind.appointment) ?? 'غير مسجل'}'),
+            Text('تاريخ أول تعيين: ${staffDate(row, StaffDateKind.appointment) ?? staffAppointmentReadState(row)}'),
             Wrap(spacing: 8, runSpacing: 4, children: [
               OutlinedButton.icon(onPressed: _busy || !_complete ? null : () => _edit(row, StaffDateKind.appointment), icon: const Icon(Icons.edit_calendar), label: const Text('تعديل التعيين')),
             ]),

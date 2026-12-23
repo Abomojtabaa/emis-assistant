@@ -2274,7 +2274,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
       final expectedAppointment = appointmentChanged
           ? validStaffDate(appointmentInput)
           : emisAppointmentDate(latest);
-      if (expectedAppointment != null) {
+      if (appointmentChanged && expectedAppointment != null) {
         safePayload = staffDatePayload(safePayload, StaffDateKind.appointment, expectedAppointment);
       }
       final response = await _sendUpdateRequest(safePayload);

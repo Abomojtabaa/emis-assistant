@@ -34,13 +34,94 @@ StaffDateField? staffDateField(Map record, StaffDateKind kind) {
 
 String? staffDate(Map record, StaffDateKind kind) => staffDateField(record, kind)?.date;
 
-/// Preserve unrelated fields, including any historical employment dates.
-/// Only the official root write key is sent for first appointment.
+/// Distinguish a genuinely empty value from a missing or unsupported response
+/// field. Never infer an appointment from a legacy employment date.
+String staffAppointmentReadState(Map record) {
+  final field = staffDateField(record, StaffDateKind.appointment);
+  if (field == null) {
+    final legacy = EmisEditSnapshot.matchingKey(record, 'initiateDate') != null;
+    return legacy
+        ? 'حقل DateOfStartWorking غائب؛ يوجد InitiateDate مستقل في الاستجابة'
+        : 'حقل DateOfStartWorking غائب من الاستجابة';
+  }
+  if (field.date != null) return 'مسجل';
+  final value = field.raw?.toString().trim() ?? '';
+  if (value.isEmpty || value.startsWith('0001-01-01')) return 'غير مسجل';
+  return 'صيغة تاريخ غير معروفة من الخادم';
+}
+
+// The GET entity contains read-only data (user, audit timestamps, linked
+// entities). The successful PUT captured in the teacher HAR uses this DTO.
+// Map only observed writable fields; never manufacture missing values.
+const _staffUpdateKeys = [
+  'Id', 'EmployeeIdNumber', 'FamilyNumber', 'IsTeacher', 'EmploymentType',
+  'EmployeeCategory', 'Classification', 'JobDesignation', 'EmploymentGrade',
+  'WeeklyTeachingQuota', 'DateOfStartWorking', 'EducationLevel',
+  'GraduationYear', 'UniversityName', 'Specialization', 'Name', 'FatherName',
+  'GrandFatherName', 'FathersGrandFatherName', 'SurName', 'MotherName',
+  'MothersFatherName', 'MothersGrandFatherName', 'ImageUrl', 'DateOfBirth',
+  'Gender', 'Nationality', 'CountryOfBirth', 'HomeTown', 'IdentificationId',
+  'Identification', 'FatherIdentificationId', 'FatherIdentification',
+  'MotherTongue', 'MaritalStatus', 'BloodGroup', 'Religion', 'HomePhoneNumber',
+  'Status', 'Notes', 'SpecialNeedsInformation', 'EmergencyContactName',
+  'EmergencyContactRelationship', 'EmergencyContactPhoneNumber', 'Address',
+  'AgeExceptionReason', 'AgeExceptionAttachmentUrl', 'ageExceptionAttachment',
+  'EmploymentRecord',
+];
+const _identityKeys = ['IdNumber', 'IssuingCountry', 'IdType', 'issuingDate'];
+const _addressKeys = ['AddressType', 'Town', 'Area', 'Quarter', 'Street',
+  'ClosestLocation', 'countryStructureId', 'Latitude', 'Longitude',
+  'ApartmentNumber', 'BuildingNumber', 'Address1', 'Address2',
+  'SchoolPhoneNumber', 'MobilePhoneNumber', 'Email', 'Fax', 'Website'];
+const _employmentKeys = ['EmploymentStatuses', 'EmploymentPositions',
+  'IsCurrentlyActive', 'CurrentBelongToEntityId', 'CurrentEmploymentPosition'];
+const _statusKeys = ['StatusType', 'DisEngagementDate',
+  'MinistryOfficialDocumentNumber', 'Reason', 'AssignedEntityName',
+  'CurrentBelongToEntityId'];
+const _positionKeys = ['Position', 'InitiateDate'];
+
+Map<String, dynamic> _staffWriteFields(Map source, List<String> keys) {
+  final result = <String, dynamic>{};
+  for (final key in keys) {
+    final actual = EmisEditSnapshot.matchingKey(source, key);
+    if (actual != null) result[key] = source[actual];
+  }
+  return result;
+}
+
+/// Shape the appointment write like the observed updateemployee request,
+/// retaining every existing writable field and historical position date.
+/// No status/position date is derived from the new appointment date.
 Map<String, dynamic> staffDatePayload(Map<String, dynamic> raw, StaffDateKind kind, String date) {
   if (validStaffDate(date) != date) throw ArgumentError('تاريخ غير صالح');
-  final result = EmisEditSnapshot.copy(raw);
-  result.removeWhere((key, value) => key.toLowerCase() == 'dateofstartworking');
+  final copy = EmisEditSnapshot.copy(raw);
+  final result = _staffWriteFields(copy, _staffUpdateKeys);
   result['DateOfStartWorking'] = date;
+  for (final name in ['Identification', 'FatherIdentification', 'Address']) {
+    final value = result[name];
+    if (value is Map) {
+      result[name] = _staffWriteFields(value, name == 'Address' ? _addressKeys : _identityKeys);
+    }
+  }
+  final employment = result['EmploymentRecord'];
+  final projected = employment is Map
+      ? _staffWriteFields(employment, _employmentKeys)
+      : <String, dynamic>{};
+  // EditSnapshot exposes changed virtual employment fields at root.
+  // The captured update contract nests them in EmploymentRecord.
+  for (final key in _employmentKeys) {
+    final root = EmisEditSnapshot.matchingKey(copy, key);
+    if (root != null) projected[key] = copy[root];
+  }
+  for (final name in ['EmploymentStatuses', 'EmploymentPositions']) {
+    final rows = projected[name];
+    if (rows is List) {
+      projected[name] = rows.map((row) => row is Map
+          ? _staffWriteFields(row, name == 'EmploymentStatuses' ? _statusKeys : _positionKeys)
+          : row).toList();
+    }
+  }
+  if (employment is Map || projected.isNotEmpty) result['EmploymentRecord'] = projected;
   return result;
 }
 
@@ -120,21 +201,22 @@ class EmisStaffDates {
     final body = jsonEncode(payload);
     _checkSession();
     final client = http.sessionClient(timeout: const Duration(seconds: 30));
+    var statusCode = 0;
     try {
-      var response = await client.put(uri, headers: _headers, body: body);
-      if (response.statusCode == 405 || response.statusCode == 415) {
-        response = await client.post(uri, headers: _headers, body: body);
-      }
+      final response = await client.put(uri, headers: _headers, body: body);
+      statusCode = response.statusCode;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw StateError('لم يقبل الخادم التعديل (HTTP ${response.statusCode})');
       }
     } finally { client.close(); }
+    String readState = 'تعذر التحقق';
     for (var attempt = 0; attempt < 4; attempt++) {
       if (attempt > 0) await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
       final saved = await fetch(id);
-      if (staffDate(saved, kind) != date) continue;
-      return saved;
+      if (staffDate(saved, kind) == date) return saved;
+      readState = staffAppointmentReadState(saved);
+      if (readState == 'مسجل') readState = 'الخادم أعاد تاريخاً مختلفاً';
     }
-    throw StateError('لم يؤكد الخادم حفظ التاريخ؛ أعد الفحص ولا تكرر الحفظ تلقائياً');
+    throw StateError('HTTP $statusCode؛ $readState. لم يؤكد الخادم حفظ التاريخ؛ لا تكرر الحفظ تلقائياً');
   }
 }
