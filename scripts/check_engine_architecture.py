@@ -27,6 +27,9 @@ ENGINES = {
     "classrooms": {"lib/classroom_api.dart"},
     "search": {"lib/school_local_index.dart"},
     "permissions": {"lib/platform_permissions.dart", "lib/sensitive_feature_disclosure.dart"},
+    "student_updates": {"lib/emis_student_scan.dart"},
+    "excel": {"lib/excel_a4_layout.dart"},
+    "oral": {"lib/oral_exam_export.dart", "lib/oral_exam_models.dart"},
 }
 IMPORT = re.compile(r"\b(?:import|export|part)\s+['\"]([^'\"]+)['\"]")
 RAW_PACKAGE = re.compile(r"^package:(?:http/|dio/|chopper/|retrofit/|web_socket_channel/)")
@@ -40,6 +43,16 @@ def check(root=ROOT):
     sources = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
                for p in lib.rglob("*.dart")}
     errors = []
+    if registry.get("schema_version", 1) >= 2:
+        roles = registry.get("module_roles", {})
+        for path in sorted(legacy):
+            if path not in roles:
+                errors.append(f"{path}: existing module missing audit role")
+            elif roles[path] == "engine_bound_feature" and path not in declared:
+                errors.append(f"{path}: engine-bound feature missing registry contract")
+        for path in roles:
+            if path not in sources:
+                errors.append(f"{path}: audited module does not exist")
     graph = {}
     for path, text in sources.items():
         deps = set()
@@ -83,6 +96,15 @@ def check(root=ROOT):
                 errors.append(f"{path}: unknown engine domain {domain}")
             elif not deps.intersection(ENGINES[domain]):
                 errors.append(f"{path}: no direct or transitive dependency on the {domain} engine")
+        for module in spec.get("required_modules", []):
+            if module not in graph.get(path, set()):
+                errors.append(f"{path}: required direct engine dependency missing: {module}")
+        # Generic calls such as readEmisBatch<Map<String, dynamic>>(...) are
+        # accepted. A bare import cannot satisfy a registered call contract.
+        for symbol in spec.get("required_calls", []):
+            pattern = r"(?<![\w.])" + re.escape(symbol) + r"\s*(?:<[^;\n(]+>)?\s*\("
+            if not re.search(pattern, sources[path]):
+                errors.append(f"{path}: required engine call missing: {symbol}")
         for test in tests:
             candidate = root / test
             if not test.startswith("test/") or not test.endswith("_test.dart") or not candidate.is_file():

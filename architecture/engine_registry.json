@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "existing_modules": [
     "lib/aa_removal_tool_screen.dart",
     "lib/add_employee_screen.dart",
@@ -110,5 +110,925 @@
     "lib/transfers_screen.dart",
     "lib/voice_result_processor.dart"
   ],
-  "features": {}
+  "features": {
+    "lib/select_student_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/teachers_list_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/employees_list_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/loading_data_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/dashboard_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/batch_student_photos_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "photo"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_photo_scanner_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_photo_scanner.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/oral_exam_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "oral",
+        "documents"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/oral_exam_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/oral_exam_export.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/student_school_card_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/transfers_screen.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/appreciation_card_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "documents"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_file_storage_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_file_storage.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll"
+      ]
+    },
+    "lib/student_distribution_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "student_updates"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_student_scan_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_student_scan.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "_studentService.updateAcademicPlacement"
+      ]
+    },
+    "lib/student_stage_transfer_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "student_updates"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_student_scan_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_student_scan.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "_studentService.updateAcademicPlacement"
+      ]
+    },
+    "lib/aa_removal_tool_screen.dart": {
+      "engines": [
+        "network",
+        "student_updates",
+        "batch"
+      ],
+      "tests": [
+        "test/emis_student_scan_test.dart",
+        "test/emis_batch_control_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_student_scan.dart",
+        "lib/emis_batch_control.dart"
+      ],
+      "required_calls": [
+        "_studentService.updateAaIdentity",
+        "runEmisMutationBatch"
+      ]
+    },
+    "lib/student_excel_export_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "batch",
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_batch_control_test.dart",
+        "test/emis_file_storage_test.dart",
+        "test/excel_a4_layout_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_batch_control.dart",
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "readEmisBatch"
+      ]
+    },
+    "lib/staff_excel_export_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "batch",
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_batch_control_test.dart",
+        "test/emis_file_storage_test.dart",
+        "test/excel_a4_layout_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_batch_control.dart",
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "readEmisBatch"
+      ]
+    },
+    "lib/emis_archive_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "batch",
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_batch_control_test.dart",
+        "test/emis_file_storage_test.dart",
+        "test/excel_a4_layout_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_batch_control.dart",
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "readEmisBatch"
+      ]
+    },
+    "lib/official_letters_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "documents"
+      ],
+      "tests": [
+        "test/emis_roster_requests_test.dart",
+        "test/emis_file_storage_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_roster_requests.dart",
+        "lib/emis_file_storage.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "EmisFileStorage.arabicPdfFontBytes",
+        "EmisFileStorage.writeGeneratedFile"
+      ]
+    },
+    "lib/oral_exam_export.dart": {
+      "engines": [
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/emis_file_storage_test.dart",
+        "test/oral_exam_test.dart",
+        "test/excel_a4_layout_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": [
+        "EmisFileStorage.arabicPdfFontBytes"
+      ]
+    },
+    "lib/student_data_auditor_screen.dart": {
+      "engines": [
+        "student_updates",
+        "batch",
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/emis_student_scan_test.dart",
+        "test/emis_batch_control_test.dart",
+        "test/emis_file_storage_test.dart",
+        "test/excel_a4_layout_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_student_scan.dart",
+        "lib/emis_batch_control.dart",
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": [
+        "EmisFileStorage.writeGeneratedFile"
+      ]
+    },
+    "lib/dropdown_preparation_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown"
+      ],
+      "tests": [
+        "test/emis_options_test.dart",
+        "test/employment_type_catalog_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_dropdown_importer.dart",
+        "lib/emis_live_sync.dart"
+      ],
+      "required_calls": [
+        "EmisDropdownImporter.importForSchool"
+      ]
+    },
+    "lib/add_student_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "ui",
+        "speech",
+        "identity"
+      ],
+      "tests": [
+        "test/emis_options_test.dart",
+        "test/national_id_form_import_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_dropdown_importer.dart",
+        "lib/emis_live_sync.dart",
+        "lib/central_keyboard_navigation.dart",
+        "lib/national_id_form_import.dart"
+      ],
+      "required_calls": [
+        "EmisDropdownImporter.ensureForForm"
+      ]
+    },
+    "lib/add_teacher_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "ui",
+        "speech",
+        "identity"
+      ],
+      "tests": [
+        "test/emis_options_test.dart",
+        "test/national_id_form_import_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_dropdown_importer.dart",
+        "lib/emis_live_sync.dart",
+        "lib/central_keyboard_navigation.dart",
+        "lib/national_id_form_import.dart"
+      ],
+      "required_calls": [
+        "EmisDropdownImporter.ensureForForm"
+      ]
+    },
+    "lib/add_employee_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "ui",
+        "speech",
+        "identity"
+      ],
+      "tests": [
+        "test/emis_options_test.dart",
+        "test/national_id_form_import_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_dropdown_importer.dart",
+        "lib/emis_live_sync.dart",
+        "lib/central_keyboard_navigation.dart",
+        "lib/national_id_form_import.dart"
+      ],
+      "required_calls": [
+        "EmisDropdownImporter.ensureForForm"
+      ]
+    },
+    "lib/edit_student_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "photo",
+        "speech"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart",
+        "test/emis_options_test.dart",
+        "test/emis_photo_scanner_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_options.dart",
+        "lib/emis_live_sync.dart",
+        "lib/emis_network_image.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/edit_teacher_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "photo",
+        "speech"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart",
+        "test/emis_options_test.dart",
+        "test/emis_photo_scanner_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_options.dart",
+        "lib/emis_live_sync.dart",
+        "lib/emis_network_image.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/edit_employee_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "photo",
+        "speech"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart",
+        "test/emis_options_test.dart",
+        "test/emis_photo_scanner_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_options.dart",
+        "lib/emis_live_sync.dart",
+        "lib/emis_network_image.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/batch_employee_photos_screen.dart": {
+      "engines": [
+        "network",
+        "photo",
+        "batch"
+      ],
+      "tests": [
+        "test/emis_photo_scanner_test.dart",
+        "test/emis_batch_control_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_photo_scanner.dart",
+        "lib/emis_photo_verification.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/batch_teacher_photos_screen.dart": {
+      "engines": [
+        "network",
+        "photo",
+        "batch"
+      ],
+      "tests": [
+        "test/emis_photo_scanner_test.dart",
+        "test/emis_batch_control_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_photo_scanner.dart",
+        "lib/emis_photo_verification.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/classroom_management_screen.dart": {
+      "engines": [
+        "network",
+        "classrooms"
+      ],
+      "tests": [
+        "test/classroom_api_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/classroom_api.dart",
+        "lib/emis_http.dart"
+      ],
+      "required_calls": [
+        "ClassroomApi",
+        "http.sessionClient"
+      ]
+    },
+    "lib/coordinator_attendance_screen.dart": {
+      "engines": [
+        "network",
+        "attendance"
+      ],
+      "tests": [
+        "test/coordinator_attendance_api_test.dart"
+      ],
+      "required_modules": [
+        "lib/coordinator_attendance_api.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/daily_absence_screen.dart": {
+      "engines": [
+        "network"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_api_client.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/deactivated_students_screen.dart": {
+      "engines": [
+        "network"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/student_quick_address_screen.dart": {
+      "engines": [
+        "network",
+        "student_updates",
+        "batch",
+        "dropdown"
+      ],
+      "tests": [
+        "test/emis_student_scan_test.dart",
+        "test/emis_batch_control_test.dart",
+        "test/emis_options_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_student_scan.dart",
+        "lib/emis_batch_control.dart",
+        "lib/emis_dropdown_importer.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/student_quick_issuing_country_screen.dart": {
+      "engines": [
+        "network",
+        "student_updates",
+        "batch"
+      ],
+      "tests": [
+        "test/emis_student_scan_test.dart",
+        "test/emis_batch_control_test.dart",
+        "test/student_issuing_country_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_student_scan.dart",
+        "lib/emis_batch_control.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/grade_entry_screen.dart": {
+      "engines": [
+        "network",
+        "grades",
+        "ui",
+        "speech"
+      ],
+      "tests": [
+        "test/emis_grade_verification_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_grade_verification.dart",
+        "lib/emis_api_client.dart",
+        "lib/central_keyboard_navigation.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/grade_smart_tools_card.dart": {
+      "engines": [
+        "network",
+        "grades"
+      ],
+      "tests": [
+        "test/grade_report_export_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/grade_report_export.dart",
+        "lib/emis_http.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/grade_report_export.dart": {
+      "engines": [
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/grade_report_export_test.dart",
+        "test/excel_a4_layout_test.dart",
+        "test/emis_file_storage_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/optional_subjects_screen.dart": {
+      "engines": [
+        "network",
+        "ui"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart",
+        "test/emis_page_design_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/school_card_detail_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "photo",
+        "speech"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart",
+        "test/emis_options_test.dart",
+        "test/emis_photo_scanner_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_options.dart",
+        "lib/emis_network_image.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/student_information_card_screen.dart": {
+      "engines": [
+        "network",
+        "documents"
+      ],
+      "tests": [
+        "test/emis_file_storage_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_file_storage.dart",
+        "lib/emis_http.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/settings_screen.dart": {
+      "engines": [
+        "network",
+        "dropdown",
+        "diagnostics"
+      ],
+      "tests": [
+        "test/emis_options_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_dropdown_importer.dart",
+        "lib/emis_api_client.dart",
+        "lib/emis_diagnostics_screen.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/school_local_index_screen.dart": {
+      "engines": [
+        "search"
+      ],
+      "tests": [
+        "test/school_local_index_test.dart"
+      ],
+      "required_modules": [
+        "lib/school_local_index.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/guest_demo_screen.dart": {
+      "engines": [
+        "documents",
+        "excel",
+        "identity"
+      ],
+      "tests": [
+        "test/emis_file_storage_test.dart",
+        "test/excel_a4_layout_test.dart",
+        "test/guest_nfc_import_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart",
+        "lib/guest_nfc_import.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/guest_advanced_tools_screen.dart": {
+      "engines": [
+        "student_updates"
+      ],
+      "tests": [
+        "test/emis_student_scan_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_student_scan.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/guest_group_photos_screen.dart": {
+      "engines": [
+        "ui"
+      ],
+      "tests": [
+        "test/emis_page_design_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": []
+    },
+    "lib/national_id_nfc_test_screen.dart": {
+      "engines": [
+        "identity",
+        "ui"
+      ],
+      "tests": [
+        "test/national_id_form_import_test.dart",
+        "test/td1_access_fields_test.dart"
+      ],
+      "required_modules": [
+        "lib/national_id_form_import.dart",
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": []
+    }
+  },
+  "module_roles": {
+    "lib/aa_removal_tool_screen.dart": "engine_bound_feature",
+    "lib/add_employee_screen.dart": "engine_bound_feature",
+    "lib/add_student_screen.dart": "engine_bound_feature",
+    "lib/add_teacher_screen.dart": "engine_bound_feature",
+    "lib/administrative_hub_screen.dart": "ui_routing_or_presentation",
+    "lib/app_core.dart": "engine_or_support_service",
+    "lib/app_keyboard_navigation.dart": "engine_or_support_service",
+    "lib/app_navigator.dart": "engine_or_support_service",
+    "lib/app_performance_monitor.dart": "engine_or_support_service",
+    "lib/appreciation_card_screen.dart": "engine_bound_feature",
+    "lib/appreciation_certificate_card.dart": "ui_routing_or_presentation",
+    "lib/appreciation_wave_certificate_card.dart": "ui_routing_or_presentation",
+    "lib/batch_employee_photos_screen.dart": "engine_bound_feature",
+    "lib/batch_student_photos_screen.dart": "engine_bound_feature",
+    "lib/batch_teacher_photos_screen.dart": "engine_bound_feature",
+    "lib/central_keyboard_navigation.dart": "engine_or_support_service",
+    "lib/classroom_api.dart": "engine_or_support_service",
+    "lib/classroom_management_screen.dart": "engine_bound_feature",
+    "lib/coordinator_attendance_api.dart": "engine_or_support_service",
+    "lib/coordinator_attendance_screen.dart": "engine_bound_feature",
+    "lib/daily_absence_screen.dart": "engine_bound_feature",
+    "lib/dashboard_screen.dart": "engine_bound_feature",
+    "lib/deactivated_students_screen.dart": "engine_bound_feature",
+    "lib/dropdown_preparation_screen.dart": "engine_bound_feature",
+    "lib/edit_employee_screen.dart": "engine_bound_feature",
+    "lib/edit_student_screen.dart": "engine_bound_feature",
+    "lib/edit_teacher_screen.dart": "engine_bound_feature",
+    "lib/emis_api_client.dart": "engine_or_support_service",
+    "lib/emis_appointment_date.dart": "engine_or_support_service",
+    "lib/emis_archive_screen.dart": "engine_bound_feature",
+    "lib/emis_batch_control.dart": "engine_or_support_service",
+    "lib/emis_data_engine.dart": "engine_or_support_service",
+    "lib/emis_diagnostics_screen.dart": "engine_or_support_service",
+    "lib/emis_dropdown_importer.dart": "engine_or_support_service",
+    "lib/emis_file_storage.dart": "engine_or_support_service",
+    "lib/emis_grade_verification.dart": "engine_or_support_service",
+    "lib/emis_http.dart": "engine_or_support_service",
+    "lib/emis_live_sync.dart": "engine_or_support_service",
+    "lib/emis_loading_log.dart": "engine_or_support_service",
+    "lib/emis_network_image.dart": "engine_or_support_service",
+    "lib/emis_options.dart": "engine_or_support_service",
+    "lib/emis_page_design.dart": "engine_or_support_service",
+    "lib/emis_photo_scan_dialog.dart": "engine_or_support_service",
+    "lib/emis_photo_scanner.dart": "engine_or_support_service",
+    "lib/emis_photo_verification.dart": "engine_or_support_service",
+    "lib/emis_roster_requests.dart": "engine_or_support_service",
+    "lib/emis_student_scan.dart": "engine_or_support_service",
+    "lib/emis_webview_screen.dart": "engine_or_support_service",
+    "lib/employee_smart_tools_screen.dart": "ui_routing_or_presentation",
+    "lib/employees_list_screen.dart": "engine_bound_feature",
+    "lib/employment_status_options.dart": "engine_or_support_service",
+    "lib/excel_a4_layout.dart": "engine_or_support_service",
+    "lib/generated_image_cleanup.dart": "engine_or_support_service",
+    "lib/google_speech_service.dart": "engine_or_support_service",
+    "lib/grade_entry_screen.dart": "engine_bound_feature",
+    "lib/grade_report_export.dart": "engine_bound_feature",
+    "lib/grade_smart_tools_card.dart": "engine_bound_feature",
+    "lib/grade_smart_tools_screen.dart": "ui_routing_or_presentation",
+    "lib/grades_screen.dart": "ui_routing_or_presentation",
+    "lib/guest_administration_screen.dart": "local_guest_or_route",
+    "lib/guest_advanced_tools_screen.dart": "engine_bound_feature",
+    "lib/guest_demo_screen.dart": "engine_bound_feature",
+    "lib/guest_grades_screen.dart": "local_guest_or_route",
+    "lib/guest_group_photos_screen.dart": "engine_bound_feature",
+    "lib/guest_nfc_import.dart": "engine_or_support_service",
+    "lib/guest_school_tools_screen.dart": "local_guest_or_route",
+    "lib/intro_screen.dart": "ui_routing_or_presentation",
+    "lib/legacy_speech_service.dart": "engine_or_support_service",
+    "lib/loading_data_screen.dart": "engine_bound_feature",
+    "lib/main.dart": "ui_routing_or_presentation",
+    "lib/national_id_form_import.dart": "engine_or_support_service",
+    "lib/national_id_nfc_test_screen.dart": "engine_bound_feature",
+    "lib/official_letters_screen.dart": "engine_bound_feature",
+    "lib/optional_subjects_screen.dart": "engine_bound_feature",
+    "lib/oral_exam_export.dart": "engine_bound_feature",
+    "lib/oral_exam_models.dart": "engine_or_support_service",
+    "lib/oral_exam_screen.dart": "engine_bound_feature",
+    "lib/platform_image_picker.dart": "engine_or_support_service",
+    "lib/platform_permissions.dart": "engine_or_support_service",
+    "lib/privacy_policy_screen.dart": "ui_routing_or_presentation",
+    "lib/school_card_detail_screen.dart": "engine_bound_feature",
+    "lib/school_card_sections.dart": "ui_routing_or_presentation",
+    "lib/school_local_index.dart": "engine_or_support_service",
+    "lib/school_local_index_screen.dart": "engine_bound_feature",
+    "lib/select_student_screen.dart": "engine_bound_feature",
+    "lib/selfie_background_remover.dart": "engine_or_support_service",
+    "lib/sensitive_feature_disclosure.dart": "engine_or_support_service",
+    "lib/settings_screen.dart": "engine_bound_feature",
+    "lib/smart_tools_screen.dart": "ui_routing_or_presentation",
+    "lib/staff_excel_export_screen.dart": "engine_bound_feature",
+    "lib/staff_export_fields.dart": "engine_or_support_service",
+    "lib/student_data_auditor_screen.dart": "engine_bound_feature",
+    "lib/student_distribution_screen.dart": "engine_bound_feature",
+    "lib/student_excel_export_screen.dart": "engine_bound_feature",
+    "lib/student_export_fields.dart": "engine_or_support_service",
+    "lib/student_gender_policy.dart": "engine_or_support_service",
+    "lib/student_information_card_screen.dart": "engine_bound_feature",
+    "lib/student_management_screen.dart": "ui_routing_or_presentation",
+    "lib/student_name_formatter.dart": "engine_or_support_service",
+    "lib/student_quick_address_screen.dart": "engine_bound_feature",
+    "lib/student_quick_issuing_country_screen.dart": "engine_bound_feature",
+    "lib/student_school_card_screen.dart": "engine_bound_feature",
+    "lib/student_stage_transfer_screen.dart": "engine_bound_feature",
+    "lib/td1_access_fields.dart": "engine_or_support_service",
+    "lib/teacher_smart_tools_screen.dart": "ui_routing_or_presentation",
+    "lib/teachers_list_screen.dart": "engine_bound_feature",
+    "lib/transfers_screen.dart": "engine_bound_feature",
+    "lib/voice_result_processor.dart": "engine_or_support_service"
+  }
 }
