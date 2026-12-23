@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show gzip;
 
 import 'emis_http.dart' as http;
 
@@ -30,10 +31,11 @@ class ClassroomLoadState {
 /// Deliberately excludes server bodies, credentials, query parameters and IDs.
 class ClassroomRequestFailure extends StateError {
   ClassroomRequestFailure(this.endpoint, this.reason, this.elapsedMs,
-      {this.statusCode}) : super(reason);
+      {this.statusCode, this.invalidResponse = false}) : super(reason);
   final String endpoint, reason;
   final int elapsedMs;
   final int? statusCode;
+  final bool invalidResponse;
   String get diagnostic =>
       '$endpoint: $reason${statusCode == null ? '' : ' (HTTP $statusCode)'} — $elapsedMs ms';
 }
@@ -74,9 +76,64 @@ class ClassroomApi {
     return raw.cast<Map>().map((e) => ClassroomRecord.from(e)).toList();
   }
 
+  /// Decode only actual JSON. Dart's IO client can already decompress gzip;
+  /// check the byte signature rather than decompressing a response twice
+  /// just because its original Content-Encoding header is still present.
+  static dynamic decodeJsonBytes(List<int> bytes) {
+    if (bytes.isEmpty) throw const FormatException('empty');
+    var payload = bytes;
+    if (bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b) {
+      try {
+        payload = gzip.decode(bytes);
+      } catch (_) {
+        throw const FormatException('gzip');
+      }
+    }
+    String text;
+    try {
+      text = utf8.decode(payload).trim();
+    } on FormatException {
+      throw const FormatException('utf8');
+    }
+    if (text.startsWith('\uFEFF')) text = text.substring(1).trimLeft();
+    if (text.isEmpty) throw const FormatException('empty');
+    if (text.startsWith('<')) throw const FormatException('html');
+    try {
+      var decoded = jsonDecode(text);
+      // Some gateways wrap a JSON document in a JSON string.
+      if (decoded is String) decoded = jsonDecode(decoded);
+      return decoded;
+    } on FormatException {
+      throw const FormatException('json');
+    }
+  }
+
+  static String _formatReason(FormatException error, http.Response? response) {
+    final encoding = response?.headers['content-encoding']?.trim().toLowerCase();
+    final safeEncoding = const {'gzip', 'br', 'deflate', 'zstd', 'identity'}
+        .contains(encoding) ? encoding! : encoding == null || encoding.isEmpty
+            ? 'unspecified' : 'other';
+    final mime = response?.headers['content-type']?.split(';').first.trim().toLowerCase();
+    final safeMime = const {'application/json', 'text/plain', 'text/html',
+      'application/octet-stream'}.contains(mime) ? mime! : mime == null || mime.isEmpty
+        ? 'unspecified' : 'other';
+    final type = switch (error.message) {
+      'empty' => 'استجابة فارغة',
+      'utf8' => 'تعذر فك ترميز UTF-8',
+      'gzip' => 'تعذر فك ضغط gzip',
+      'html' => 'استجابة HTML بدلاً من JSON',
+      'json' => 'JSON غير صالح',
+      _ => 'بنية JSON غير مطابقة',
+    };
+    // Only allowlisted metadata, never server content, URLs, or identifiers.
+    return '$type [encoding=$safeEncoding; type=$safeMime; bytes=${response?.bodyBytes.length ?? 0}]';
+  }
+
   Future<dynamic> _request(String path, {
     Map<String, String>? query,
     ClassroomRecord? body,
+    Map<String, String> extraHeaders = const {},
+    dynamic Function(dynamic)? validate,
   }) async {
     final uri = Uri.https('emis.moedu.gov.iq', '/api/$path', query);
     // The session transport owns the per-attempt timeout, including safe
@@ -84,10 +141,13 @@ class ClassroomApi {
     final watch = Stopwatch()..start();
     final endpoint = path.split('/').take(2).join('/');
     int? status;
+    http.Response? received;
     try {
+      final headers = {..._headers, ...extraHeaders};
       final response = await (body == null
-          ? client.get(uri, headers: _headers)
-          : client.post(uri, headers: _headers, body: jsonEncode(body)));
+          ? client.get(uri, headers: headers)
+          : client.post(uri, headers: headers, body: jsonEncode(body)));
+      received = response;
       status = response.statusCode;
       if (status < 200 || status >= 300) {
         final reason = status == 401 ? 'تعذر التحقق من الجلسة'
@@ -96,11 +156,9 @@ class ClassroomApi {
         throw ClassroomRequestFailure(endpoint, reason, watch.elapsedMilliseconds,
             statusCode: status);
       }
-      if (response.bodyBytes.isEmpty) {
-        if (body != null) return null;
-        throw const FormatException('Empty read response');
-      }
-      return jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.bodyBytes.isEmpty && body != null) return null;
+      final decoded = decodeJsonBytes(response.bodyBytes);
+      return validate == null ? decoded : validate(decoded);
     } on ClassroomRequestFailure {
       rethrow;
     } on TimeoutException {
@@ -109,9 +167,9 @@ class ClassroomApi {
     } on http.ClientException {
       throw ClassroomRequestFailure(endpoint, 'تعذر الاتصال بالخادم',
           watch.elapsedMilliseconds, statusCode: status);
-    } on FormatException {
-      throw ClassroomRequestFailure(endpoint, 'صيغة الاستجابة غير متوقعة',
-          watch.elapsedMilliseconds, statusCode: status);
+    } on FormatException catch (error) {
+      throw ClassroomRequestFailure(endpoint, _formatReason(error, received),
+          watch.elapsedMilliseconds, statusCode: status, invalidResponse: true);
     } on StateError {
       throw ClassroomRequestFailure(endpoint, 'تعذر استخدام جلسة الاتصال الحالية',
           watch.elapsedMilliseconds, statusCode: status);
@@ -262,9 +320,53 @@ class ClassroomApi {
   Future<ClassroomRecord> options() async =>
       parseOptions(await _request('classroom/getallclassroomsoptions'));
 
-  Future<List<ClassroomRecord>> teachers() async => records(
-      await _request('classroom/getteachersbyschool/$schoolId'))
-      .where((e) => e['isDisabled'] != true && e['isTeacher'] != false).toList();
+  /// Both classroom HAR captures return an array of teacher records with
+  /// numeric id, name components and explicit isTeacher/isDisabled flags.
+  /// Do not substitute a general employee roster: its eligibility can differ.
+  static List<ClassroomRecord> parseTeachers(dynamic raw) {
+    if (raw is Map && (raw['success'] == false || raw['isSuccess'] == false)) {
+      throw const FormatException('teacher schema');
+    }
+    final rows = records(raw);
+    final seen = <String>{};
+    final result = <ClassroomRecord>[];
+    for (final row in rows) {
+      final id = row['id']?.toString() ?? '';
+      if ((int.tryParse(id) ?? 0) <= 0 ||
+          row['name'] is! String || (row['name'] as String).trim().isEmpty ||
+          row['isTeacher'] is! bool || row['isDisabled'] is! bool ||
+          !seen.add(id)) {
+        throw const FormatException('teacher schema');
+      }
+      if (row['isTeacher'] == true && row['isDisabled'] == false) result.add(row);
+    }
+    return result;
+  }
+
+  Future<List<ClassroomRecord>> teachers() async {
+    final path = 'classroom/getteachersbyschool/$schoolId';
+    final browserHeaders = <String, String>{
+      'Accept': 'application/json, text/plain, */*',
+      'Referer': Uri.https('emis.moedu.gov.iq',
+          '/centers/schools/$schoolId/classrooms').toString(),
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    };
+    // Chrome advertises Brotli and Zstd in the HAR. The native Dart HTTP
+    // client does not necessarily decode those encodings. Ask for identity
+    // explicitly; retry once with gzip only if a successful HTTP response
+    // cannot be decoded or validated. Never retry a denied request here.
+    try {
+      return await _request(path, extraHeaders: {
+        ...browserHeaders, 'Accept-Encoding': 'identity',
+      }, validate: parseTeachers) as List<ClassroomRecord>;
+    } on ClassroomRequestFailure catch (error) {
+      if (!error.invalidResponse || error.statusCode != 200) rethrow;
+      return await _request(path, extraHeaders: {
+        ...browserHeaders, 'Accept-Encoding': 'gzip',
+      }, validate: parseTeachers) as List<ClassroomRecord>;
+    }
+  }
 
   Future<List<ClassroomRecord>> stages() async => records(await _request(
       'selectoption/getschoolstages/$schoolId'));

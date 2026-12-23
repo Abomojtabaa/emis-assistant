@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,94 @@ http.Response _jsonResponse(String body, int statusCode) =>
       headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  // Synthetic fixtures matching both HAR captures, with no real staff
+  // identifiers or personal data included in the repository.
+  Map<String, dynamic> teacher(int id, {bool active = true, bool isTeacher = true}) => {
+    'id': id, 'name': 'اسم تجريبي', 'fatherName': 'الأب',
+    'grandFatherName': 'الجد', 'employeeIdNumber': 'fixture',
+    'isTeacher': isTeacher, 'isDisabled': !active,
+  };
+
+  test('reads all 67 teacher rows using the exact HAR route and shape', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.path, '/api/classroom/getteachersbyschool/12');
+      expect(request.url.hasQuery, isFalse);
+      expect(request.headers['accept-encoding'], 'identity');
+      expect(request.headers['referer'], 'https://emis.moedu.gov.iq/centers/schools/12/classrooms');
+      return _jsonResponse(jsonEncode([for (var i = 1; i <= 67; i++) teacher(i)]), 200);
+    });
+    addTearDown(client.close);
+    final rows = await ClassroomApi('test-token', '12', client).teachers();
+    expect(rows.length, 67);
+    expect(rows.first['name'], 'اسم تجريبي');
+    expect(calls, 1);
+  });
+
+  test('HTTP 200 invalid UTF-8 retries with gzip and recovers Arabic JSON', () async {
+    final encodings = <String?>[];
+    final client = MockClient((request) async {
+      encodings.add(request.headers['accept-encoding']);
+      if (encodings.length == 1) {
+        return http.Response.bytes([0xff, 0xfe, 0x80], 200, headers: {
+          'content-type': 'application/json', 'content-encoding': 'br',
+        });
+      }
+      return http.Response.bytes(gzip.encode(utf8.encode(jsonEncode([teacher(1)]))), 200,
+        headers: {'content-type': 'application/json', 'content-encoding': 'gzip'});
+    });
+    addTearDown(client.close);
+    expect((await ClassroomApi('test-token', '12', client).teachers()).single['id'], 1);
+    expect(encodings, ['identity', 'gzip']);
+  });
+
+  test('already decompressed JSON with retained compression header is accepted', () async {
+    final client = MockClient((_) async => http.Response.bytes(
+      utf8.encode(jsonEncode([teacher(1)])), 200,
+      headers: {'content-encoding': 'gzip', 'content-type': 'application/json'},
+    ));
+    addTearDown(client.close);
+    expect((await ClassroomApi('test-token', '12', client).teachers()).length, 1);
+  });
+
+  test('teacher format validation filters disabled and non-teaching rows', () {
+    expect(ClassroomApi.parseTeachers([teacher(1), teacher(2, active: false),
+      teacher(3, isTeacher: false)]).map((r) => r['id']), [1]);
+    expect(ClassroomApi.parseTeachers([]), isEmpty);
+    expect(() => ClassroomApi.parseTeachers([{'id': 1}]), throwsFormatException);
+    expect(() => ClassroomApi.parseTeachers([teacher(1), teacher(1)]), throwsFormatException);
+  });
+
+  test('decodes BOM and a JSON-string wrapped response without guessing IDs', () {
+    final raw = jsonEncode([teacher(1)]);
+    expect(ClassroomApi.decodeJsonBytes(utf8.encode('\uFEFF$raw')), [teacher(1)]);
+    expect(ClassroomApi.decodeJsonBytes(utf8.encode(jsonEncode(raw))), [teacher(1)]);
+  });
+
+  test('malformed 200 retries once and reports safe diagnostics', () async {
+    var calls = 0;
+    final client = MockClient((_) async {
+      calls++;
+      return http.Response('<html>PRIVATE BODY</html>', 200, headers: {
+        'content-type': 'text/html', 'content-encoding': 'identity',
+      });
+    });
+    addTearDown(client.close);
+    try {
+      await ClassroomApi('PRIVATE TOKEN', '12345', client).teachers();
+      fail('Expected malformed response failure');
+    } on ClassroomRequestFailure catch (error) {
+      expect(error.invalidResponse, isTrue);
+      expect(error.diagnostic, contains('HTTP 200'));
+      expect(error.diagnostic, contains('type=text/html'));
+      expect(error.diagnostic, contains('bytes='));
+      expect(error.diagnostic, isNot(contains('PRIVATE')));
+      expect(error.diagnostic, isNot(contains('12345')));
+    }
+    expect(calls, 2);
+  });
+
   test('independent datasets retain successful values and retry only failures', () {
     final state = ClassroomLoadState();
     expect(state.targets(failedOnly: true), ClassroomDataset.values);
