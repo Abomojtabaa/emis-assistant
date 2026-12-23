@@ -224,10 +224,9 @@ class _OralExamScreenState extends State<OralExamScreen> {
       }
     } catch(_) { errors.add('تعذر جلب اسم المدير؛ يمكن إدخاله يدوياً.'); }
     try {
-      final uri=Uri.https('emis.moedu.gov.iq','/api/student/getstudents',{
-        'page':'1','rowsPerPage':'5000','sortBy':'id','sortOrder':'desc','entityId':widget.schoolId,
-      });
-      final data=EmisRosterRequests.decodeRoster(await EmisRosterRequests.get(uri,_headers));
+      final data = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, cancelled: () => !mounted,
+      );
       if(mounted) setState((){
         final previous=<String,Map>{
           for(final row in widget.allStudents.whereType<Map>())

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
@@ -110,21 +111,10 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
   Future<void> _fetchAllStudentsFromServer() async {
     if (mounted) setState(() => _loadingAllStudents = true);
     try {
-      final r = await http.get(
-        Uri.parse(
-          'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=3000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}',
-        ),
-        headers: _headers,
+      final rows = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, cancelled: () => !mounted,
       );
-      if (r.statusCode >= 200 && r.statusCode < 300) {
-        final data = _unwrap(jsonDecode(utf8.decode(r.bodyBytes)));
-        if (data is List) {
-          _allStudentsList = data
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList();
-        }
-      }
+      if (mounted) _allStudentsList = rows;
     } catch (e) {
       debugPrint('تعذر جلب قائمة الطلاب للتصوير الجماعي.');
     } finally {

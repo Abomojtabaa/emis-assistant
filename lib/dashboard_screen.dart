@@ -157,31 +157,18 @@ class _DashboardScreenState extends State<DashboardScreen>
   /// جلب عدد وقائمة الطلاب بنفس منطق ملف قائمة الطلاب (SelectStudentScreen)
   Future<int?> _fetchStudentCountFromListEndpoint() async {
     try {
-      final r = await EmisRosterRequests.get(
-            Uri.parse(
-              'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=3000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}',
-            ),
-            _headers,
-          );
-
-      if (r.statusCode < 200 || r.statusCode >= 300) return null;
-
-      final data = _unwrap(jsonDecode(utf8.decode(r.bodyBytes)));
-      if (data is List) {
-        final students =
-            data.whereType<Map>().map((e) => JsonMap.from(e)).toList();
-
-        try {
-          widget.allStudents
-            ..clear()
-            ..addAll(students);
-        } catch (_) {}
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setInt(_studentCountCacheKey, students.length);
-
-        return students.length;
-      }
+      final students = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers,
+        fresh: false, cancelled: () => !mounted,
+      );
+      try {
+        widget.allStudents
+          ..clear()
+          ..addAll(students);
+      } catch (_) {}
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_studentCountCacheKey, students.length);
+      return students.length;
     } catch (_) {}
     return null;
   }
@@ -189,50 +176,30 @@ class _DashboardScreenState extends State<DashboardScreen>
   /// جلب عدد وقائمة المعلمين بنفس منطق ملف قائمة المعلمين (TeachersListScreen)
   Future<int?> _fetchTeacherCountFromListEndpoint() async {
     try {
-      final uri = Uri.parse(
-        'https://emis.moedu.gov.iq/api/employee/getemployeesbyentities'
-        '?page=1&rowsPerPage=1000&sortBy=id&sortOrder=desc'
-        '&entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=true',
-      );
-      final summaryUri = Uri.parse(
-        'https://emis.moedu.gov.iq/api/employee/getemployeessummary'
-        '?entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=true',
-      );
-
-      final summaryFuture = EmisRosterRequests.get(summaryUri, _headers).then<http.Response?>(
-        (response) => response, onError: (Object _) => null,
-      );
-      final listResponse = await EmisRosterRequests.get(uri, _headers);
-
-      var teachers = <JsonMap>[];
-      if (listResponse.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(listResponse.bodyBytes));
-        final data = decoded is Map ? decoded['data'] : null;
-        if (data is List) {
-          teachers = data.whereType<Map>().map((e) => JsonMap.from(e)).toList();
-
-          try {
-            widget.allTeachers
-              ..clear()
-              ..addAll(teachers);
-          } catch (_) {}
-        }
+      final summaryUri = Uri.https('emis.moedu.gov.iq', '/api/employee/getemployeessummary',
+        {'entityId': widget.schoolId, 'isTeacher': 'true'});
+      final summaryFuture = EmisRosterRequests.get(summaryUri, _headers)
+          .then<http.Response?>((response) => response, onError: (Object _) => null);
+      final teachers = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, isTeacher: true,
+        fresh: false, cancelled: () => !mounted,
+      ).then<List<Map<String,dynamic>>?>((rows) => rows, onError: (Object _) => null);
+      if (teachers != null) {
+        try { widget.allTeachers..clear()..addAll(teachers); } catch (_) {}
       }
-
       final summaryResponse = await summaryFuture;
-      int totalActive = 0;
+      int? count;
       if (summaryResponse?.statusCode == 200) {
-        final summary = jsonDecode(utf8.decode(summaryResponse!.bodyBytes));
-        totalActive = _asInt(summary['totalActive']);
+        try {
+          final summary = _unwrap(jsonDecode(utf8.decode(summaryResponse!.bodyBytes)));
+          if (summary is Map) count = int.tryParse('${summary['totalActive']}');
+        } catch (_) {}
       }
-
-      final count = totalActive == 0 ? teachers.length : totalActive;
-
-      if (listResponse.statusCode == 200 || summaryResponse?.statusCode == 200) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setInt(_teacherCountCacheKey, count);
-        return count;
-      }
+      count ??= teachers?.length;
+      if (count == null || count < 0) return null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_teacherCountCacheKey, count);
+      return count;
     } catch (_) {}
     return null;
   }
@@ -240,53 +207,33 @@ class _DashboardScreenState extends State<DashboardScreen>
   /// جلب العدد من نفس واجهة قائمة الموظفين مع isTeacher=false.
   Future<int?> _fetchEmployeeCountFromListEndpoint() async {
     try {
-      final uri = Uri.parse(
-        'https://emis.moedu.gov.iq/api/employee/getemployeesbyentities'
-        '?page=1&rowsPerPage=1000&sortBy=id&sortOrder=desc'
-        '&entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=false',
-      );
-      final summaryUri = Uri.parse(
-        'https://emis.moedu.gov.iq/api/employee/getemployeessummary'
-        '?entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=false',
-      );
-      final results = await Future.wait([
-        EmisRosterRequests.get(uri, _headers),
-        EmisRosterRequests.get(summaryUri, _headers),
-      ]);
-      final listResponse = results[0];
-      final summaryResponse = results[1];
-      var employees = <JsonMap>[];
-      if (listResponse.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(listResponse.bodyBytes));
-        final data = decoded is Map ? decoded['data'] : null;
-        if (data is List) {
-          employees =
-              data.whereType<Map>().map((e) => JsonMap.from(e)).toList();
-          _allEmployees..clear()..addAll(employees);
-        }
-      }
-      int count = employees.length;
-      if (summaryResponse.statusCode == 200) {
-        final summary = jsonDecode(utf8.decode(summaryResponse.bodyBytes));
-        final candidates = [
-          summary is Map ? summary['total'] : null,
-          summary is Map ? summary['totalEmployees'] : null,
-          summary is Map ? summary['totalCount'] : null,
-          summary is Map ? summary['totalActive'] : null,
-        ];
-        for (final value in candidates) {
-          final parsed = _asInt(value);
-          if (parsed > 0) {
-            count = parsed;
-            break;
+      final summaryUri = Uri.https('emis.moedu.gov.iq', '/api/employee/getemployeessummary',
+        {'entityId': widget.schoolId, 'isTeacher': 'false'});
+      final summaryFuture = EmisRosterRequests.get(summaryUri, _headers)
+          .then<http.Response?>((response) => response, onError: (Object _) => null);
+      final employees = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, isTeacher: false,
+        fresh: false, cancelled: () => !mounted,
+      ).then<List<Map<String,dynamic>>?>((rows) => rows, onError: (Object _) => null);
+      if (employees != null) _allEmployees..clear()..addAll(employees);
+      final summaryResponse = await summaryFuture;
+      int? count;
+      if (summaryResponse?.statusCode == 200) {
+        try {
+          final summary = _unwrap(jsonDecode(utf8.decode(summaryResponse!.bodyBytes)));
+          if (summary is Map) {
+            for (final key in ['total', 'totalEmployees', 'totalCount', 'totalActive']) {
+              final parsed = int.tryParse('${summary[key]}');
+              if (parsed != null && parsed >= 0) { count = parsed; break; }
+            }
           }
-        }
+        } catch (_) {}
       }
-      if (listResponse.statusCode == 200 || summaryResponse?.statusCode == 200) {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setInt(_employeeCountCacheKey, count);
-        return count;
-      }
+      count ??= employees?.length;
+      if (count == null || count < 0) return null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_employeeCountCacheKey, count);
+      return count;
     } catch (_) {}
     return null;
   }

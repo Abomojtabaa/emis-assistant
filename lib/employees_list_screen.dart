@@ -443,16 +443,14 @@ class _EmployeesListScreenState extends State<EmployeesListScreen>
     }
     final generation = ++_summaryGeneration;
     setState(() { _loading = true; _error = null; });
-    final uri = Uri.parse(
-      'https://emis.moedu.gov.iq/api/employee/getemployeesbyentities'
-      '?page=1&rowsPerPage=1000&sortBy=id&sortOrder=desc'
-      '&entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=false',
-    );
     unawaited(_loadRosterSummary(generation));
     try {
-      final response = await EmisRosterRequests.get(uri, _headers, fresh: fresh);
+      if (fresh) _displayData.invalidate();
+      final rows = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, isTeacher: false,
+        fresh: fresh, cancelled: () => !mounted,
+      );
       _hintGeneration = _displayData.revision;
-      final rows = EmisRosterRequests.decodeRoster(response);
       if (!mounted) return;
       _scanGeneration++;
       setState(() {

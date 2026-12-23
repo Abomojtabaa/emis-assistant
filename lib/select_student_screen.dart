@@ -260,11 +260,12 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
     }
     setState(() { _loading = true; _error = null; });
     try {
-      final response = await EmisRosterRequests.get(Uri.parse(
-        'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=3000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}',
-      ), _headers, fresh: forceDetails);
+      if (forceDetails) _displayData.invalidate();
+      final rows = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, fresh: forceDetails,
+        cancelled: () => !mounted,
+      );
       _hintGeneration = _displayData.revision;
-      final rows = EmisRosterRequests.decodeRoster(response);
       if (!mounted) return;
       _scanGeneration++;
       setState(() {

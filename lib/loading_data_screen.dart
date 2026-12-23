@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 import 'emis_api_client.dart';
 import 'emis_data_engine.dart';
 
@@ -166,6 +167,28 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
       );
       debugPrint('⚠️ تعذر تحميل $label: $e');
       return null;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _loadCompleteRoster({
+    bool? isTeacher, required String label,
+  }) async {
+    try {
+      final rows = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, isTeacher: isTeacher,
+        headers: {'Authorization': _headers['Authorization']!, 'Accept': 'application/json'},
+        fresh: false, engine: _sessionTransport, cancelled: () => !mounted,
+        timeout: const Duration(seconds: 15),
+      );
+      await EmisLoadingLog.record('اكتمل استيراد $label: ${rows.length} سجل.');
+      return rows;
+    } on EmisRosterRequestFailure catch (error) {
+      if (error.statusCode == 401) throw _SessionExpired();
+      await EmisLoadingLog.record('تعذر استيراد $label: HTTP ${error.statusCode}.');
+      return [];
+    } catch (error) {
+      await EmisLoadingLog.record('تعذر استيراد $label: ${error.runtimeType}.');
+      return [];
     }
   }
 
@@ -670,13 +693,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
         _statusText = 'اكتمل تحميل البيانات الأكاديمية — جاري تحميل سجلات الطلاب...';
         _progressValue = .72;
       });
-      final studentsDecoded = await _safeGetDecoded(
-        Uri.parse(
-          'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=3000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}',
-        ),
-        debugLabel: 'سجلات الطلاب',
-      );
-      final studentsData = _smartExtractList(studentsDecoded);
+      final studentsData = await _loadCompleteRoster(label: 'سجلات الطلاب');
       await EmisLoadingLog.record('مرحلة سجلات الطلاب: ${studentsData.length} سجل.');
 
       if (!mounted) return;
@@ -684,17 +701,11 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
         _statusText = 'جاري تحميل سجلات المعلمين...';
         _progressValue = .88;
       });
-      final teachersDecoded = await _safeGetDecoded(
-        Uri.parse(
-          'https://emis.moedu.gov.iq/api/employee/getemployeesbyentities?page=1&rowsPerPage=1000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}&isTeacher=true',
-        ),
-        debugLabel: 'سجلات المعلمين',
-      );
+      final teachersData = await _loadCompleteRoster(isTeacher: true, label: 'سجلات المعلمين');
       // Account type comes from the authenticated EMIS user profile
       // returned by /account/getloggedinuser (user.isTeacher / user.roles).
       // The number of teacher records in a school is unrelated to the
       // permissions of the currently authenticated account.
-      final teachersData = _smartMaps(teachersDecoded);
       await EmisLoadingLog.record('مرحلة سجلات المعلمين: ${teachersData.length} سجل.');
       final isTeacherAccount = _isTeacherProfile(userData);
       debugPrint(

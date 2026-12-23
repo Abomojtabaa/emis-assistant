@@ -3,6 +3,13 @@ import 'emis_http.dart' as http;
 import 'emis_options.dart';
 import 'emis_api_client.dart';
 
+class EmisRosterRequestFailure implements Exception {
+  const EmisRosterRequestFailure(this.statusCode);
+  final int statusCode;
+  @override
+  String toString() => 'HTTP $statusCode';
+}
+
 /// Coalesce overlapping roster requests without storing personal data on disk.
 class EmisRosterRequests {
   static Future<http.Response> get(Uri uri, Map<String, String> headers, {bool fresh = false}) =>
@@ -14,7 +21,8 @@ class EmisRosterRequests {
     required String schoolId,
     required Map<String, String> headers,
     bool? isTeacher,
-    int pageSize = 100,
+    int pageSize = 500,
+    bool fresh = true,
     Duration timeout = const Duration(seconds: 30),
     bool Function()? cancelled,
     void Function(int loaded, int? total)? onProgress,
@@ -34,12 +42,12 @@ class EmisRosterRequests {
         throw StateError('تغيرت السجلات أثناء الاستيراد. أعد المحاولة.');
       }
     }
-    final requestHeaders = <String, String>{
+    final requestHeaders = fresh ? <String, String>{
       for (final e in headers.entries)
         if (!const {'cache-control', 'pragma'}.contains(e.key.toLowerCase()))
           e.key: e.value,
       'Cache-Control': 'no-cache', 'Pragma': 'no-cache',
-    };
+    } : Map<String, String>.from(headers);
     final result = <Map<String, dynamic>>[];
     final seen = <int>{};
     int? total;
@@ -53,7 +61,7 @@ class EmisRosterRequests {
           if (isTeacher != null) 'isTeacher': '$isTeacher',
         });
       final response = await session.get(uri, requestHeaders,
-        coalesce: false, maxRetries: 1, timeout: timeout);
+        coalesce: !fresh, maxRetries: 1, timeout: timeout);
       check();
       final rows = decodeRoster(response);
       final raw = jsonDecode(utf8.decode(response.bodyBytes));
@@ -94,7 +102,7 @@ class EmisRosterRequests {
   }
 
   static List<Map<String, dynamic>> decodeRoster(http.Response response) {
-    if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+    if (response.statusCode != 200) throw EmisRosterRequestFailure(response.statusCode);
     final raw = jsonDecode(utf8.decode(response.bodyBytes));
     if (raw is Map && (raw['success'] == false || raw['isSuccess'] == false)) {
       throw const FormatException('رفض الخادم طلب السجلات');
