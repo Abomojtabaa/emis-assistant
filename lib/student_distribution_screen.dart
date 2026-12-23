@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 
 import 'app_core.dart';
 import 'emis_options.dart';
@@ -150,9 +151,8 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
       }
       final stageName = stage == null ? '' : _label(stage);
 
-      final rawStudents = await _list(
-        '/student/getstudents?page=1&rowsPerPage=3000&sortBy=id'
-        '&sortOrder=desc&entityId=${widget.schoolId}',
+      final rawStudents = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: h, cancelled: () => !mounted,
       );
 
       final filtered = rawStudents.where((s) {

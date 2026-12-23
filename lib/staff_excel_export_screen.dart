@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_batch_control.dart';
 import 'package:image/image.dart' as img;
 
 import 'app_core.dart';
@@ -99,24 +100,11 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
 
   Future<List<Map<String, dynamic>>> _loadRoster() async {
     if (_guest) return widget.guestRecords!.map((r) => Map<String,dynamic>.from(r)).toList();
-    final found = <String, Map<String, dynamic>>{};
-    for (var page = 1; page <= 100; page++) {
-      final uri = Uri.https('emis.moedu.gov.iq', '/api/employee/getemployeesbyentities', {
-        'page': '$page', 'rowsPerPage': '500', 'sortBy': 'id', 'sortOrder': 'desc',
-        'entityId': widget.schoolId, 'isTeacher': widget.isTeacher.toString(),
-      });
-      final rows = EmisRosterRequests.decodeRoster(await _get(uri));
-      if (rows.isEmpty) return found.values.toList();
-      final before = found.length;
-      for (final row in rows) {
-        final id = StudentExportValues.scalar(row['id']);
-        if ((int.tryParse(id) ?? 0) <= 0) throw StateError('معرف سجل غير صالح');
-        found[id] = row;
-      }
-      if (before == found.length) throw StateError('تعذر استكمال صفحات القائمة');
-      _report('استيراد قائمة $_kind: ${found.length}');
-    }
-    throw StateError('لم يكتمل استيراد القائمة');
+    return EmisRosterRequests.readAll(
+      schoolId: widget.schoolId, headers: _headers, isTeacher: widget.isTeacher,
+      pageSize: 500, cancelled: () => !mounted,
+      onProgress: (loaded, total) => _report('استيراد قائمة $_kind: $loaded${total == null ? '' : ' / $total'}'),
+    );
   }
 
   Future<Map<String,dynamic>> _detail(Map<String,dynamic> row) async {
@@ -136,19 +124,11 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
   }
 
   Future<List<Map<String,dynamic>>> _loadDetails(List<Map<String,dynamic>> rows) async {
-    final results = List<Map<String,dynamic>?>.filled(rows.length, null);
-    var next = 0, done = 0;
-    Future<void> worker() async {
-      while (mounted) {
-        final i = next++;
-        if (i >= rows.length) return;
-        results[i] = await _detail(rows[i]);
-        _report('تحميل التفاصيل: ${++done} / ${rows.length}', .1 + .55 * done / rows.length);
-      }
-    }
-    await Future.wait(List.generate(math.min(3,rows.length), (_) => worker()));
-    if (!mounted || results.any((r) => r == null)) throw StateError('لم يكتمل تحميل التفاصيل');
-    return results.cast<Map<String,dynamic>>();
+    return readEmisBatch<Map<String, dynamic>>(
+      count: rows.length, concurrency: 3, cancelled: () => !mounted,
+      read: (i) => _detail(rows[i]),
+      onProgress: (done, total) => _report('تحميل التفاصيل: $done / $total', .1 + .55 * done / total),
+    );
   }
 
   Future<StudentExportValues> _catalogs(List<StudentExportField> fields) async {

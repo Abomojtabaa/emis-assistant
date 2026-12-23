@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
@@ -717,11 +718,10 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
 
       // Request students after the catalog has been populated, so every
       // student's stage/room IDs can be resolved before the picker is built.
-      final studentResponse = await safeGet(
-        'https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=5000&sortBy=id&sortOrder=desc&entityId=${Uri.encodeQueryComponent(widget.schoolId)}',
-        const Duration(seconds: 35),
+      final studentData = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers,
+        timeout: const Duration(seconds: 35), cancelled: () => !mounted,
       );
-      final studentData = _optionMaps(decode(studentResponse));
       // The list endpoint can omit classroom labels/IDs even though the
       // dashboard snapshot already has them. Merge those academic fields by
       // student ID before parsing; otherwise every student is discarded by
@@ -785,12 +785,11 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
   Future<void> _loadEmployees() async {
     if(_loadingEmployees)return; setState(()=>_loadingEmployees=true);
     try{
-      final u=Uri.parse('https://emis.moedu.gov.iq/api/employee/getemployeesbyentities?page=1&rowsPerPage=2000&sortBy=id&sortOrder=desc&entityId='+Uri.encodeQueryComponent(widget.schoolId)+'&isTeacher='+(_teacher?'true':'false'));
-      final r=await http.get(u,headers:_headers).timeout(const Duration(seconds:30));
-      if(r.statusCode<200||r.statusCode>=300)throw Exception('HTTP '+r.statusCode.toString());
-      dynamic d=_unwrap(jsonDecode(utf8.decode(r.bodyBytes)));
-      if(d is Map)d=d['items']??d['employees']??[];
-      final loaded=(d is List?d:const []).whereType<Map>().map((e)=>_person(Map<String,dynamic>.from(e),false)).whereType<_LetterPerson>().toList()..sort((a,b)=>_sort(a.name).compareTo(_sort(b.name)));
+      final d = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, isTeacher: _teacher,
+        cancelled: () => !mounted,
+      );
+      final loaded=d.map((e)=>_person(e,false)).whereType<_LetterPerson>().toList()..sort((a,b)=>_sort(a.name).compareTo(_sort(b.name)));
       if (mounted) setState(() { _employees = loaded; _employeeId = loaded.isEmpty ? null : loaded.first.id; });
     }catch(e){_toast('تعذر تحميل السجلات من EMIS: '+e.toString(),true);}
     finally{if(mounted)setState(()=>_loadingEmployees=false);}

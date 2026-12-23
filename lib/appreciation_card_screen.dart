@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart' as pdf;
@@ -371,17 +372,11 @@ class _AppreciationCardScreenState extends State<AppreciationCardScreen> {
       // Refresh the student list directly from EMIS. The dashboard list may
       // be empty/stale when this tool opens, so do not depend on it alone.
       try {
-        final studentsResponse = await http.get(
-          Uri.parse('https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=5000&sortBy=id&sortOrder=desc&entityId=${Uri.encodeQueryComponent(widget.schoolId)}'),
-          headers: headers,
-        ).timeout(const Duration(seconds: 30));
-        if (studentsResponse.statusCode >= 200 && studentsResponse.statusCode < 300) {
-          final payload = _unwrap(jsonDecode(utf8.decode(studentsResponse.bodyBytes)));
-          dynamic records = payload;
-          if (records is Map) {
-            records = records['items'] ?? records['students'] ?? records['records'] ?? records['list'];
-          }
-          if (records is List && records.isNotEmpty) {
+        final records = await EmisRosterRequests.readAll(
+          schoolId: widget.schoolId, headers: headers, cancelled: () => !mounted,
+        );
+        if (mounted) {
+          if (records.isNotEmpty) {
             String nestedText(dynamic raw, List<String> keys) {
               if (raw is Map) {
                 final map = Map<String, dynamic>.from(raw);

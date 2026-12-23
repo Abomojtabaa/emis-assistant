@@ -8,6 +8,8 @@ import 'package:excel_community/excel_community.dart' as xls;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_batch_control.dart';
+import 'emis_roster_requests.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
@@ -127,13 +129,11 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
   Future<void> _loadStudents() async {
     setState(() => _loading = true);
     try {
-      final r = await http.get(
-        Uri.parse('https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=5000&sortBy=id&sortOrder=desc&entityId=${widget.schoolId}'),
-        headers: _headers,
-      ).timeout(const Duration(seconds: 30));
-      if (r.statusCode < 200 || r.statusCode >= 300) throw Exception('HTTP ${r.statusCode}');
-      final data = _unwrap(jsonDecode(utf8.decode(r.bodyBytes)));
-      if (data is List) _students = data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      final rows = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, cancelled: () => !mounted,
+      );
+      if (!mounted) return;
+      _students = rows;
       await _restoreImageCache();
     } catch (e) {
       _toast('تعذر تحميل قائمة الطلاب: $e', true);
@@ -317,19 +317,13 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
 
   Future<List<Map<String, dynamic>>> _loadDetails(List<Map<String, dynamic>> source) async {
     await _prepareExportValues();
-    final result = List<Map<String, dynamic>?>.filled(source.length, null);
-    var next = 0, done = 0;
-    Future<void> worker() async {
-      while (true) {
-        final i = next++;
-        if (i >= source.length) return;
-        result[i] = await _details(source[i]);
-        done++;
-        if (mounted) setState(() { _progress = 0.1 + done / source.length * 0.35; _status = 'جاري تجهيز البيانات: $done / ${source.length}'; });
-      }
-    }
-    await Future.wait(List.generate(math.min(4, source.length), (_) => worker()));
-    return result.whereType<Map<String, dynamic>>().toList();
+    return readEmisBatch<Map<String, dynamic>>(
+      count: source.length, concurrency: 4,
+      cancelled: () => !mounted, read: (i) => _details(source[i]),
+      onProgress: (done, total) {
+        if (mounted) setState(() { _progress = 0.1 + done / total * 0.35; _status = 'جاري تجهيز البيانات: $done / $total'; });
+      },
+    );
   }
 
   List<MapEntry<String,List<Map<String,dynamic>>>> _groups(List<Map<String,dynamic>> rows) {

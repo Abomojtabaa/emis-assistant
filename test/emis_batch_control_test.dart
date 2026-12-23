@@ -3,6 +3,25 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/emis_batch_control.dart';
 
 void main() {
+  test('ordered read batch returns full results even when reads finish out of order', () async {
+    final result = await readEmisBatch<int>(count: 4, concurrency: 3,
+      read: (i) async { await Future<void>.delayed(Duration(milliseconds: 4-i)); return i; },
+      cancelled: () => false, onProgress: (_, __) {});
+    expect(result, [0,1,2,3]);
+  });
+  test('read batch does not return partial data after cancellation', () async {
+    var cancelled = false;
+    await expectLater(readEmisBatch<int>(count: 3, concurrency: 1,
+      read: (i) async { cancelled = true; return i; },
+      cancelled: () => cancelled, onProgress: (_, __) {}), throwsStateError);
+  });
+  test('read batch stops scheduling after a failure', () async {
+    final started = <int>[];
+    await expectLater(readEmisBatch<int>(count: 5, concurrency: 1,
+      read: (i) async { started.add(i); throw StateError('read failed'); },
+      cancelled: () => false, onProgress: (_, __) {}), throwsStateError);
+    expect(started, [0]);
+  });
   test('paused batch schedules no work until resumed', () async {
     final control = EmisBatchControl()..pause();
     final seen = <int>[];

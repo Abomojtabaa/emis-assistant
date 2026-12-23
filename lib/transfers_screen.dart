@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 import 'package:http_parser/http_parser.dart';
 
 import 'app_core.dart';
@@ -937,9 +938,10 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
       error = null;
     });
     try {
-      final decoded = await _TransferApi.get(
-        widget.token,
-        '/employee/getemployeesbyentities?page=1&rowsPerPage=1000&sortBy=id&sortOrder=desc&entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=$isTeacher',
+      final decoded = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _TransferApi.headers(widget.token),
+        isTeacher: isTeacher, cancelled: () => !mounted,
+        timeout: const Duration(seconds: 35),
       );
       if (!mounted) return;
       setState(() {

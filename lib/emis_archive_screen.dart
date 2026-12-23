@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'emis_http.dart' as http;
+import 'emis_batch_control.dart';
+import 'emis_roster_requests.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
@@ -109,18 +111,13 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
     if (!mounted || _working) return;
     setState(() { _working = true; _status = 'جاري تحميل السجلات من EMIS...'; });
     try {
-      final uri = _isStudent
-          ? Uri.parse('https://emis.moedu.gov.iq/api/student/getstudents?page=1&rowsPerPage=5000&sortBy=id&sortOrder=desc&entityId=${Uri.encodeQueryComponent(widget.schoolId)}')
-          : Uri.parse('https://emis.moedu.gov.iq/api/employee/getemployeesbyentities?page=1&rowsPerPage=2000&sortBy=id&sortOrder=desc&entityId=${Uri.encodeQueryComponent(widget.schoolId)}&isTeacher=${_isTeacher ? 'true' : 'false'}');
-      final response = await http.get(uri, headers: _headers)
-          .timeout(const Duration(seconds: 30));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('HTTP ${response.statusCode}');
-      }
-      final data = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
-      final list = data is List ? data : (data is Map && data['items'] is List ? data['items'] : const []);
+      final rows = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers,
+        isTeacher: _isStudent ? null : _isTeacher,
+        cancelled: () => !mounted,
+      );
       if (mounted) setState(() {
-        _records = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        _records = rows;
         if (_isStudent) {
           if (_stages.isEmpty) {
             _scope = _StudentArchiveScope.school;
@@ -231,23 +228,16 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadAllDetails(List<Map<String, dynamic>> source, {bool strict = false}) async {
-    final result = List<Map<String, dynamic>?>.filled(source.length, null);
-    var next = 0;
-    var done = 0;
-    Future<void> worker() async {
-      while (true) {
-        final index = next++;
-        if (index >= source.length) return;
-        result[index] = await _loadDetails(source[index], strict: strict);
-        done++;
+    return readEmisBatch<Map<String, dynamic>>(
+      count: source.length, concurrency: 4, cancelled: () => !mounted,
+      read: (index) => _loadDetails(source[index], strict: strict),
+      onProgress: (done, total) {
         if (mounted) setState(() {
-          _progress = 0.08 + (done / math.max(1, source.length)) * 0.42;
-          _status = 'جاري استيراد التفاصيل: $done / ${source.length}';
+          _progress = 0.08 + (done / math.max(1, total)) * 0.42;
+          _status = 'جاري استيراد التفاصيل: $done / $total';
         });
-      }
-    }
-    await Future.wait(List.generate(math.min(4, source.length), (_) => worker()));
-    return result.whereType<Map<String, dynamic>>().toList();
+      },
+    );
   }
 
   String _date(dynamic value) {

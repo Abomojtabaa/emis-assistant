@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
+import 'emis_roster_requests.dart';
 import 'emis_network_image.dart';
 
 import 'emis_options.dart';
@@ -60,49 +61,9 @@ class _StudentSchoolCardScreenState extends State<StudentSchoolCardScreen> {
       });
     }
     try {
-      // EMIS paginates the endpoint even when rowsPerPage is set very high.
-      // Read every page so stage/class selectors and student results are complete.
-      const pageSize = 100;
-      var page = 1;
-      var totalCount = 0;
-      final all = <Map<String, dynamic>>[];
-      do {
-        final uri = Uri.parse('$_base/student/getstudents').replace(
-          queryParameters: {
-            'page': '$page',
-            'rowsPerPage': '$pageSize',
-            'sortBy': 'id',
-            'sortOrder': 'desc',
-            'entityId': widget.schoolId,
-          },
-        );
-        final response = await http
-            .get(uri, headers: _headers)
-            .timeout(const Duration(seconds: 30));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception('تعذر تحميل الطلاب (HTTP ${response.statusCode})');
-        }
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        final data = _unwrap(decoded);
-        if (data is! List) throw Exception('استجابة قائمة الطلاب غير صالحة');
-        all.addAll(EmisOptions.parseList(data));
-        if (decoded is Map && decoded['meta'] is Map) {
-          final meta = decoded['meta'] as Map;
-          totalCount =
-              int.tryParse('${meta['totalCount'] ?? ''}') ?? totalCount;
-          final actualPageSize =
-              int.tryParse('${meta['rowsPerPage'] ?? ''}') ?? pageSize;
-          if (data.isEmpty) break;
-          if (actualPageSize > 0 &&
-              data.length < actualPageSize &&
-              (totalCount == 0 || all.length >= totalCount)) {
-            break;
-          }
-        } else if (data.length < pageSize) {
-          break;
-        }
-        page++;
-      } while (page <= 100 && (totalCount == 0 || all.length < totalCount));
+      final all = await EmisRosterRequests.readAll(
+        schoolId: widget.schoolId, headers: _headers, cancelled: () => !mounted,
+      );
 
       if (!mounted) return;
       setState(() {

@@ -42,17 +42,52 @@ Future<void> runEmisBatch({
 }) async {
   if (count < 0 || concurrency < 1) throw ArgumentError('Invalid batch size');
   var next = 0, done = 0;
+  Object? failure;
+  StackTrace? failureStack;
   Future<void> worker() async {
-    while (!cancelled()) {
+    while (!cancelled() && failure == null) {
       if (control != null &&
           !await control.checkpoint(externalCancel: cancelled)) return;
-      if (cancelled() || next >= count) return;
+      if (cancelled() || failure != null || next >= count) return;
       final index = next++;
-      await task(index);
+      try {
+        await task(index);
+      } catch (error, stack) {
+        failure ??= error;
+        failureStack ??= stack;
+        return;
+      }
       if (cancelled() || (control?.cancelled ?? false)) return;
       onProgress(++done, count);
       if (pace > Duration.zero) await Future<void>.delayed(pace);
     }
   }
   await Future.wait(List.generate(math.min(count, concurrency.clamp(1, 5).toInt()), (_) => worker()));
+  final error = failure;
+  if (error != null) Error.throwWithStackTrace(error, failureStack!);
 }
+
+/// Ordered bounded read-only mapping; never return a partial document.
+Future<List<T>> readEmisBatch<T>({
+  required int count,
+  required Future<T> Function(int index) read,
+  required bool Function() cancelled,
+  required void Function(int completed, int total) onProgress,
+  int concurrency = 3,
+  Duration pace = Duration.zero,
+  EmisBatchControl? control,
+}) async {
+  if (count < 0) throw ArgumentError('Invalid batch size');
+  final values = List<T?>.filled(count, null);
+  final completed = List<bool>.filled(count, false);
+  await runEmisBatch(count: count, task: (index) async {
+    values[index] = await read(index);
+    completed[index] = true;
+  }, cancelled: cancelled, onProgress: onProgress, concurrency: concurrency,
+    pace: pace, control: control);
+  if (cancelled() || (control?.cancelled ?? false) || completed.any((v) => !v)) {
+    throw StateError('لم يكتمل استيراد التفاصيل');
+  }
+  return values.cast<T>();
+}
+
