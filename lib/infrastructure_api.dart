@@ -24,14 +24,16 @@ class InfrastructureApi {
     'Accept':'application/json','Content-Type':'application/json',
     'Cache-Control':'no-cache','Pragma':'no-cache',
   };
-  Future<dynamic> _request(String path,{Map<String,String>? query,InfraRow? body}) async {
+  Future<dynamic> _request(String path,{Map<String,String>? query,InfraRow? body,bool emptyPost=false}) async {
     final uri = Uri.https('emis.moedu.gov.iq','/api/$path',query);
-    final response = body == null ? await _client.get(uri,headers:_headers)
+    final response = emptyPost
+        ? await _client.post(uri,headers:{..._headers}..remove('Content-Type'))
+        : body == null ? await _client.get(uri,headers:_headers)
         : await _client.post(uri,headers:_headers,body:jsonEncode(body));
     final status=response.statusCode;
     if(status<200||status>=300) throw StateError(status==403?'لا توجد صلاحية (403)':
       status==401?'تعذر التحقق من الجلسة (401)':'رفض EMIS الطلب (HTTP $status)');
-    if(body!=null&&response.bodyBytes.isEmpty)return null;
+    if((body!=null||emptyPost)&&response.bodyBytes.isEmpty)return null;
     if(response.bodyBytes.isEmpty)throw const FormatException('استجابة فارغة');
     return jsonDecode(utf8.decode(response.bodyBytes));
   }
@@ -106,6 +108,60 @@ class InfrastructureApi {
       throw StateError('تعذر تأكيد ارتباط البناية بالمدرسة الحالية');
     return r;
   }
+  static const _scopeFields={
+    InfraKind.buildings:'assignedSchoolId',
+    InfraKind.appendices:'ministryEntityId',
+    InfraKind.assets:'schoolId',
+  };
+  static const _detailPaths={
+    InfraKind.buildings:'realestate/getrealestate',
+    InfraKind.appendices:'buildingappendix/getappendix',
+    InfraKind.assets:'asset/getasset',
+  };
+  static const _removePaths={
+    InfraKind.buildings:'realestate/removerealestate',
+    InfraKind.appendices:'buildingappendix/removeappendix',
+    InfraKind.assets:'asset/removeasset',
+  };
+  bool canManage(InfraKind kind,InfraRow row){
+    final scope=_scopeFields[kind];
+    return scope!=null&&id(row['id'])!=null&&id(row[scope])==school&&
+      row['isDisabled']==false&&
+      (kind!=InfraKind.buildings||row['canManage']==true&&row['isSharedFromHost']!=true);
+  }
+  Future<InfraRow> detail(InfraKind kind,int key)async{
+    final path=_detailPaths[kind],scope=_scopeFields[kind];
+    if(path==null||scope==null||key<=0)throw StateError('نوع السجل أو رقمه غير صالح');
+    final row=record(await _request('$path/$key'));
+    if(id(row['id'])!=key||id(row[scope])!=school)
+      throw StateError('تعذر تأكيد ارتباط السجل بالمدرسة الحالية');
+    return row;
+  }
+  Future<InfraRow> _verifyUnchanged(InfraKind kind,InfraRow original)async{
+    final key=id(original['id']);
+    if(key==null||!canManage(kind,original))throw StateError('السجل غير متاح للإدارة');
+    final before=await detail(kind,key);
+    final revision=original['lastUpdateAt'];
+    if(!canManage(kind,before)||revision==null||before['lastUpdateAt']!=revision)
+      throw StateError('تغير السجل أو صلاحية إدارته، أعد تحميله');
+    final fields=kind==InfraKind.buildings?buildingFields:
+        kind==InfraKind.appendices?appendixFields:assetFields;
+    if(fields.any((f)=>jsonEncode(before[f])!=jsonEncode(original[f]))||
+        before['currentStatus']!=original['currentStatus'])
+      throw StateError('تغيرت بيانات السجل، أعد تحميله');
+    return before;
+  }
+  Future<void> remove(InfraKind kind,InfraRow original)async{
+    final before=await _verifyUnchanged(kind,original);
+    final key=id(before['id'])!;
+    await _request(_removePaths[kind]!,query:{'id':'$key'},emptyPost:true);
+    // The HAR confirms removal by fetching the school list again, not by
+    // inferring success from an empty response or attempting another write.
+    final remaining=await list(kind);
+    if(remaining.any((r)=>id(r['id'])==key))
+      throw StateError('قبل EMIS الطلب لكن السجل ما زال ظاهراً، تحقق من القائمة');
+  }
+
   Future<Map<String,List<InfraRow>>> catalogs(InfraKind kind)async{
     final groups=<String,List<InfraRow>>{};
     String endpoint;
@@ -182,30 +238,38 @@ class InfrastructureApi {
       body['CurrentStatus']=v['currentStatus'];body['StatusReason']=null;body['isDisabled']=false;
     }else{
       final key=id(original['id']);if(key==null)throw StateError('رقم البناية غير صالح');
-      final before=await building(key);
-      if(before['canManage']!=true||before['isDisabled']==true||
-          before['lastUpdateAt']!=original['lastUpdateAt']||
-          before['currentStatus']!=original['currentStatus'])
-        throw StateError('تغيرت بيانات البناية أو صلاحيتها، أعد تحميلها');
+      final before=await _verifyUnchanged(InfraKind.buildings,original);
       body['id']=key;body['isDisabled']=before['isDisabled'];
     }
     await _request(original==null?'realestate/addrealestate':'realestate/updaterealestate',body:body);
   }
-  Future<void> addAppendix(InfraRow v)async{
+  Future<void> addAppendix(InfraRow v,{InfraRow? original})async{
     final body=payload(v,appendixFields);
-    body['id']=0;body['ministryEntityId']=school;body['isDisabled']=false;
-    await _request('buildingappendix/addappendix',body:body);
+    body['ministryEntityId']=school;
+    if(original==null){
+      body['id']=0;body['isDisabled']=false;
+    }else{
+      final before=await _verifyUnchanged(InfraKind.appendices,original);
+      body['id']=before['id'];body['isDisabled']=before['isDisabled'];
+    }
+    await _request(original==null?'buildingappendix/addappendix':'buildingappendix/updateappendix',body:body);
   }
-  Future<void> addAsset(InfraRow v)async{
+  Future<void> addAsset(InfraRow v,{InfraRow? original})async{
     if(id(v['quantity'])==null)throw StateError('الكمية غير صالحة');
     final body=payload(v,assetFields);
     body['schoolId']=school;body['isDisabled']=false;
+    if(original!=null){
+      final before=await _verifyUnchanged(InfraKind.assets,original);
+      body['id']=before['id'];body['isDisabled']=before['isDisabled'];
+      // Existing status is preserved; updateasset has no currentStatus field.
+      body.remove('currentStatus');
+    }
     if(body['ownershipType']==1){
       final key=id(body['realEstateId']);if(key==null)throw StateError('اختر البناية');
       final b=await building(key);
       if(b['canManage']!=true||b['isDisabled']==true)throw StateError('البناية غير متاحة للإدارة');
     }else if(body['ownershipType']==2){body['realEstateId']=null;}
     else{throw StateError('عائدية الأصل غير صالحة');}
-    await _request('asset/addasset',body:body);
+    await _request(original==null?'asset/addasset':'asset/updateasset',body:body);
   }
 }

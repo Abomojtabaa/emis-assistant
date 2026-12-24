@@ -104,6 +104,11 @@ class _InfraListState extends State<_InfraList>{
           if(landId!=null)land=await api.land(landId);
         }
       }
+      if(!_building&&selected!=null){
+        original=await api.detail(widget.kind,InfrastructureApi.id(selected['id'])!);
+        if(!api.canManage(widget.kind,original))
+          throw StateError('لا تتوفر صلاحية تعديل السجل');
+      }
       if(widget.kind==InfraKind.assets){
         final buildings=await api.list(InfraKind.buildings);
         options['realEstateId']=[
@@ -130,9 +135,39 @@ class _InfraListState extends State<_InfraList>{
         final key=InfrastructureApi.id(detail['infrastructureLandId']);
         if(key!=null)land=await api.land(key);
       }
+      if(!_building&&widget.kind!=InfraKind.hostings&&api.canManage(widget.kind,row)){
+        detail=await api.detail(widget.kind,InfrastructureApi.id(row['id'])!);
+      }
       if(!mounted)return;
       await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>_Details(
         kind:widget.kind,data:detail,land:land)));
+    }catch(e){_message(_error(e));}
+    finally{if(mounted)setState(()=>_opening=false);}
+  }
+  Future<void> _remove(InfraRow row)async{
+    if(_opening||_busy||!api.canManage(widget.kind,row))return;
+    setState(()=>_opening=true);
+    try{
+      final original=await api.detail(widget.kind,InfrastructureApi.id(row['id'])!);
+      if(!api.canManage(widget.kind,original))throw StateError('لا تتوفر صلاحية حذف السجل');
+      if(!mounted)return;
+      final confirmed=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+        title:const Text('تأكيد الحذف'),
+        content:Text('هل تريد حذف السجل «${_title(original)}» من EMIS؟ لا يمكن التراجع عن هذه العملية من التطبيق.'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),
+          FilledButton(style:FilledButton.styleFrom(backgroundColor:Theme.of(c).colorScheme.error,
+            foregroundColor:Theme.of(c).colorScheme.onError),
+            onPressed:()=>Navigator.pop(c,true),child:const Text('حذف')),
+        ]));
+      if(confirmed!=true||!mounted)return;
+      try{
+        await api.remove(widget.kind,original);
+        _message('تم حذف السجل والتحقق من اختفائه من قائمة EMIS.');
+      }catch(e){
+        _message('${_error(e)}؛ تحقق من القائمة قبل إعادة المحاولة.');
+      }
+      if(mounted)await _load();
     }catch(e){_message(_error(e));}
     finally{if(mounted)setState(()=>_opening=false);}
   }
@@ -186,10 +221,17 @@ class _InfraListState extends State<_InfraList>{
                 leading:Icon(_icons[widget.kind],color:_colors[widget.kind]),
                 title:Text(_title(r)),subtitle:Text(_subtitle(r)),
                 onTap:_opening?null:()=>_detail(r),
-                trailing:_building&&r['canManage']==true&&r['isDisabled']!=true&&
-                    InfrastructureApi.id(r['assignedSchoolId'])==api.school?
-                  IconButton(icon:const Icon(Icons.edit_rounded),tooltip:'تعديل البناية',
-                    onPressed:_opening?null:()=>_edit(r)):const Icon(Icons.chevron_left_rounded),
+                trailing:api.canManage(widget.kind,r)?
+                  PopupMenuButton<String>(enabled:!_opening&&!_busy,
+                    tooltip:'إجراءات السجل',
+                    onSelected:(action){if(action=='edit'){_edit(r);}else if(action=='delete'){_remove(r);}},
+                    itemBuilder:(c)=>[
+                      const PopupMenuItem(value:'edit',child:ListTile(
+                        leading:Icon(Icons.edit_rounded),title:Text('تعديل'))),
+                      PopupMenuItem(value:'delete',child:ListTile(
+                        leading:Icon(Icons.delete_outline_rounded,color:Theme.of(c).colorScheme.error),
+                        title:Text('حذف',style:TextStyle(color:Theme.of(c).colorScheme.error)))),
+                    ]):const Icon(Icons.chevron_left_rounded),
               )),
             ]))),
         ]),
@@ -267,11 +309,12 @@ const _appendixFields=[
   _Field('canteenPlaceType','نوع موقع الحانوت',kind:'choice',option:'canteenplacetype'),
   _Field('committeeHeadName','اسم رئيس اللجنة'),_Field('committeeMembers','أعضاء اللجنة',kind:'memo'),
   _Field('investorName','اسم المستثمر'),
-  _Field('hasGames','توجد ألعاب',kind:'choice',option:'hasgames'),
+  _Field('hasGames','توجد ألعاب',kind:'yesno'),
   _Field('notes','الملاحظات',kind:'memo'),
 ];
 const _assetFields=[
   _Field('name','اسم الأصل',kind:'choice',required:true),
+  _Field('serialNumber','الرقم التسلسلي'),
   _Field('quantity','الكمية',kind:'positive',required:true),
   _Field('assetType','نوع الأصل',kind:'choice',required:true),
   _Field('ownershipType','عائدية الأصل',kind:'choice',required:true),
@@ -498,10 +541,13 @@ class _EditorState extends State<_Editor>{
         v['constructionDate']=_s(v['constructionDate']).substring(0,10);
     }else if(widget.kind==InfraKind.appendices){
       v={for(final k in InfrastructureApi.appendixFields)k:null,
-        'id':0,'ministryEntityId':school,'isDisabled':false};
+        'id':0,'ministryEntityId':school,'isDisabled':false,...?widget.original};
     }else{
       v={for(final k in InfrastructureApi.assetFields)k:null,'schoolId':school,
-        'quantity':1,'serialNumber':'','ownershipType':2,'isDisabled':false};
+        'quantity':1,'serialNumber':'','ownershipType':2,'isDisabled':false,...?widget.original};
+      for(final field in ['purchaseDate','serviceStartDate','entryVoucherDate','exitVoucherDate']){
+        if(v[field] is String&&_s(v[field]).length>10)v[field]=_s(v[field]).substring(0,10);
+      }
       options['ownershipType']=_opts({1:'عائد للبناية',2:'عائد للمدرسة'});
       options['wing']=_opts({1:'الجناح الإداري',2:'الجناح الدراسي'});
     }
@@ -513,12 +559,21 @@ class _EditorState extends State<_Editor>{
     }
     if(widget.kind==InfraKind.appendices){
       final t=v['appendixType'];
+      if(f.key=='roomPlace')return const {'مختبر','قاعة','مكتبة','ورشة'}.contains(t);
+      if(f.key=='name')return !const {'مختبر','مكتبة','حانوت'}.contains(t);
+      if(f.key=='area')return const {'ساحة مدرسية','ساحة خضراء','ساحة رياضية','استوديو'}.contains(t)
+        ||(editing&&widget.original?['appendixType']==t&&widget.original?['area']!=null);
+      if(f.key=='capacity')return const {'قاعة','مسرح','مختبر','ورشة','مكتبة'}.contains(t)
+        ||(editing&&widget.original?['appendixType']==t&&widget.original?['capacity']!=null);
       if(f.key=='labType')return t=='مختبر';
       if(const {'libraryType','booksCount'}.contains(f.key))return t=='مكتبة';
       if(const {'canteenPlaceType','committeeHeadName','committeeMembers','investorName'}.contains(f.key))return t=='حانوت';
       if(f.key=='hasGames')return t=='حديقة ألعاب';
     }
-    if(widget.kind==InfraKind.assets&&f.key=='realEstateId')return v['ownershipType']==1;
+    if(widget.kind==InfraKind.assets){
+      if(f.key=='realEstateId')return v['ownershipType']==1;
+      if(f.key=='currentStatus')return !editing;
+    }
     return true;
   }
   void _applyLand(InfraRow r){
@@ -555,6 +610,24 @@ class _EditorState extends State<_Editor>{
     }catch(e){if(mounted)setState(()=>_failure=_error(e));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
+  bool get _responsibleVisible=>widget.kind==InfraKind.appendices&&
+    !const {'ساحة مدرسية','ساحة خضراء','ساحة رياضية','استوديو'}.contains(v['appendixType']);
+  void _change(String key,dynamic value){
+    setState((){
+      if(v[key]!=value){
+        if(widget.kind==InfraKind.appendices&&const {'appendixType','roomPlace'}.contains(key))
+          v['roomId']=null;
+        if(widget.kind==InfraKind.assets&&const {'ownershipType','realEstateId','wing'}.contains(key))
+          v['roomId']=null;
+        if(widget.kind==InfraKind.assets&&key=='ownershipType')v['realEstateId']=null;
+      }
+      v[key]=value;
+      if(widget.kind==InfraKind.appendices&&key=='appendixType'){
+        for(final field in _appendixFields)if(!_visible(field))v[field.key]=null;
+        if(!_responsibleVisible){v['responsibleEmployeeId']=null;v['responsibleName']=null;}
+      }
+    });
+  }
   Future<void> _employee()async{
     final r=await showDialog<InfraRow>(context:context,builder:(_)=>_Lookup(
       title:'البحث عن الموظف المسؤول',search:widget.api.employeeSearch));
@@ -587,8 +660,10 @@ class _EditorState extends State<_Editor>{
         await widget.api.saveBuilding(v,original:widget.original);
       }else if(widget.kind==InfraKind.appendices){
         for(final f in _appendixFields)if(!_visible(f))v[f.key]=null;
-        await widget.api.addAppendix(v);
-      }else{await widget.api.addAsset(v);}
+        if(v['roomPlace']==null)v['roomId']=null;
+        if(!_responsibleVisible){v['responsibleEmployeeId']=null;v['responsibleName']=null;}
+        await widget.api.addAppendix(v,original:widget.original);
+      }else{await widget.api.addAsset(v,original:widget.original);}
       if(!mounted)return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('قبل EMIS الطلب. ستعاد قراءة القائمة.')));
       setState(()=>_saving=false);Navigator.pop(context,true);
@@ -622,8 +697,9 @@ class _EditorState extends State<_Editor>{
           ]),
           EmisSection(title:'بيانات السجل',icon:_icons[widget.kind]!,children:[
             AbsorbPointer(absorbing:disabled,child:_Fields(fields:fields,values:v,options:options,
-              change:(k,x)=>setState(()=>v[k]=x))),
-            if(widget.kind==InfraKind.appendices)...[
+              change:_change)),
+            if(editing&&widget.kind==InfraKind.assets)Text('الحالة الحالية: '+_d(widget.original?['currentStatusName'])),
+            if(_responsibleVisible)...[
               Text('الموظف المسؤول: ${_d(v['responsibleName'])}'),
               OutlinedButton.icon(onPressed:disabled?null:_employee,
                 icon:const Icon(Icons.person_search),label:const Text('اختيار الموظف المسؤول')),
