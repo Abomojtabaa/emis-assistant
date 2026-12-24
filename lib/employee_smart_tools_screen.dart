@@ -1,3 +1,4 @@
+import 'staff_accounts_screen.dart';
 import 'staff_quick_dates_screen.dart';
 import 'dart:math' as math;
 
@@ -275,6 +276,19 @@ class _EmployeeSmartToolsScreenState extends State<EmployeeSmartToolsScreen>
                     children: [
                       _buildTopHeader(isDark),
                       const SizedBox(height: 16),
+                      _toolCard(
+                        context,
+                        title: 'إدارة حسابات الموظفين',
+                        subtitle: 'إنشاء حساب دخول وعرض حالة الحساب المرتبط من EMIS.',
+                        icon: Icons.manage_accounts_rounded,
+                        accentColor: goldNeon,
+                        isDark: isDark,
+                        onTap: () => Navigator.push(context, MaterialPageRoute(
+                          builder: (_) => StaffAccountsScreen(token: widget.token,
+                            schoolId: widget.schoolId, isTeacher: false),
+                        )),
+                      ),
+                      const SizedBox(height: 14),
                       _toolCard(
                         context,
                         title: 'التعديل السريع لتاريخ أول تعيين',
