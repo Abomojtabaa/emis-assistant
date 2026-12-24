@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'student_management_screen.dart';
 import 'classroom_management_screen.dart';
+import 'infrastructure_screen.dart';
 import 'student_school_card_screen.dart';
 import 'teachers_list_screen.dart';
 import 'employees_list_screen.dart';
@@ -682,6 +683,30 @@ class _DashboardScreenState extends State<DashboardScreen>
                                       ),
                                     ),
                                   ),
+                                  if (!_isTeacherAccount)
+                                    SizedBox(
+                                      width: cardWidth,
+                                      height: cardHeight,
+                                      child: _AnimatedServiceCard(
+                                        title: 'البنى التحتية',
+                                        icon: Icons.apartment_rounded,
+                                        accentColor: const Color(0xFF0284C7),
+                                        secondaryColor: emeraldNeon,
+                                        isDark: isDark,
+                                        animation: _ambientController,
+                                        effectType: _IconEffectType.orbitalSwirl,
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => InfrastructureScreen(
+                                              token: widget.token,
+                                              schoolId: widget.schoolId,
+                                              schoolName: widget.schoolName,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   if (!_isTeacherAccount)
                                     SizedBox(
                                     width: cardWidth,
