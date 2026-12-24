@@ -64,6 +64,23 @@ void main(){
     expect(e.move(original,'b:0',2),{'a:0':0,'b:0':2,'c:0':2});
     expect(original['b:0'],1);
   });
+  test('teacher daily cap and shared laboratory collision are hard constraints',(){
+    final p=TimetableProblem(days:const ['أ','ب'],periods:4,
+      assignments:[row('a','1','t',2),row('b','2','u',2)],
+      teacherDailyLimits:const {'t':1},resources:const {'a':'lab','b':'lab'});
+    final engine=TimetableEngine(p);
+    expect(engine.validate({'a:0':0,'a:1':1,'b:0':4,'b:1':5}),isNotEmpty);
+    expect(engine.validate({'a:0':0,'a:1':4,'b:0':0,'b:1':5}),isNotEmpty);
+    expect(engine.validate({'a:0':0,'a:1':4,'b:0':1,'b:1':5}),isEmpty);
+    expect(engine.preflight(),isEmpty);
+    final r=engine.solve(TimetableStrategy.greedy,milliseconds:1000);
+    expect(engine.validate(r.placements),isEmpty);
+  });
+  test('impossible daily teacher limit is detected in preflight',(){
+    final p=TimetableProblem(days:const ['أ','ب'],periods:4,
+      assignments:[row('a','1','t',3)],teacherDailyLimits:const {'t':1});
+    expect(TimetableEngine(p).preflight(),isNotEmpty);
+  });
   test('model round trip retains constraints and stable IDs',(){
     final p=TimetableProblem(days:const ['أ','ب'],periods:3,
       assignments:[row('a','1','t',2)],fixed:const {'a:1':3},blocked:const {'t':[1]});

@@ -64,7 +64,10 @@ class _TimetableScreenState extends State<TimetableScreen>{
   Map<String,String> _rooms={},_teachers={};
   Map<String,Map<String,String>> _subjects={};
   Map<String,List<int>> _blocked={};
-  Map<String,int> _fixed={},_placed={};
+  Map<String,int> _fixed={},_placed={},_teacherLimits={};
+  Map<String,String> _resources={};
+  Set<String> _preferEarly={};
+  int _preferredConsecutive=4;
   final List<Map<String,int>> _undo=[],_redo=[];
   List<Map<String,dynamic>> _archives=[];
   Isolate? _isolate;
@@ -74,7 +77,9 @@ class _TimetableScreenState extends State<TimetableScreen>{
   Future<void> _saveQueue=Future<void>.value();
   TimetableProblem get _problem=>TimetableProblem(days:List.of(_days),periods:_periods,
     assignments:List.of(_rows),maxSubjectPerDay:_maxDaily,blockLate:_late,
-    blocked:_blocked.map((k,v)=>MapEntry(k,List.of(v))),fixed:Map.of(_fixed));
+    blocked:_blocked.map((k,v)=>MapEntry(k,List.of(v))),fixed:Map.of(_fixed),
+    teacherDailyLimits:Map.of(_teacherLimits),resources:Map.of(_resources),
+    preferEarlySubjects:Set.of(_preferEarly),maxPreferredConsecutive:_preferredConsecutive);
   bool get _locked=>_busy||_generating||_loading;
 
   String? get _scope{
@@ -127,6 +132,8 @@ class _TimetableScreenState extends State<TimetableScreen>{
     }
     _days=p.days;_periods=p.periods;_maxDaily=p.maxSubjectPerDay;_late=p.blockLate;
     _rows=p.assignments;_blocked=p.blocked;_fixed=p.fixed;
+    _teacherLimits=p.teacherDailyLimits;_resources=p.resources;
+    _preferEarly=p.preferEarlySubjects;_preferredConsecutive=p.maxPreferredConsecutive;
     _rooms=rooms;_teachers=teachers;_subjects=subjects;_placed=placed;
     _year=raw['year'] as String;_principal=raw['principal'] as String? ?? '';
     _strategy=TimetableStrategy.values[(raw['strategy'] as int? ?? 9).clamp(0,9).toInt()];
@@ -260,7 +267,8 @@ class _TimetableScreenState extends State<TimetableScreen>{
       if(!mounted)return;
       _change((){
         _rooms=roomNames;_teachers=names;_subjects=subjects;_rows=assignments;
-        _blocked={};_fixed={};_principal=principal;
+        _blocked={};_fixed={};_teacherLimits={};_resources={};_preferEarly={};
+        _room=null;_teacher=null;_principal=principal;
         if(years.length==1)_year=years.first;
         _notice='تم استيراد ${roomNames.length} شعبة و${names.length} مدرساً. أكمل النصاب الأسبوعي (صفر يعني غير محدد).';
       });
@@ -306,6 +314,7 @@ class _TimetableScreenState extends State<TimetableScreen>{
       if(existing!=null){
         _rows.removeWhere((a)=>a.id==existing.id);
         _fixed.removeWhere((k,v)=>k.startsWith('${existing.id}:'));
+        if(existing.id!=id)_resources.remove(existing.id);
       }
       _rows.add(TimetableAssignment(id:id,roomId:room,room:_rooms[room]!,
         teacherId:teacher,teacher:_teachers[teacher]!,subjectId:subject,subject:name,hours:n));
@@ -366,8 +375,9 @@ class _TimetableScreenState extends State<TimetableScreen>{
         final removed=_rows.where(affected).map((a)=>a.id).toSet();
         _fixed.removeWhere((k,v)=>removed.any((a)=>k.startsWith('$a:')));
         _rows.removeWhere(affected);
+        _resources.removeWhere((k,v)=>removed.contains(k));
         if(kind=='room'){_rooms.remove(id);_subjects.remove(id);if(_room==id)_room=null;}
-        else if(kind=='teacher'){_teachers.remove(id);_blocked.remove(id);if(_teacher==id)_teacher=null;}
+        else if(kind=='teacher'){_teachers.remove(id);_blocked.remove(id);_teacherLimits.remove(id);if(_teacher==id)_teacher=null;}
         else{_subjects[id]?.remove(parts[2]);}
       });
     }else{
@@ -412,7 +422,7 @@ class _TimetableScreenState extends State<TimetableScreen>{
     if(!mounted)return;
     _change((){
       _days=days;_periods=periods;_maxDaily=maxDaily;_year=year.trim();_principal=principal.trim();_late=late;
-      if(changed){_blocked={};_fixed={};}
+      if(changed){_blocked={};_fixed={};_teacherLimits.removeWhere((k,v)=>v>periods);}
     },invalidate:changed||maxDaily!=_maxDaily||late!=_late);
   }
 
@@ -420,12 +430,15 @@ class _TimetableScreenState extends State<TimetableScreen>{
     if(_teachers.isEmpty){_message('لا يوجد مدرسون');return;}
     var teacher=_teachers.keys.first;
     var selected=(_blocked[teacher]??[]).toSet();
+    var limit='${_teacherLimits[teacher]??_periods}';
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>AlertDialog(
       title:const Text('الأوقات الممنوعة للمدرس'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(isExpanded:true,value:teacher,
           items:[for(final e in _teachers.entries)DropdownMenuItem(value:e.key,child:Text(e.value,overflow:TextOverflow.ellipsis))],
-          onChanged:(v){if(v!=null)update((){teacher=v;selected=(_blocked[v]??[]).toSet();});}),
+          onChanged:(v){if(v!=null)update((){teacher=v;selected=(_blocked[v]??[]).toSet();limit='${_teacherLimits[v]??_periods}';});}),
+        TextFormField(key:ValueKey(teacher),initialValue:limit,keyboardType:TextInputType.number,
+          decoration:const InputDecoration(labelText:'أقصى عدد حصص يومياً'),onChanged:(v)=>limit=v),
         for(var d=0;d<_days.length;d++)...[
           CheckboxListTile(title:Text(_days[d]),value:List.generate(_periods,(p)=>d*_periods+p).every(selected.contains),
             onChanged:(v)=>update((){for(var p=0;p<_periods;p++){final s=d*_periods+p;if(v==true){selected.add(s);}else{selected.remove(s);}}})),
@@ -435,7 +448,48 @@ class _TimetableScreenState extends State<TimetableScreen>{
       ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('إلغاء')),
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حفظ'))])));
     if(ok!=true||!mounted)return;
-    _change((){if(selected.isEmpty){_blocked.remove(teacher);}else{_blocked[teacher]=selected.toList()..sort();}});
+    final daily=int.tryParse(limit);
+    if(daily==null||daily<1||daily>_periods){_message('الحد اليومي غير صالح');return;}
+    _change((){if(selected.isEmpty){_blocked.remove(teacher);}else{_blocked[teacher]=selected.toList()..sort();}
+      if(daily==_periods){_teacherLimits.remove(teacher);}else{_teacherLimits[teacher]=daily;}});
+  }
+
+  Future<void> _resource()async{
+    if(_rows.isEmpty){_message('أضف توزيعاً أولاً');return;}
+    var selected=_rows.first.id;
+    var name=_resources[selected]??'';
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>AlertDialog(
+      title:const Text('تعيين مرفق مشترك'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('استخدم الاسم نفسه للمختبر أو القاعة في جميع التوزيعات التي تحتاج إليها. لا يسمح بتزامن حصتين في المرفق نفسه.'),
+        DropdownButtonFormField<String>(isExpanded:true,value:selected,
+          items:[for(final a in _rows)DropdownMenuItem(value:a.id,child:Text('${a.room} / ${a.subject}',overflow:TextOverflow.ellipsis))],
+          onChanged:(v){if(v!=null)update((){selected=v;name=_resources[v]??'';});}),
+        TextFormField(key:ValueKey(selected),initialValue:name,
+          decoration:const InputDecoration(labelText:'اسم المرفق (فارغ لإلغاء القيد)'),onChanged:(v)=>name=v),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حفظ'))])));
+    if(ok!=true||!mounted)return;
+    _change((){final n=name.trim();if(n.isEmpty){_resources.remove(selected);}else{_resources[selected]=n;}});
+  }
+  Future<void> _preferences()async{
+    final subjects=<String,String>{for(final catalog in _subjects.values)...catalog};
+    var selected=Set<String>.of(_preferEarly),consecutive='$_preferredConsecutive';
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,update)=>AlertDialog(
+      title:const Text('تفضيلات التحسين (غير إلزامية)'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('تفضيل المواد الآتية في الدروس الأولى دون تجاوز القيود الإلزامية:'),
+        for(final e in subjects.entries)CheckboxListTile(value:selected.contains(e.key),title:Text(e.value),
+          onChanged:(v)=>update((){if(v==true){selected.add(e.key);}else{selected.remove(e.key);}})),
+        TextFormField(initialValue:consecutive,keyboardType:TextInputType.number,
+          decoration:const InputDecoration(labelText:'الحد المفضل للحصص المتتالية للمدرس'),
+          onChanged:(v)=>consecutive=v),
+      ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حفظ'))])));
+    if(ok!=true||!mounted)return;
+    final max=int.tryParse(consecutive);
+    if(max==null||max<1||max>12){_message('الحد المفضل غير صالح');return;}
+    _change((){_preferEarly=selected;_preferredConsecutive=max;},invalidate:false);
   }
 
   String _slot(int s)=>'${_days[s~/_periods]} — الدرس ${s%_periods+1}';
@@ -457,7 +511,9 @@ class _TimetableScreenState extends State<TimetableScreen>{
     if(ok!=true||!mounted)return;
     final fixed=Map<String,int>.of(_fixed)..[event]=slot;
     final p=TimetableProblem(days:_days,periods:_periods,assignments:_rows,
-      maxSubjectPerDay:_maxDaily,blockLate:_late,blocked:_blocked,fixed:fixed);
+      maxSubjectPerDay:_maxDaily,blockLate:_late,blocked:_blocked,fixed:fixed,
+      teacherDailyLimits:_teacherLimits,resources:_resources,preferEarlySubjects:_preferEarly,
+      maxPreferredConsecutive:_preferredConsecutive);
     if(TimetableEngine(p).validate(fixed,complete:false).isNotEmpty){_message('يتعارض التثبيت مع القيود الحالية');return;}
     _change(()=>_fixed=fixed);
   }
@@ -574,7 +630,8 @@ class _TimetableScreenState extends State<TimetableScreen>{
       [for(var s=0;s<_problem.slots;s++)[_slot(s),for(final id in _rooms.keys)roomCell(id,s)]]);
   }
   Future<void> _export()async{
-    if(TimetableEngine(_problem).validate(_placed).isNotEmpty||_problem.events.isEmpty){
+    final engine=TimetableEngine(_problem);
+    if(engine.preflight().isNotEmpty||engine.validate(_placed).isNotEmpty||_problem.events.isEmpty){
       _message('لا يمكن اعتماد أو تصدير جدول ناقص أو متعارض');return;
     }
     var mode=_view,format='Excel',logo=_logo,border=_border,font=_fontSize;
@@ -699,7 +756,7 @@ class _TimetableScreenState extends State<TimetableScreen>{
                   onTap:_locked?null:()=>_editAssignment(a),
                   trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:_locked?null:()async{
                     if(await _confirm('حذف توزيع محلي','لن يتغير توزيع المدرس في EMIS.')&&mounted){
-                      _change((){_rows.removeWhere((r)=>r.id==a.id);_fixed.removeWhere((k,v)=>k.startsWith('${a.id}:'));});
+                      _change((){_rows.removeWhere((r)=>r.id==a.id);_fixed.removeWhere((k,v)=>k.startsWith('${a.id}:'));_resources.remove(a.id);});
                     }
                   })),
               ]),
@@ -709,7 +766,15 @@ class _TimetableScreenState extends State<TimetableScreen>{
             Wrap(spacing:6,runSpacing:6,children:[
               _button('منع أيام أو حصص مدرس',Icons.block,_blockTeacher),
               _button('تثبيت حصة إجبارية',Icons.lock_outline,_force),
+              _button('المختبرات والمرافق المشتركة',Icons.meeting_room,_resource),
+              _button('تفضيلات جودة الجدول',Icons.tune,_preferences),
             ]),
+            for(final e in _teacherLimits.entries)ListTile(title:Text(_teachers[e.key]??e.key),
+              subtitle:Text('الحد اليومي: ${e.value} حصص'),trailing:IconButton(icon:const Icon(Icons.delete_outline),
+                onPressed:_locked?null:()=>_change(()=>_teacherLimits.remove(e.key)))),
+            for(final e in _resources.entries)ListTile(title:Text(e.value),
+              subtitle:Text(_rows.where((a)=>a.id==e.key).map((a)=>'${a.room} / ${a.subject}').join()),
+              trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:_locked?null:()=>_change(()=>_resources.remove(e.key)))),
             for(final e in _blocked.entries)ListTile(title:Text(_teachers[e.key]??e.key),
               subtitle:Text('${e.value.length} وقت ممنوع'),
               trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:_locked?null:()=>_change(()=>_blocked.remove(e.key)))),

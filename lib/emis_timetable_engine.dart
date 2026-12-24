@@ -28,9 +28,14 @@ class TimetableProblem {
   final List<TimetableAssignment> assignments;
   final Map<String,List<int>> blocked;
   final Map<String,int> fixed;
+  final Map<String,int> teacherDailyLimits;
+  final Map<String,String> resources;
+  final Set<String> preferEarlySubjects;
+  final int maxPreferredConsecutive;
   const TimetableProblem({required this.days, required this.periods,
     required this.assignments, this.maxSubjectPerDay=2, this.blockLate=true,
-    this.blocked=const {},this.fixed=const {}});
+    this.blocked=const {},this.fixed=const {},this.teacherDailyLimits=const {},
+    this.resources=const {},this.preferEarlySubjects=const {},this.maxPreferredConsecutive=4});
   int get slots=>days.length*periods;
   Map<String,TimetableAssignment> get events=>{
     for(final a in assignments)
@@ -39,14 +44,20 @@ class TimetableProblem {
   Map<String,dynamic> toJson()=>{'days':days,'periods':periods,
     'maxSubjectPerDay':maxSubjectPerDay,'blockLate':blockLate,
     'assignments':assignments.map((a)=>a.toJson()).toList(),
-    'blocked':blocked,'fixed':fixed};
+    'blocked':blocked,'fixed':fixed,'teacherDailyLimits':teacherDailyLimits,
+    'resources':resources,'preferEarlySubjects':preferEarlySubjects.toList(),
+    'maxPreferredConsecutive':maxPreferredConsecutive};
   factory TimetableProblem.fromJson(Map raw)=>TimetableProblem(
     days:List<String>.from(raw['days'] as List),periods:raw['periods'] as int,
     assignments:(raw['assignments'] as List).map((a)=>TimetableAssignment.fromJson(a as Map)).toList(),
     maxSubjectPerDay:raw['maxSubjectPerDay'] as int? ?? 2,
     blockLate:raw['blockLate'] as bool? ?? true,
     blocked:(raw['blocked'] as Map? ?? {}).map((k,v)=>MapEntry(k as String,List<int>.from(v as List))),
-    fixed:Map<String,int>.from(raw['fixed'] as Map? ?? {}));
+    fixed:Map<String,int>.from(raw['fixed'] as Map? ?? {}),
+    teacherDailyLimits:Map<String,int>.from(raw['teacherDailyLimits'] as Map? ?? {}),
+    resources:Map<String,String>.from(raw['resources'] as Map? ?? {}),
+    preferEarlySubjects:Set<String>.from(raw['preferEarlySubjects'] as List? ?? []),
+    maxPreferredConsecutive:raw['maxPreferredConsecutive'] as int? ?? 4);
 }
 
 enum TimetableStrategy { greedy, backtracking, tabu, annealing, genetic,
@@ -85,16 +96,19 @@ class TimetableEngine {
     if(a==null || slot<0 || slot>=problem.slots ||
         (problem.fixed.containsKey(id)&&problem.fixed[id]!=slot)) return false;
     if((problem.blocked[a.teacherId]??const <int>[]).contains(slot)||_late(a,slot)) return false;
-    var same=0;
+    var same=0,teacherDaily=0;
+    final resource=problem.resources[a.id];
     for(final e in placed.entries){
       if(e.key==id) continue;
       final other=events[e.key];
       if(other==null) return false;
-      if(e.value==slot && (other.roomId==a.roomId||other.teacherId==a.teacherId)) return false;
+      if(e.value==slot && (other.roomId==a.roomId||other.teacherId==a.teacherId||
+          (resource!=null&&resource.isNotEmpty&&problem.resources[other.id]==resource))) return false;
+      if(other.teacherId==a.teacherId&&e.value~/problem.periods==slot~/problem.periods) teacherDaily++;
       if(other.roomId==a.roomId && other.subjectId==a.subjectId &&
           e.value~/problem.periods==slot~/problem.periods) same++;
     }
-    return same<problem.maxSubjectPerDay;
+    return same<problem.maxSubjectPerDay&&teacherDaily<(problem.teacherDailyLimits[a.teacherId]??problem.periods);
   }
 
   /// Independent full validation, not just the generator's search score.
@@ -127,6 +141,9 @@ class TimetableEngine {
     final ids=<String>{};
     final rooms=<String,int>{}, teachers=<String,int>{}, subjects=<String,int>{};
     final roomNames=<String,String>{}, teacherNames=<String,String>{};
+    final resourceLoads=<String,int>{};
+    if(problem.teacherDailyLimits.values.any((n)=>n<1||n>problem.periods)||
+        problem.maxPreferredConsecutive<1) errors.add('حد الحصص اليومية أو المتتالية غير صالح');
     for(final a in problem.assignments){
       if(!ids.add(a.id)||a.roomId.isEmpty||a.teacherId.isEmpty||
           a.subjectId.isEmpty||a.hours<1||a.hours>problem.slots){
@@ -134,6 +151,8 @@ class TimetableEngine {
         continue;
       }
       roomNames[a.roomId]=a.room; teacherNames[a.teacherId]=a.teacher;
+      final resource=problem.resources[a.id];
+      if(resource!=null&&resource.isNotEmpty) resourceLoads.update(resource,(n)=>n+a.hours,ifAbsent:()=>a.hours);
       rooms.update(a.roomId,(n)=>n+a.hours,ifAbsent:()=>a.hours);
       teachers.update(a.teacherId,(n)=>n+a.hours,ifAbsent:()=>a.hours);
       final key='${a.roomId}|${a.subjectId}';
@@ -149,8 +168,17 @@ class TimetableEngine {
       if(e.value>problem.slots) errors.add('${roomNames[e.key]}: مطلوب ${e.value} والمتاح ${problem.slots}');
     }
     for(final e in teachers.entries){
-      final blocked=(problem.blocked[e.key]??const <int>[]).where((s)=>s>=0&&s<problem.slots).toSet().length;
-      if(e.value>problem.slots-blocked) errors.add('${teacherNames[e.key]}: النصاب يتجاوز الأوقات المتاحة');
+      final blocked=(problem.blocked[e.key]??const <int>[]).where((s)=>s>=0&&s<problem.slots).toSet();
+      final limit=problem.teacherDailyLimits[e.key]??problem.periods;
+      var available=0;
+      for(var d=0;d<problem.days.length;d++){
+        final free=problem.periods-blocked.where((s)=>s~/problem.periods==d).length;
+        available+=min(limit,free);
+      }
+      if(e.value>available) errors.add('${teacherNames[e.key]}: النصاب يتجاوز الأوقات المتاحة');
+    }
+    for(final e in resourceLoads.entries){
+      if(e.value>problem.slots) errors.add('المرفق المشترك ${e.key}: مطلوب ${e.value} والمتاح ${problem.slots}');
     }
     if(errors.isNotEmpty) return errors;
     errors.addAll(validate(problem.fixed,complete:false));
@@ -165,12 +193,20 @@ class TimetableEngine {
       final day=e.value~/problem.periods, p=e.value%problem.periods;
       teacherDays.putIfAbsent('${a.teacherId}|$day',()=>[]).add(p);
       roomDays.putIfAbsent('${a.roomId}|$day',()=>[]).add(p);
+      if(problem.preferEarlySubjects.contains(a.subjectId)) cost+=p*2;
       subjectDays.update('${a.roomId}|${a.subjectId}|$day',(n)=>n+1,ifAbsent:()=>1);
     }
     for(final group in [teacherDays,roomDays]){
       for(final list in group.values){
         list.sort();
         cost+=(list.last-list.first+1-list.length)*(identical(group,teacherDays)?3:5);
+        if(identical(group,teacherDays)){
+          var streak=1;
+          for(var i=1;i<list.length;i++){
+            streak=list[i]==list[i-1]+1?streak+1:1;
+            if(streak>problem.maxPreferredConsecutive) cost+=3;
+          }
+        }
       }
     }
     for(final n in subjectDays.values){if(n>1) cost+=(n-1)*4;}
@@ -184,6 +220,7 @@ class TimetableEngine {
     int cost(int slot){
       final day=slot~/problem.periods;
       var n=slot%problem.periods;
+      if(problem.preferEarlySubjects.contains(a.subjectId)) n+=(slot%problem.periods)*4;
       for(final e in placed.entries){
         final other=events[e.key]!;
         if(e.value~/problem.periods!=day) continue;
@@ -216,12 +253,14 @@ class TimetableEngine {
     return placed;
   }
 
-  Map<String,int> _destroy(Map<String,int> source,Random random,int count,{bool related=false}){
+  Map<String,int> _destroy(Map<String,int> source,Random random,int count,{bool related=false,bool byTeacher=false}){
     final result=Map<String,int>.of(source);
     final free=result.keys.where((id)=>!problem.fixed.containsKey(id)).toList()..shuffle(random);
     if(related&&free.isNotEmpty){
-      final room=events[free.first]!.roomId;
-      free.sort((a,b)=>(events[a]!.roomId==room?0:1).compareTo(events[b]!.roomId==room?0:1));
+      final first=events[free.first]!;
+      int priority(String id)=>byTeacher?(events[id]!.teacherId==first.teacherId?0:1):
+        (events[id]!.roomId==first.roomId?0:1);
+      free.sort((a,b)=>priority(a).compareTo(priority(b)));
     }
     for(final id in free.take(count)){result.remove(id);}
     return result;
@@ -271,6 +310,14 @@ class TimetableEngine {
     if(strategy==TimetableStrategy.greedy) return TimetableResult(best,bestScore);
     final tabu=<String>{}, population=<Map<String,int>>[Map.of(best)];
     var iteration=0,stale=0;
+    final operatorWeights=[1.0,1.0,1.0];
+    int chooseOperator(){
+      var draw=rng.nextDouble()*operatorWeights.fold<double>(0,(a,b)=>a+b);
+      for(var i=0;i<operatorWeights.length;i++){
+        draw-=operatorWeights[i];if(draw<=0)return i;
+      }
+      return 2;
+    }
     while(watch.elapsedMilliseconds<budget){
       iteration++;
       var mode=strategy;
@@ -282,7 +329,10 @@ class TimetableEngine {
       }
       final count=max(1,min(60,((events.length)*(mode==TimetableStrategy.alns?
           (0.03+rng.nextDouble()*.17):.07)).ceil()));
-      var seedMap=_destroy(current,rng,count,related:mode==TimetableStrategy.cpLns||mode==TimetableStrategy.alns);
+      final op=mode==TimetableStrategy.alns?chooseOperator():0;
+      var seedMap=_destroy(current,rng,count,
+        related:mode==TimetableStrategy.cpLns||(mode==TimetableStrategy.alns&&op!=2),
+        byTeacher:op==1);
       if(stale>25&&iteration%12==0) seedMap=Map.of(problem.fixed);
       if(mode==TimetableStrategy.genetic&&population.length>1){
         final a=population[rng.nextInt(population.length)],b=population[rng.nextInt(population.length)];
@@ -294,13 +344,16 @@ class TimetableEngine {
         }
       }
       Map<String,int> next;
-      if(mode==TimetableStrategy.backtracking&&events.length-seedMap.length<=90){
+      if((mode==TimetableStrategy.backtracking||mode==TimetableStrategy.cpLns)&&events.length-seedMap.length<=90){
         next=_backtrack(seedMap,rng,watch,min(budget,watch.elapsedMilliseconds+300));
         if(next.length<events.length) next=_fill(next,rng,watch,budget);
       }else{
         next=_fill(seedMap,rng,watch,budget);
       }
       final value=score(next),old=score(current);
+      if(mode==TimetableStrategy.alns){
+        operatorWeights[op]=max(.2,operatorWeights[op]*.92+(value<bestScore?2.0:value<old ? .7 : .05));
+      }
       if(value<bestScore){best=Map.of(next);bestScore=value;stale=0;}else{stale++;}
       if(mode==TimetableStrategy.genetic){
         population.add(Map.of(next));population.sort((a,b)=>score(a).compareTo(score(b)));
