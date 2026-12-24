@@ -1003,6 +1003,44 @@
         "GoogleSpeechService.startListening",
         "ensureEmisMicrophonePermission"
       ]
+    },
+    "lib/emis_staff_accounts.dart": {
+      "engines": [
+        "network",
+        "data"
+      ],
+      "tests": [
+        "test/emis_staff_accounts_test.dart",
+        "test/emis_roster_requests_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_api_client.dart",
+        "lib/emis_roster_requests.dart",
+        "lib/emis_http.dart"
+      ],
+      "required_calls": [
+        "EmisRosterRequests.readAll",
+        "http.sessionClient"
+      ]
+    },
+    "lib/staff_accounts_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "ui"
+      ],
+      "tests": [
+        "test/emis_staff_accounts_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_staff_accounts.dart",
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": [
+        "EmisStaffAccounts",
+        "EmisDesign.theme",
+        "EmisSection"
+      ]
     }
   },
   "module_roles": {
@@ -1117,6 +1155,8 @@
     "lib/emis_edit_snapshot.dart": "shared_engine",
     "lib/emis_staff_dates.dart": "shared_engine",
     "lib/staff_quick_dates_screen.dart": "engine_bound_feature",
-    "lib/student_quick_welfare_screen.dart": "engine_bound_feature"
+    "lib/student_quick_welfare_screen.dart": "engine_bound_feature",
+    "lib/emis_staff_accounts.dart": "shared_engine",
+    "lib/staff_accounts_screen.dart": "engine_bound_feature"
   }
 }
