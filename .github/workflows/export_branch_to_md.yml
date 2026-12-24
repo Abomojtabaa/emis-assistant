@@ -7,7 +7,7 @@ on:
         description: "اسم الفرع المراد تصديره بالكامل"
         required: true
         type: string
-        default: "v28.2"
+        default: "v34"
 
 permissions:
   contents: read
