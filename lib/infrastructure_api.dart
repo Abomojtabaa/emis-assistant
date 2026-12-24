@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'emis_http.dart' as http;
 import 'emis_options.dart';
+import 'emis_batch_control.dart';
 
 typedef InfraRow = Map<String, dynamic>;
 enum InfraKind { buildings, appendices, hostings, assets }
@@ -160,6 +161,49 @@ class InfrastructureApi {
     final remaining=await list(kind);
     if(remaining.any((r)=>id(r['id'])==key))
       throw StateError('قبل EMIS الطلب لكن السجل ما زال ظاهراً، تحقق من القائمة');
+  }
+
+  /// Uses the same one-record deletion and live verification as single delete.
+  /// The central mutation scheduler is sequential; no write is replayed.
+  /// Null result = verified removed, error = not confirmed, absent = not run.
+  Future<Map<int,Object?>> removeBatch(InfraKind kind,List<InfraRow> selected,{
+    required EmisBatchControl control,
+    required void Function(int completed,int total) onProgress,
+  })async{
+    if(!_removePaths.containsKey(kind))throw StateError('الحذف غير متاح لهذا القسم');
+    final unique=<int,InfraRow>{};
+    for(final row in selected){
+      final key=id(row['id']);
+      if(key==null||!canManage(kind,row))throw StateError('يوجد سجل غير متاح للحذف');
+      unique.putIfAbsent(key,()=>InfraRow.from(row));
+    }
+    final targets=unique.entries.toList(growable:false);
+    final results=<int,Object?>{};
+    await runEmisMutationBatch(count:targets.length,concurrency:1,
+      control:control,cancelled:()=>control.cancelled,
+      onProgress:(_,__) {},
+      task:(index)async{
+        final entry=targets[index],key=entry.key;
+        try{
+          final original=await detail(kind,key);
+          if(!canManage(kind,original))throw StateError('السجل غير متاح للإدارة');
+          final revision=entry.value['lastUpdateAt'];
+          if(revision!=null&&original['lastUpdateAt']!=revision)
+            throw StateError('تغير السجل منذ تحديده، أعد تحميل القائمة');
+          // The list may omit revision; at least verify the visible name/type.
+          for(final field in ['name','appendixType','assetType']){
+            if(entry.value[field]!=null&&original[field]!=entry.value[field])
+              throw StateError('تغير السجل منذ تحديده، أعد تحميل القائمة');
+          }
+          await remove(kind,original);
+          results[key]=null;
+        }catch(error){
+          results[key]=error;
+        }
+        // Count the in-flight record even if cancellation was requested.
+        onProgress(results.length,targets.length);
+      });
+    return results;
   }
 
   Future<Map<String,List<InfraRow>>> catalogs(InfraKind kind)async{

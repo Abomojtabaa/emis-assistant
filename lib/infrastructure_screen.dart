@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'emis_page_design.dart';
 import 'infrastructure_api.dart';
+import 'emis_batch_control.dart';
 
 const _titles={
   InfraKind.buildings:'الأبنية',InfraKind.appendices:'الملحقات',
@@ -62,27 +63,37 @@ class _InfraListState extends State<_InfraList>{
   late final api=InfrastructureApi(widget.token,widget.schoolId);
   List<InfraRow> _rows=[];
   InfraRow _summary={};
-  bool _busy=true,_opening=false;
+  bool _busy=true,_opening=false,_selecting=false,_deleting=false;
+  final Set<int> _selected={};
+  EmisBatchControl? _batch;
+  int _batchDone=0,_batchTotal=0;
+  bool get _supportsSelection=>widget.kind!=InfraKind.hostings;
+  Set<int> get _eligible=>{for(final r in _rows)if(api.canManage(widget.kind,r))InfrastructureApi.id(r['id'])!};
+  bool get _locked=>_busy||_opening||_deleting;
   String _query='';
   String? _failure;
   bool get _building=>widget.kind==InfraKind.buildings;
-  bool get _add=>!_busy&&!_opening&&_failure==null&&widget.kind!=InfraKind.hostings&&
+  bool get _add=>!_locked&&!_selecting&&_failure==null&&widget.kind!=InfraKind.hostings&&
       (!_building||_summary['canAddBuilding']==true);
   @override void initState(){super.initState();_load();}
-  @override void dispose(){api.close();super.dispose();}
+  @override void dispose(){_batch?.cancel();api.close();super.dispose();}
   Future<void> _load()async{
-    if(!mounted)return;
+    if(!mounted||_deleting||_busy&&_rows.isNotEmpty)return;
     setState((){_busy=true;_failure=null;});
     try{
       final rows=await api.list(widget.kind);
       final summary=_building?await api.summary():<String,dynamic>{};
-      if(mounted)setState((){_rows=rows;_summary=summary;});
+      if(mounted)setState((){
+        _rows=rows;_summary=summary;
+        _selected.retainAll(_eligible);
+        if(_eligible.isEmpty)_selecting=false;
+      });
     }catch(e){if(mounted)setState(()=>_failure=_error(e));}
     finally{if(mounted)setState(()=>_busy=false);}
   }
   void _message(String s){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s)));}
   Future<void> _edit([InfraRow? selected])async{
-    if(_opening||_busy)return;
+    if(_locked||_selecting)return;
     setState(()=>_opening=true);
     try{
       final options=await api.catalogs(widget.kind);
@@ -126,7 +137,7 @@ class _InfraListState extends State<_InfraList>{
     finally{if(mounted)setState(()=>_opening=false);}
   }
   Future<void> _detail(InfraRow row)async{
-    if(_opening||_busy)return;
+    if(_locked||_selecting)return;
     setState(()=>_opening=true);
     try{
       var detail=row;InfraRow? land;
@@ -145,7 +156,7 @@ class _InfraListState extends State<_InfraList>{
     finally{if(mounted)setState(()=>_opening=false);}
   }
   Future<void> _remove(InfraRow row)async{
-    if(_opening||_busy||!api.canManage(widget.kind,row))return;
+    if(_locked||_selecting||!api.canManage(widget.kind,row))return;
     setState(()=>_opening=true);
     try{
       final original=await api.detail(widget.kind,InfrastructureApi.id(row['id'])!);
@@ -171,6 +182,127 @@ class _InfraListState extends State<_InfraList>{
     }catch(e){_message(_error(e));}
     finally{if(mounted)setState(()=>_opening=false);}
   }
+  void _selectionMode(){
+    if(_locked||!_supportsSelection)return;
+    setState((){
+      _selecting=!_selecting;
+      if(!_selecting)_selected.clear();
+    });
+  }
+  void _toggle(InfraRow row){
+    if(_locked||!api.canManage(widget.kind,row))return;
+    final key=InfrastructureApi.id(row['id'])!;
+    setState((){
+      _selecting=true;
+      if(!_selected.add(key))_selected.remove(key);
+    });
+  }
+  void _selectAll(){
+    if(_locked||!_selecting)return;
+    final eligible=_eligible;
+    setState((){
+      if(_selected.containsAll(eligible))_selected.clear();
+      else _selected.addAll(eligible);
+    });
+  }
+  Future<void> _removeSelected()async{
+    if(_locked||!_selecting||_selected.isEmpty)return;
+    final targets=[for(final r in _rows)
+      if(_selected.contains(InfrastructureApi.id(r['id']))&&api.canManage(widget.kind,r))
+        InfraRow.from(r)];
+    if(targets.isEmpty)return;
+    // Freeze the precise set before presenting the confirmation.
+    setState(()=>_opening=true);
+    try{
+      final confirmed=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+        title:const Text('تأكيد الحذف الجماعي'),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('هل تريد حذف ${targets.length} سجل من قسم ${_titles[widget.kind]} في مدرسة ${widget.schoolName}؟'),
+          const SizedBox(height:10),
+          const Text('سيتم حذف السجلات المحددة فقط، بما فيها المحددة خارج نتائج البحث الحالية. لا يمكن التراجع عن الحذف من التطبيق.'),
+          const SizedBox(height:10),
+          for(final r in targets.take(8))Text('• ${_title(r)} (رقم ${r['id']})'),
+          if(targets.length>8)Text('و ${targets.length-8} سجل آخر'),
+        ])),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),
+          FilledButton(style:FilledButton.styleFrom(backgroundColor:Theme.of(c).colorScheme.error,
+            foregroundColor:Theme.of(c).colorScheme.onError),
+            onPressed:()=>Navigator.pop(c,true),child:Text('حذف ${targets.length} سجل')),
+        ]));
+      if(confirmed!=true||!mounted)return;
+      final control=EmisBatchControl();
+      setState((){
+        _batch=control;_deleting=true;_batchDone=0;_batchTotal=targets.length;
+      });
+      Map<int,Object?> results={};
+      Object? batchError;
+      try{
+        results=await api.removeBatch(widget.kind,targets,control:control,
+          onProgress:(done,total){
+            if(mounted)setState(()=>_batchDone=done);
+          });
+      }catch(e){batchError=e;}
+      if(!mounted)return;
+      final removed=results.values.where((e)=>e==null).length;
+      final failed=results.values.where((e)=>e!=null).length;
+      final notRun=targets.length-results.length;
+      setState((){
+        _deleting=false;_batch=null;_selecting=false;_selected.clear();
+      });
+      await _load();
+      if(!mounted)return;
+      await showDialog<void>(context:context,builder:(c)=>AlertDialog(
+        title:const Text('نتيجة الحذف الجماعي'),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,
+          crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('المحدد: ${targets.length}'),
+          Text('تم الحذف والتحقق: $removed',style:TextStyle(color:EmisDesign.emerald)),
+          Text('لم يتأكد حذفها: $failed',style:TextStyle(color:Theme.of(c).colorScheme.error)),
+          Text('لم تُنفذ: $notRun'),
+          if(control.cancelled)const Text('أُوقفت العملية بعد إكمال السجل الجاري.'),
+          if(batchError!=null)Text(_error(batchError!)),
+          if(_failure!=null)const Text('تعذر تحديث القائمة؛ أعد تحميلها قبل أي محاولة جديدة.'),
+          if(failed>0)...[
+            const SizedBox(height:12),const Text('السجلات التي لم يتأكد حذفها:'),
+            for(final r in targets)
+              if(results[InfrastructureApi.id(r['id'])]!=null)
+                Padding(padding:const EdgeInsets.symmetric(vertical:4),
+                  child:Text('${_title(r)} (رقم ${r['id']}): ${_error(results[InfrastructureApi.id(r['id'])]!)}')),
+            const Text('تحقق من القائمة قبل محاولة حذفها مجدداً.'),
+          ],
+        ])),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('إغلاق'))]));
+    }catch(e){_message(_error(e));}
+    finally{
+      if(mounted)setState((){
+        _opening=false;_deleting=false;_batch=null;
+      });
+    }
+  }
+  Widget _selectionPanel(List<InfraRow> filtered){
+    final eligible=_eligible;
+    final shown=filtered.where((r)=>_selected.contains(InfrastructureApi.id(r['id']))).length;
+    final hidden=_selected.length-shown;
+    final all=eligible.isNotEmpty&&_selected.containsAll(eligible);
+    return EmisSection(title:'التحديد المتعدد',icon:Icons.checklist_rounded,
+      accent:_colors[widget.kind]!,children:[
+        CheckboxListTile(contentPadding:EdgeInsets.zero,
+          value:all,onChanged:_locked||eligible.isEmpty?null:(_)=>_selectAll(),
+          title:Text('تحديد الكل (${eligible.length})'),
+          subtitle:const Text('جميع السجلات القابلة للحذف في هذا القسم، وليس نتائج البحث فقط')),
+        Text('المحدد: ${_selected.length} / ${eligible.length}'),
+        if(hidden>0)Text('منها $hidden خارج نتائج البحث الحالية'),
+        const SizedBox(height:8),
+        FilledButton.icon(onPressed:_locked||_selected.isEmpty?null:_removeSelected,
+          style:FilledButton.styleFrom(backgroundColor:Theme.of(context).colorScheme.error,
+            foregroundColor:Theme.of(context).colorScheme.onError),
+          icon:const Icon(Icons.delete_outline_rounded),
+          label:Text('حذف المحدد (${_selected.length})')),
+        TextButton(onPressed:_locked?null:_selectionMode,child:const Text('إلغاء التحديد')),
+      ]);
+  }
   String _title(InfraRow r)=>widget.kind==InfraKind.hostings?
     '${_d(r['hostedSchoolName'])} ← ${_d(r['hostSchoolName'])}':
     _s(r['name']).isNotEmpty?_s(r['name']):
@@ -184,10 +316,16 @@ class _InfraListState extends State<_InfraList>{
   @override Widget build(BuildContext context){
     final filtered=_rows.where((r)=>_query.isEmpty||r.values.where((v)=>v is String||v is num)
       .any((v)=>'$v'.toLowerCase().contains(_query.toLowerCase()))).toList();
-    return Directionality(textDirection:TextDirection.rtl,child:EmisPageScaffold(
+    return PopScope(canPop:!_deleting,child:Directionality(textDirection:TextDirection.rtl,child:EmisPageScaffold(
       appBar:EmisPageAppBar(title:Text(_titles[widget.kind]!),icon:_icons[widget.kind]!,
-        actions:[IconButton(onPressed:_busy||_opening?null:_load,icon:const Icon(Icons.refresh),
-          tooltip:'تحديث البيانات')]),
+        actions:[
+          if(_supportsSelection)IconButton(
+            onPressed:_locked||_failure!=null||(!_selecting&&_eligible.isEmpty)?null:_selectionMode,
+            icon:Icon(_selecting?Icons.close_rounded:Icons.checklist_rounded),
+            tooltip:_selecting?'إلغاء التحديد':'تحديد متعدد'),
+          IconButton(onPressed:_locked?null:_load,icon:const Icon(Icons.refresh),
+            tooltip:'تحديث البيانات'),
+        ]),
       floatingActionButton:_add?FloatingActionButton.extended(onPressed:()=>_edit(),
         icon:const Icon(Icons.add),label:const Text('إضافة')):null,
       body:_busy?const Center(child:CircularProgressIndicator()):
@@ -197,8 +335,19 @@ class _InfraListState extends State<_InfraList>{
             FilledButton.icon(onPressed:_load,icon:const Icon(Icons.refresh),label:const Text('إعادة التحميل')),
           ]))):
         Column(children:[
-          if(_opening)const LinearProgressIndicator(),
-          Expanded(child:RefreshIndicator(onRefresh:_load,child:ListView(
+          if(_deleting)Padding(padding:const EdgeInsets.fromLTRB(16,10,16,0),
+            child:EmisSection(title:'جاري الحذف الجماعي',icon:Icons.delete_outline_rounded,
+              accent:EmisDesign.gold,children:[
+                LinearProgressIndicator(value:_batchTotal==0?null:_batchDone/_batchTotal),
+                const SizedBox(height:8),
+                Text('تمت معالجة $_batchDone من $_batchTotal'),
+                OutlinedButton.icon(
+                  onPressed:_batch?.cancelled==true?null:()=>setState(()=>_batch?.cancel()),
+                  icon:const Icon(Icons.stop_circle_outlined),
+                  label:Text(_batch?.cancelled==true?'جارٍ إيقاف العملية':'إيقاف بعد السجل الجاري')),
+              ])))
+          else if(_opening)const LinearProgressIndicator(),
+          Expanded(child:RefreshIndicator(onRefresh:()async{if(!_locked)await _load();},child:ListView(
             physics:const AlwaysScrollableScrollPhysics(),
             padding:const EdgeInsets.fromLTRB(16,16,16,96),children:[
               if(_building)EmisSection(title:'ملخص الأبنية',icon:Icons.analytics_rounded,
@@ -211,17 +360,28 @@ class _InfraListState extends State<_InfraList>{
                   ]),
                   if(_summary['canAddBuilding']!=true)const Text('إضافة بناية غير متاحة حسب EMIS'),
                 ]),
-              TextField(decoration:const InputDecoration(labelText:'البحث في السجلات',
+              TextField(enabled:!_deleting,decoration:const InputDecoration(labelText:'البحث في السجلات',
                 prefixIcon:Icon(Icons.search)),onChanged:(v)=>setState(()=>_query=v.trim())),
+              if(_supportsSelection&&!_selecting&&_eligible.isNotEmpty)
+                OutlinedButton.icon(onPressed:_locked?null:_selectionMode,
+                  icon:const Icon(Icons.checklist_rounded),label:const Text('تحديد متعدد للحذف')),
+              if(_selecting)_selectionPanel(filtered),
               const SizedBox(height:12),Text('عدد النتائج: ${filtered.length} / ${_rows.length}'),
               if(widget.kind==InfraKind.hostings)const Padding(padding:EdgeInsets.symmetric(vertical:8),
                 child:Text('عرض الاستضافات النشطة والسابقة من EMIS. عمليات تغيير الاستضافة غير متاحة لعدم تسجيل طلباتها في HAR.')),
               if(filtered.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('لا توجد سجلات'))),
               for(final r in filtered)Card(child:ListTile(
-                leading:Icon(_icons[widget.kind],color:_colors[widget.kind]),
+                leading:_selecting?Checkbox(
+                    value:_selected.contains(InfrastructureApi.id(r['id'])),
+                    onChanged:_locked||!api.canManage(widget.kind,r)?null:(_)=>_toggle(r))
+                  :Icon(_icons[widget.kind],color:_colors[widget.kind]),
+                selected:_selecting&&_selected.contains(InfrastructureApi.id(r['id'])),
                 title:Text(_title(r)),subtitle:Text(_subtitle(r)),
-                onTap:_opening?null:()=>_detail(r),
-                trailing:api.canManage(widget.kind,r)?
+                onTap:_locked?null:(_selecting?
+                  (api.canManage(widget.kind,r)?()=>_toggle(r):null):()=>_detail(r)),
+                onLongPress:_locked||!api.canManage(widget.kind,r)?null:()=>_toggle(r),
+                trailing:_selecting?(!api.canManage(widget.kind,r)?
+                  const Icon(Icons.lock_outline_rounded):null):api.canManage(widget.kind,r)?
                   PopupMenuButton<String>(enabled:!_opening&&!_busy,
                     tooltip:'إجراءات السجل',
                     onSelected:(action){if(action=='edit'){_edit(r);}else if(action=='delete'){_remove(r);}},
@@ -235,7 +395,7 @@ class _InfraListState extends State<_InfraList>{
               )),
             ]))),
         ]),
-    ));
+    )));
   }
 }
 

@@ -1050,19 +1050,23 @@
       "engines": [
         "network",
         "data",
-        "dropdown"
+        "dropdown",
+        "batch"
       ],
       "tests": [
         "test/infrastructure_api_test.dart",
-        "test/emis_api_client_test.dart"
+        "test/emis_api_client_test.dart",
+        "test/emis_batch_control_test.dart"
       ],
       "required_modules": [
         "lib/emis_http.dart",
-        "lib/emis_options.dart"
+        "lib/emis_options.dart",
+        "lib/emis_batch_control.dart"
       ],
       "required_calls": [
         "http.sessionClient",
-        "EmisOptions.parseList"
+        "EmisOptions.parseList",
+        "runEmisMutationBatch"
       ]
     },
     "lib/infrastructure_screen.dart": {
@@ -1070,19 +1074,22 @@
         "network",
         "data",
         "dropdown",
-        "ui"
+        "ui",
+        "batch"
       ],
       "tests": [
         "test/infrastructure_api_test.dart"
       ],
       "required_modules": [
         "lib/infrastructure_api.dart",
-        "lib/emis_page_design.dart"
+        "lib/emis_page_design.dart",
+        "lib/emis_batch_control.dart"
       ],
       "required_calls": [
         "InfrastructureApi",
         "EmisPageScaffold",
-        "EmisSection"
+        "EmisSection",
+        "EmisBatchControl"
       ]
     }
   },

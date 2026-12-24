@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../lib/infrastructure_api.dart';
+import '../lib/emis_batch_control.dart';
 
 http.Response reply(Object data) => http.Response.bytes(
   utf8.encode(jsonEncode(data)), 200,
@@ -134,5 +135,60 @@ void main() {
     addTearDown(api.close);
     await expectLater(api.remove(InfraKind.assets, asset()), throwsStateError);
     expect(posts, 1);
+  });
+
+  test('batch deletes only unique selected IDs sequentially, continues after rejection', () async {
+    final rows=<int,InfraRow>{for(final i in [7,8,9,10])i:{...asset(),'id':i}};
+    final posts=<int>[],progress=<int>[];
+    final api=InfrastructureApi('fixture-token','42',client:MockClient((r)async{
+      if(r.url.path=='/api/asset/removeasset'){
+        final key=int.parse(r.url.queryParameters['id']!);
+        posts.add(key);
+        if(key==8)return http.Response('',403);
+        rows.remove(key);
+        return http.Response('',200);
+      }
+      if(r.url.path=='/api/asset/getallassets')return reply(rows.values.toList());
+      return reply(rows[int.parse(r.url.pathSegments.last)]!);
+    }));
+    addTearDown(api.close);
+    final selected=[for(final i in [7,8,7,9])InfraRow.from(rows[i]!)];
+    final results=await api.removeBatch(InfraKind.assets,selected,
+      control:EmisBatchControl(),onProgress:(done,total){expect(total,3);progress.add(done);});
+    expect(posts,[7,8,9]);
+    expect(progress,[1,2,3]);
+    expect(results[7],isNull);
+    expect(results[8],isA<StateError>());
+    expect(results[9],isNull);
+    expect(rows.keys,[8,10]);
+  });
+
+  test('batch cancellation prevents the next write', () async {
+    final rows=<int,InfraRow>{for(final i in [7,8])i:{...asset(),'id':i}};
+    final posts=<int>[];
+    final control=EmisBatchControl();
+    final api=InfrastructureApi('fixture-token','42',client:MockClient((r)async{
+      if(r.url.path=='/api/asset/removeasset'){
+        final key=int.parse(r.url.queryParameters['id']!);
+        posts.add(key);rows.remove(key);return http.Response('',200);
+      }
+      if(r.url.path=='/api/asset/getallassets')return reply(rows.values.toList());
+      return reply(rows[int.parse(r.url.pathSegments.last)]!);
+    }));
+    addTearDown(api.close);
+    final results=await api.removeBatch(InfraKind.assets,rows.values.toList(),
+      control:control,onProgress:(_,__)=>control.cancel());
+    expect(posts,[7]);
+    expect(results.keys,[7]);
+    expect(rows.keys,[8]);
+  });
+
+  test('batch with foreign school target refuses before any write', () async {
+    final api=InfrastructureApi('fixture-token','42',client:MockClient((_)async{
+      fail('Invalid batch must not send requests');
+    }));
+    addTearDown(api.close);
+    await expectLater(api.removeBatch(InfraKind.assets,[asset(),{...asset(school:99),'id':8}],
+      control:EmisBatchControl(),onProgress:(_,__){}),throwsStateError);
   });
 }
