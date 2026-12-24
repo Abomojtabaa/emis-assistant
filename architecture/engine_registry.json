@@ -67,6 +67,8 @@
     "lib/guest_group_photos_screen.dart",
     "lib/guest_nfc_import.dart",
     "lib/guest_school_tools_screen.dart",
+    "lib/infrastructure_api.dart",
+    "lib/infrastructure_screen.dart",
     "lib/intro_screen.dart",
     "lib/legacy_speech_service.dart",
     "lib/loading_data_screen.dart",
@@ -1043,6 +1045,45 @@
         "EmisDesign.theme",
         "EmisSection"
       ]
+    },
+    "lib/infrastructure_api.dart": {
+      "engines": [
+        "network",
+        "data",
+        "dropdown"
+      ],
+      "tests": [
+        "test/infrastructure_api_test.dart",
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_http.dart",
+        "lib/emis_options.dart"
+      ],
+      "required_calls": [
+        "http.sessionClient",
+        "EmisOptions.parseList"
+      ]
+    },
+    "lib/infrastructure_screen.dart": {
+      "engines": [
+        "network",
+        "data",
+        "dropdown",
+        "ui"
+      ],
+      "tests": [
+        "test/infrastructure_api_test.dart"
+      ],
+      "required_modules": [
+        "lib/infrastructure_api.dart",
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": [
+        "InfrastructureApi",
+        "EmisPageScaffold",
+        "EmisSection"
+      ]
     }
   },
   "module_roles": {
@@ -1159,6 +1200,8 @@
     "lib/staff_quick_dates_screen.dart": "engine_bound_feature",
     "lib/student_quick_welfare_screen.dart": "engine_bound_feature",
     "lib/emis_staff_accounts.dart": "shared_engine",
-    "lib/staff_accounts_screen.dart": "engine_bound_feature"
+    "lib/staff_accounts_screen.dart": "engine_bound_feature",
+    "lib/infrastructure_api.dart": "engine_bound_feature",
+    "lib/infrastructure_screen.dart": "engine_bound_feature"
   }
 }
