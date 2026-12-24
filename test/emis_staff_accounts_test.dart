@@ -2,6 +2,48 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/emis_staff_accounts.dart';
 
 void main() {
+  test('school membership supports flattened and captured nested formats', () {
+    for (final record in <Map<String, dynamic>>[
+      {'currentBelongToEntityId': 42},
+      {'CurrentBelongToEntityId': '42'},
+      {'employmentRecord': {'currentBelongToEntityId': 42}},
+      {'EmploymentRecord': {'CurrentBelongToEntityId': '42'}},
+      {'currentBelongToEntityId': 42,
+       'employmentRecord': {'currentBelongToEntityId': '42'}},
+    ]) {
+      expect(staffAccountSchoolScope(record, '42'), StaffSchoolScope.matches);
+    }
+  });
+
+  test('absent school field requires fresh roster membership', () {
+    for (final record in <Map<String, dynamic>>[
+      {}, {'employmentRecord': null},
+      {'employmentRecord': {'currentBelongToEntityId': null}},
+    ]) {
+      expect(staffAccountSchoolScope(record, '42'), StaffSchoolScope.missing);
+    }
+  });
+
+  test('wrong, invalid or conflicting school IDs cannot authorize a write', () {
+    for (final record in <Map<String, dynamic>>[
+      {'currentBelongToEntityId': 99},
+      {'employmentRecord': {'currentBelongToEntityId': 99}},
+      {'currentBelongToEntityId': 42,
+       'employmentRecord': {'currentBelongToEntityId': 99}},
+      {'currentBelongToEntityId': 'invalid'},
+      {'currentBelongToEntityId': 0},
+    ]) {
+      expect(staffAccountSchoolScope(record, '42'), StaffSchoolScope.mismatch);
+    }
+    expect(staffAccountSchoolScope({}, ''), StaffSchoolScope.mismatch);
+  });
+
+  test('case insensitive account fields preserve explicit unlinked state', () {
+    expect(StaffAccountProfile.fromRecord({
+      'UserId': null, 'UserAccount': null, 'User': null,
+    }).state, StaffAccountState.unlinked);
+  });
+
   test('explicit null account fields allow creation', () {
     final profile = StaffAccountProfile.fromRecord({
       'userId': null, 'userAccount': null, 'user': null,

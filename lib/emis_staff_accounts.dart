@@ -1,9 +1,35 @@
 import 'dart:convert';
 import 'emis_api_client.dart';
 import 'emis_roster_requests.dart';
+import 'emis_edit_snapshot.dart';
+import 'emis_options.dart';
 import 'emis_http.dart' as http;
 
 enum StaffAccountState { unlinked, linked, unknown }
+
+enum StaffSchoolScope { matches, missing, mismatch }
+
+/// Current EMIS responses may flatten employment fields to the root.
+/// Accept the captured nested form as well; explicit conflicting or invalid
+/// identifiers must never be overridden by membership in an older roster.
+StaffSchoolScope staffAccountSchoolScope(Map record, String schoolId) {
+  final expected = int.tryParse(schoolId.trim());
+  if (expected == null || expected <= 0) return StaffSchoolScope.mismatch;
+  final employment = EmisEditSnapshot.read(record, 'employmentRecord');
+  final values = [
+    EmisEditSnapshot.read(record, 'currentBelongToEntityId'),
+    if (employment is Map)
+      EmisEditSnapshot.read(employment, 'currentBelongToEntityId'),
+  ];
+  var found = false;
+  for (final value in values) {
+    if (value == null || (value is String && value.trim().isEmpty)) continue;
+    final parsed = int.tryParse(value.toString().trim());
+    if (parsed != expected) return StaffSchoolScope.mismatch;
+    found = true;
+  }
+  return found ? StaffSchoolScope.matches : StaffSchoolScope.missing;
+}
 
 class StaffAccountProfile {
   const StaffAccountProfile(this.state, {this.userName, this.email, this.disabled});
@@ -12,19 +38,22 @@ class StaffAccountProfile {
   final bool? disabled;
 
   factory StaffAccountProfile.fromRecord(Map row) {
-    final account = row['userAccount'];
-    final user = row['user'];
-    final id = row['userId'];
+    final account = EmisEditSnapshot.read(row, 'userAccount');
+    final user = EmisEditSnapshot.read(row, 'user');
+    final id = EmisEditSnapshot.read(row, 'userId');
     if (id != null || account != null || user != null) {
       final details = account is Map ? account : user is Map ? user : const {};
-      final disabled = details['isDisabled'];
+      final disabled = EmisEditSnapshot.read(details, 'isDisabled');
+      final name = EmisEditSnapshot.read(details, 'userName');
+      final email = EmisEditSnapshot.read(details, 'email');
       return StaffAccountProfile(StaffAccountState.linked,
-        userName: details['userName'] is String ? details['userName'] as String : null,
-        email: details['email'] is String ? details['email'] as String : null,
+        userName: name is String ? name : null,
+        email: email is String ? email : null,
         disabled: disabled is bool ? disabled : null);
     }
     return StaffAccountProfile(
-      row.containsKey('userId') && row.containsKey('userAccount') && row.containsKey('user')
+      ['userId', 'userAccount', 'user'].every((key) =>
+        EmisEditSnapshot.matchingKey(row, key) != null)
         ? StaffAccountState.unlinked : StaffAccountState.unknown);
   }
 }
@@ -75,6 +104,20 @@ class EmisStaffAccounts {
     return rows;
   }
 
+  Future<void> _confirmRosterMembership(int id) async {
+    final rows = await EmisRosterRequests.readAll(schoolId: schoolId,
+      headers: _headers, isTeacher: isTeacher, engine: _engine,
+      cancelled: () => !identical(_engine, EmisApiClient.shared));
+    _checkSession();
+    final matches = rows.where((row) =>
+      int.tryParse(row['id'].toString()) == id && row['isTeacher'] == isTeacher);
+    if (matches.length != 1) {
+      _rosterIds.remove(id);
+      throw const StaffAccountFailure('تعذر تأكيد وجود السجل في قائمة المدرسة الحالية.');
+    }
+    _rosterIds.add(id);
+  }
+
   Future<StaffAccountProfile> read(int id) async {
     _checkSession();
     if (!_rosterIds.contains(id)) {
@@ -87,15 +130,25 @@ class EmisStaffAccounts {
     if (response.statusCode != 200) {
       throw StaffAccountFailure('تعذر قراءة الحساب (HTTP ' + response.statusCode.toString() + ').');
     }
-    final raw = jsonDecode(utf8.decode(response.bodyBytes));
-    if (raw is! Map || int.tryParse(raw['id'].toString()) != id ||
-        raw['isTeacher'] != isTeacher) {
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (decoded is Map &&
+        (decoded['success'] == false || decoded['isSuccess'] == false)) {
+      throw const StaffAccountFailure('رفض الخادم قراءة السجل.');
+    }
+    final raw = EmisOptions.unwrap(decoded);
+    if (raw is! Map ||
+        int.tryParse(EmisEditSnapshot.read(raw, 'id').toString()) != id ||
+        EmisEditSnapshot.read(raw, 'isTeacher') != isTeacher) {
       throw const StaffAccountFailure('استجابة السجل غير مطابقة.');
     }
-    final employment = raw['employmentRecord'];
-    if (employment is! Map ||
-        employment['currentBelongToEntityId'].toString() != schoolId) {
-      throw const StaffAccountFailure('تعذر تأكيد ارتباط السجل بالمدرسة الحالية.');
+    final scope = staffAccountSchoolScope(raw, schoolId);
+    if (scope == StaffSchoolScope.mismatch) {
+      throw const StaffAccountFailure('السجل لا يتبع المدرسة الحالية أو توجد بيانات ارتباط متعارضة.');
+    }
+    if (scope == StaffSchoolScope.missing) {
+      // The detail response may omit the school field. Require independent,
+      // fresh school- and role-scoped roster membership instead of guessing.
+      await _confirmRosterMembership(id);
     }
     return StaffAccountProfile.fromRecord(raw);
   }
@@ -106,6 +159,8 @@ class EmisStaffAccounts {
         !validStaffAccountPassword(password)) {
       throw const StaffAccountFailure('تحقق من بيانات الحساب.');
     }
+    // Revalidate membership before each write even if the detail has an ID.
+    await _confirmRosterMembership(id);
     if ((await read(id)).state != StaffAccountState.unlinked) {
       throw const StaffAccountFailure('الحساب مرتبط بالفعل أو تعذر تأكيد عدم وجوده.');
     }
