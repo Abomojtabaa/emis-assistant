@@ -2387,7 +2387,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         'JobDesignation': _n('jobDesignation'),
         'EmploymentGrade': _n('employmentGrade'),
         'WeeklyTeachingQuota': quota,
-        'DateOfStartWorking': appointment,
+        'InitiateDate': appointment,
         'EducationLevel': _n('educationLevel') ?? '',
         'GraduationYear': _dateOnly(_n('graduationYear')),
         'UniversityName': _n('universityName'),
@@ -2474,7 +2474,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception(
-          'فشل الإضافة (HTTP ${response.statusCode}):\n${utf8.decode(response.bodyBytes)}',
+          staffSaveError(response.statusCode, utf8.decode(response.bodyBytes, allowMalformed: true)),
         );
       }
 

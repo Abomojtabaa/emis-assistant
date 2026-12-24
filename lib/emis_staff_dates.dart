@@ -108,7 +108,7 @@ class StaffDateField {
 }
 
 StaffDateField? staffDateField(Map record, StaffDateKind kind) {
-  final key = EmisEditSnapshot.matchingKey(record, 'dateOfStartWorking');
+  final key = EmisEditSnapshot.matchingKey(record, 'initiateDate');
   return key == null ? null : StaffDateField(key, record[key]);
 }
 
@@ -119,10 +119,7 @@ String? staffDate(Map record, StaffDateKind kind) => staffDateField(record, kind
 String staffAppointmentReadState(Map record) {
   final field = staffDateField(record, StaffDateKind.appointment);
   if (field == null) {
-    final legacy = EmisEditSnapshot.matchingKey(record, 'initiateDate') != null;
-    return legacy
-        ? 'حقل DateOfStartWorking غائب؛ يوجد InitiateDate مستقل في الاستجابة'
-        : 'حقل DateOfStartWorking غائب من الاستجابة';
+    return 'حقل InitiateDate غائب من الاستجابة';
   }
   if (field.date != null) return 'مسجل';
   final value = field.raw?.toString().trim() ?? '';
@@ -136,7 +133,7 @@ String staffAppointmentReadState(Map record) {
 const _staffUpdateKeys = [
   'Id', 'EmployeeIdNumber', 'FamilyNumber', 'IsTeacher', 'EmploymentType',
   'EmployeeCategory', 'Classification', 'JobDesignation', 'EmploymentGrade',
-  'WeeklyTeachingQuota', 'DateOfStartWorking', 'EducationLevel',
+  'EmploymentStage', 'WeeklyTeachingQuota', 'InitiateDate', 'EducationLevel',
   'GraduationYear', 'UniversityName', 'Specialization', 'Name', 'FatherName',
   'GrandFatherName', 'FathersGrandFatherName', 'SurName', 'MotherName',
   'MothersFatherName', 'MothersGrandFatherName', 'ImageUrl', 'DateOfBirth',
@@ -146,19 +143,17 @@ const _staffUpdateKeys = [
   'Status', 'Notes', 'SpecialNeedsInformation', 'EmergencyContactName',
   'EmergencyContactRelationship', 'EmergencyContactPhoneNumber', 'Address',
   'AgeExceptionReason', 'AgeExceptionAttachmentUrl', 'ageExceptionAttachment',
-  'EmploymentRecord',
 ];
 const _identityKeys = ['IdNumber', 'IssuingCountry', 'IdType', 'issuingDate'];
 const _addressKeys = ['AddressType', 'Town', 'Area', 'Quarter', 'Street',
   'ClosestLocation', 'countryStructureId', 'Latitude', 'Longitude',
   'ApartmentNumber', 'BuildingNumber', 'Address1', 'Address2',
   'SchoolPhoneNumber', 'MobilePhoneNumber', 'Email', 'Fax', 'Website'];
-const _employmentKeys = ['EmploymentStatuses', 'EmploymentPositions',
-  'IsCurrentlyActive', 'CurrentBelongToEntityId', 'CurrentEmploymentPosition'];
+const _employmentKeys = ['EmploymentStatuses', 'IsCurrentlyActive',
+  'CurrentBelongToEntityId', 'CurrentEmploymentPosition', 'CurrentPosition'];
 const _statusKeys = ['StatusType', 'DisEngagementDate',
   'MinistryOfficialDocumentNumber', 'Reason', 'AssignedEntityName',
   'CurrentBelongToEntityId'];
-const _positionKeys = ['Position', 'InitiateDate'];
 
 Map<String, dynamic> _staffWriteFields(Map source, List<String> keys) {
   final result = <String, dynamic>{};
@@ -169,40 +164,60 @@ Map<String, dynamic> _staffWriteFields(Map source, List<String> keys) {
   return result;
 }
 
-/// Shape the appointment write like the observed updateemployee request,
-/// retaining every existing writable field and historical position date.
-/// No status/position date is derived from the new appointment date.
-Map<String, dynamic> staffDatePayload(Map<String, dynamic> raw, StaffDateKind kind, String date) {
-  if (validStaffDate(date) != date) throw ArgumentError('تاريخ غير صالح');
-  final copy = EmisEditSnapshot.copy(raw);
-  final result = _staffWriteFields(copy, _staffUpdateKeys);
-  result['DateOfStartWorking'] = date;
+/// Current web PUT DTO: appointment and employment properties are root
+/// fields. Never copy GET-only metadata or historical status/position dates.
+Map<String, dynamic> staffUpdatePayload(Map<String, dynamic> raw, {String? appointment}) {
+  if (appointment != null && validStaffDate(appointment) != appointment) {
+    throw ArgumentError('تاريخ غير صالح');
+  }
+  final result = _staffWriteFields(raw, _staffUpdateKeys);
+  if (appointment != null) {
+    result['InitiateDate'] = appointment;
+  } else if (result.containsKey('InitiateDate')) {
+    result['InitiateDate'] = validStaffDate(result['InitiateDate']);
+  }
   for (final name in ['Identification', 'FatherIdentification', 'Address']) {
     final value = result[name];
     if (value is Map) {
       result[name] = _staffWriteFields(value, name == 'Address' ? _addressKeys : _identityKeys);
     }
   }
-  final employment = result['EmploymentRecord'];
-  final projected = employment is Map
-      ? _staffWriteFields(employment, _employmentKeys)
-      : <String, dynamic>{};
-  // EditSnapshot exposes changed virtual employment fields at root.
-  // The captured update contract nests them in EmploymentRecord.
+  final employment = EmisEditSnapshot.read(raw, 'employmentRecord');
   for (final key in _employmentKeys) {
-    final root = EmisEditSnapshot.matchingKey(copy, key);
-    if (root != null) projected[key] = copy[root];
-  }
-  for (final name in ['EmploymentStatuses', 'EmploymentPositions']) {
-    final rows = projected[name];
-    if (rows is List) {
-      projected[name] = rows.map((row) => row is Map
-          ? _staffWriteFields(row, name == 'EmploymentStatuses' ? _statusKeys : _positionKeys)
-          : row).toList();
+    final root = EmisEditSnapshot.matchingKey(raw, key);
+    if (root != null) {
+      result[key] = raw[root];
+    } else if (employment is Map) {
+      final nested = EmisEditSnapshot.matchingKey(employment, key);
+      if (nested != null) result[key] = employment[nested];
     }
   }
-  if (employment is Map || projected.isNotEmpty) result['EmploymentRecord'] = projected;
+  final statuses = result['EmploymentStatuses'];
+  if (statuses is List) {
+    result['EmploymentStatuses'] = statuses.whereType<Map>()
+        .map((row) => _staffWriteFields(row, _statusKeys)).toList();
+  }
   return result;
+}
+
+Map<String, dynamic> staffDatePayload(Map<String, dynamic> raw, StaffDateKind kind, String date) =>
+    staffUpdatePayload(raw, appointment: date);
+
+/// Only expose structured validation messages, never the entire response body
+/// or authentication/record metadata. Keep the message bounded.
+String staffSaveError(int statusCode, String responseBody) {
+  final base = 'فشل الحفظ (HTTP $statusCode)';
+  try {
+    final decoded = jsonDecode(responseBody);
+    if (decoded is Map && decoded['errors'] is Map) {
+      final errors = decoded['errors'] as Map;
+      final fields = errors.keys.map((key) => key.toString())
+          .where((key) => RegExp(r'^[A-Za-z0-9_.\[\]-]{1,100}$').hasMatch(key))
+          .take(6).join('، ');
+      if (fields.isNotEmpty) return '$base. حقول رفضها الخادم: $fields';
+    }
+  } catch (_) {}
+  return '$base. لم يحدد الخادم حقول الخطأ في استجابة التحقق.';
 }
 
 class EmisStaffDates {
@@ -286,7 +301,7 @@ class EmisStaffDates {
       final response = await client.put(uri, headers: _headers, body: body);
       statusCode = response.statusCode;
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError('لم يقبل الخادم التعديل (HTTP ${response.statusCode})');
+        throw StateError(staffSaveError(response.statusCode, utf8.decode(response.bodyBytes, allowMalformed: true)));
       }
     } finally { client.close(); }
     String readState = 'تعذر التحقق';

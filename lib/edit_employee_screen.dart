@@ -2024,7 +2024,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
         'JobDesignation': _nullable(text('jobDesignation')),
         'EmploymentGrade': _nullable(text('employmentGrade')),
         'WeeklyTeachingQuota': quota,
-        'DateOfStartWorking': validStaffDate(appointmentInput),
+        'InitiateDate': validStaffDate(appointmentInput),
         'EducationLevel': text('educationLevel').isNotEmpty
             ? text('educationLevel')
             : '',
@@ -2123,15 +2123,13 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
       if (latestResponse.statusCode != 200) throw StateError('تعذر إعادة قراءة السجل؛ لم يتم الحفظ');
       final latest = _unwrap(jsonDecode(utf8.decode(latestResponse.bodyBytes)));
       final rebased = _editSnapshot!.rebase(latest);
-      var safePayload = rebased.staff(edited, payload);
+      final merged = rebased.staff(edited, payload);
       // Retain the server's current first appointment when editing any other field.
       // If it was genuinely missing, do not invent a date.
       final expectedAppointment = appointmentChanged
           ? validStaffDate(appointmentInput)
           : emisAppointmentDate(latest);
-      if (appointmentChanged && expectedAppointment != null) {
-        safePayload = staffDatePayload(safePayload, StaffDateKind.appointment, expectedAppointment);
-      }
+      final safePayload = staffUpdatePayload(merged, appointment: expectedAppointment);
       final response = await _sendUpdateRequest(safePayload);
 
       if (!mounted) return;
@@ -2157,7 +2155,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
           SnackBar(
             duration: const Duration(seconds: 12),
             content: Text(
-              'فشل الحفظ (HTTP ${response.statusCode}). تحقق من البيانات وحاول مجدداً.',
+              staffSaveError(response.statusCode, utf8.decode(response.bodyBytes, allowMalformed: true)),
               maxLines: 6,
               overflow: TextOverflow.ellipsis,
             ),

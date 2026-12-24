@@ -75,7 +75,7 @@ class EmisEditSnapshot {
   Map<String, dynamic> staff(Map<String, dynamic> form, Map<String, dynamic> formatted) {
     final before = copy(baseline), after = copy(form);
     const virtual = ['employmentStatus', 'employmentStatusReason', 'assignedEntityName',
-      'positionType', 'currentPosition'];
+      'positionType', 'currentPosition', 'dateOfStartWorking'];
     for (final key in virtual) {
       before.remove(key);
       after.remove(key);
@@ -88,9 +88,7 @@ class EmisEditSnapshot {
     }
     if (!equal(baseline['currentPosition'], form['currentPosition'])) {
       write(result, 'currentPosition', form['currentPosition']);
-      _updateHistory(result, employment, 'employmentPositions', {
-        'position': form['currentPosition'],
-      });
+      // CurrentPosition is a root writable field; no historical position row is required.
     }
     final changes = <String, dynamic>{};
     if (!equal(baseline['employmentStatus'], form['employmentStatus'])) {
