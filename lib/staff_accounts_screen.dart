@@ -155,7 +155,9 @@ class _CreateStaffAccountDialogState extends State<_CreateStaffAccountDialog> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController(), _email = TextEditingController();
   final _password = TextEditingController(), _confirm = TextEditingController();
-  bool _disabled = true, _hide = true, _saving = false, _uncertain = false;
+  bool _disabled = true, _hide = true, _hideConfirm = true;
+  bool _confirming = false, _saving = false, _uncertain = false;
+  bool get _locked => _confirming || _saving;
   String? _error;
   @override
   void dispose() {
@@ -164,8 +166,45 @@ class _CreateStaffAccountDialogState extends State<_CreateStaffAccountDialog> {
   }
 
   Future<void> _submit() async {
-    if (_saving || _uncertain || !_form.currentState!.validate()) return;
-    setState(() { _saving = true; _error = null; });
+    if (_locked || _uncertain || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() { _confirming = true; _error = null; });
+    bool? recorded;
+    try {
+      recorded = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            icon: const Icon(Icons.assignment_turned_in_outlined),
+            title: const Text('تأكيد تدوين بيانات الحساب'),
+            content: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w900)),
+                const SizedBox(height: 12),
+                const Text('تأكد من تدوين اسم المستخدم وكلمة المرور والبريد الإلكتروني في مكان آمن قبل الحفظ. لن يعرض التطبيق كلمة المرور بعد إنشاء الحساب.'),
+                const SizedBox(height: 12),
+                const Text('هل قمت بتدوين بيانات الحساب؟',
+                  style: TextStyle(fontWeight: FontWeight.w900)),
+              ],
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('رجوع لتدوين البيانات')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('نعم، دوّنت البيانات')),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+    if (!mounted || recorded != true) return;
+    setState(() { _saving = true; _hide = true; _hideConfirm = true; });
     try {
       await widget.save(_name.text.trim(), _email.text.trim(), _password.text, _disabled);
       if (mounted) { _password.clear(); _confirm.clear(); Navigator.pop(context, true); }
@@ -178,42 +217,47 @@ class _CreateStaffAccountDialogState extends State<_CreateStaffAccountDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(canPop: !_saving, child: AlertDialog(
+  Widget build(BuildContext context) => PopScope(canPop: !_locked, child: AlertDialog(
     title: const Text('إنشاء حساب دخول'),
     content: SizedBox(width: 440, child: SingleChildScrollView(child: Form(
       key: _form, child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w900)),
         const SizedBox(height: 14),
-        TextFormField(controller: _name, enabled: !_saving, autocorrect: false,
+        TextFormField(controller: _name, enabled: !_locked, autocorrect: false,
           textDirection: TextDirection.ltr,
           decoration: const InputDecoration(labelText: 'اسم المستخدم', prefixIcon: Icon(Icons.person)),
           validator: (v) => (v ?? '').trim().isEmpty ? 'أدخل اسم المستخدم' : null),
         const SizedBox(height: 12),
-        TextFormField(controller: _email, enabled: !_saving, autocorrect: false,
+        TextFormField(controller: _email, enabled: !_locked, autocorrect: false,
           keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr,
           decoration: const InputDecoration(labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.email)),
           validator: (v) => validStaffAccountEmail(v ?? '') ? null : 'أدخل بريداً إلكترونياً صحيحاً'),
         const SizedBox(height: 12),
-        TextFormField(controller: _password, enabled: !_saving, obscureText: _hide,
+        TextFormField(controller: _password, enabled: !_locked, obscureText: _hide,
           enableSuggestions: false, autocorrect: false, textDirection: TextDirection.ltr,
           decoration: InputDecoration(labelText: 'كلمة المرور', prefixIcon: const Icon(Icons.lock),
-            suffixIcon: IconButton(onPressed: _saving ? null : () => setState(() => _hide = !_hide),
+            suffixIcon: IconButton(tooltip: _hide ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
+              onPressed: _locked ? null : () => setState(() => _hide = !_hide),
               icon: Icon(_hide ? Icons.visibility : Icons.visibility_off))),
           validator: (v) => validStaffAccountPassword(v ?? '') ? null : '٨ خانات على الأقل مع رقم وحرف كبير ورمز خاص'),
         const SizedBox(height: 12),
-        TextFormField(controller: _confirm, enabled: !_saving, obscureText: _hide,
+        TextFormField(controller: _confirm, enabled: !_locked, obscureText: _hideConfirm,
           enableSuggestions: false, autocorrect: false, textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: Icon(Icons.lock_outline)),
+          decoration: InputDecoration(labelText: 'تأكيد كلمة المرور', prefixIcon: const Icon(Icons.lock_outline),
+            suffixIcon: IconButton(
+              tooltip: _hideConfirm ? 'إظهار تأكيد كلمة المرور' : 'إخفاء تأكيد كلمة المرور',
+              onPressed: _locked ? null : () => setState(() => _hideConfirm = !_hideConfirm),
+              icon: Icon(_hideConfirm ? Icons.visibility : Icons.visibility_off))),
           validator: (v) => v == _password.text && (v ?? '').isNotEmpty ? null : 'كلمتا المرور غير متطابقتين'),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('تفعيل الحساب'),
-          value: !_disabled, onChanged: _saving ? null : (v) => setState(() => _disabled = !v)),
+          value: !_disabled, onChanged: _locked ? null : (v) => setState(() => _disabled = !v)),
         if (_saving) const LinearProgressIndicator(),
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       ]),
     ))),
     actions: [
-      TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('إغلاق')),
-      FilledButton(onPressed: _saving || _uncertain ? null : _submit, child: const Text('حفظ والتحقق')),
+      TextButton(onPressed: _locked ? null : () => Navigator.pop(context), child: const Text('إغلاق')),
+      FilledButton(onPressed: _locked || _uncertain ? null : _submit, child: const Text('حفظ والتحقق')),
     ],
   ));
 }
