@@ -345,7 +345,7 @@ class _InfraListState extends State<_InfraList>{
                   onPressed:_batch?.cancelled==true?null:()=>setState(()=>_batch?.cancel()),
                   icon:const Icon(Icons.stop_circle_outlined),
                   label:Text(_batch?.cancelled==true?'جارٍ إيقاف العملية':'إيقاف بعد السجل الجاري')),
-              ])))
+              ]))
           else if(_opening)const LinearProgressIndicator(),
           Expanded(child:RefreshIndicator(onRefresh:()async{if(!_locked)await _load();},child:ListView(
             physics:const AlwaysScrollableScrollPhysics(),
