@@ -3,6 +3,14 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'emis_data_engine.dart';
 
+enum EmisLoginStatus { valid, rejected, forbidden, unavailable }
+
+class EmisLoginVerification {
+  const EmisLoginVerification(this.status,{this.profile});
+  final EmisLoginStatus status;
+  final Map<String,dynamic>? profile;
+}
+
 /// Pooled, first-party EMIS transport. No response body or token is persisted.
 /// GET may be retried; mutations are never replayed automatically.
 /// Refresh credentials and prior token aliases live only in this session.
@@ -21,6 +29,7 @@ class EmisApiClient {
   Future<void>? _checking;
   Timer? _sessionMonitor;
   DateTime? _lastRefreshAttempt;
+  int? _lastRefreshHttpStatus;
   int sessionChecks = 0, sessionRefreshes = 0, sessionRefreshFailures = 0;
   static const sessionCheckInterval = Duration(minutes: 2);
   static const _refreshLead = Duration(seconds: 90);
@@ -107,11 +116,13 @@ class EmisApiClient {
   Future<bool> _refresh() async {
     final previous = _sessionToken!;
     final refresh = _refreshToken!;
+    _lastRefreshHttpStatus = null;
     try {
       final request = http.Request('POST', Uri.https('emis.moedu.gov.iq', '/api/account/refresh'))
         ..headers.addAll({'Accept': 'application/json', 'Content-Type': 'application/json'})
         ..body = jsonEncode({'accessToken': previous, 'refreshToken': refresh});
       final response = await _sessionCall(request);
+      _lastRefreshHttpStatus=response.statusCode;
       if (_closed || _loggedOut || _sessionToken != previous || _refreshToken != refresh) return false;
       if (response.statusCode == 200) {
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
@@ -140,6 +151,53 @@ class EmisApiClient {
     }
     sessionRefreshFailures++;
     return false;
+  }
+
+  /// Server-verified profile, using the existing one-time renewal/read replay.
+  Future<EmisLoginVerification> verifyLogin() async {
+    final token=_sessionToken;
+    if (_closed||_loggedOut||token==null)
+      return const EmisLoginVerification(EmisLoginStatus.rejected);
+    try {
+      final response=await get(Uri.https('emis.moedu.gov.iq','/api/account/getloggedinuser'),
+        {'Authorization':'Bearer $token','Accept':'application/json',
+          'Cache-Control':'no-cache','Pragma':'no-cache'},
+        fresh:true,maxRetries:0,timeout:const Duration(seconds:15));
+      if (response.statusCode==401) {
+        if (_canRefresh && _sessionToken==token &&
+            !const {400,401,403}.contains(_lastRefreshHttpStatus)) {
+          return const EmisLoginVerification(EmisLoginStatus.unavailable);
+        }
+        return const EmisLoginVerification(EmisLoginStatus.rejected);
+      }
+      if (response.statusCode==403)
+        return const EmisLoginVerification(EmisLoginStatus.forbidden);
+      if (response.statusCode!=200)
+        return const EmisLoginVerification(EmisLoginStatus.unavailable);
+      dynamic raw=jsonDecode(utf8.decode(response.bodyBytes));
+      if (raw is Map) {
+        if(raw['success']==false||raw['isSuccess']==false)
+          return const EmisLoginVerification(EmisLoginStatus.unavailable);
+        if(raw['data'] is Map) {raw=raw['data'];}
+        else if(raw['result'] is Map) {raw=raw['result'];}
+      } else if(raw is List&&raw.isNotEmpty&&raw.first is Map) {raw=raw.first;}
+      if(raw is! Map||raw.isEmpty||raw['success']==false||raw['isSuccess']==false)
+        return const EmisLoginVerification(EmisLoginStatus.unavailable);
+      final profile=Map<String,dynamic>.from(raw);
+      const identityKeys=['id','userId','userName','employeeName','employeeFullName',
+        'fullName','name','firstName','roles','isTeacher'];
+      final recognized=identityKeys.any((key){
+        final value=profile[key];
+        return (key=='isTeacher'&&value is bool)||(value is num&&value>0)||
+          (value is String&&value.trim().isNotEmpty&&value.trim().toLowerCase()!='null')||
+          (key=='roles'&&value is List&&value.isNotEmpty);
+      });
+      if(!recognized||_closed||_loggedOut)
+        return const EmisLoginVerification(EmisLoginStatus.unavailable);
+      return EmisLoginVerification(EmisLoginStatus.valid,profile:profile);
+    }catch(_){
+      return const EmisLoginVerification(EmisLoginStatus.unavailable);
+    }
   }
 
   /// A lightweight, uncached authenticated probe; no roster or user data is

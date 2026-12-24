@@ -15,11 +15,13 @@ import 'emis_api_client.dart';
 class EmisWebviewScreen extends StatefulWidget {
   final bool startAtLogin;
   final bool forceLegalDisclaimer;
+  final List<String> rejectedTokens;
 
   const EmisWebviewScreen({
     super.key,
     this.startAtLogin = false,
     this.forceLegalDisclaimer = false,
+    this.rejectedTokens = const [],
   });
 
   @override
@@ -36,6 +38,14 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
   bool _webViewInitialized = false;
   bool _checkingLegalAcceptance = true;
   bool _legalAccepted = false;
+  bool _validating=false,_scanInFlight=false,_windowsReady=false;
+  bool _clearPending=false,_clearing=false,_resetting=false,_blocked=false;
+  bool _needsLogin=false,_automaticResetUsed=false;
+  String? _notice,_candidate;
+  EmisApiClient? _candidateSession;
+  final Set<String> _rejected={};
+  String _normalize(String value)=>value.trim().replaceFirst(
+    RegExp(r'^Bearer\s+',caseSensitive:false),'').trim();
 
   bool get _isWindows => Platform.isWindows;
 
@@ -44,7 +54,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
     return uri != null &&
         uri.scheme == 'https' &&
         uri.host.toLowerCase() == 'emis.moedu.gov.iq' &&
-        (uri.port == 443 || !uri.hasPort);
+        (uri.port == 443 || !uri.hasPort) && uri.userInfo.isEmpty;
   }
 
   String get _targetUrl => widget.startAtLogin
@@ -124,7 +134,8 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
           return null;
         }
 
-        if (location.protocol !== 'https:' || location.hostname !== 'emis.moedu.gov.iq') return null;
+        if (location.protocol !== 'https:' || location.hostname !== 'emis.moedu.gov.iq' || (location.port && location.port !== '443')) return null;
+        if (/^\/auth(?:\/|$)/i.test(location.pathname)) return null;
         var auth = targetedAuth();
         var schoolId = findSchoolId() || (auth && auth.schoolId ? auth.schoolId : null);
         var payload = (auth && auth.token && schoolId) ? JSON.stringify({
@@ -142,6 +153,9 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
   @override
   void initState() {
     super.initState();
+    _clearPending=widget.startAtLogin;
+    _automaticResetUsed=widget.startAtLogin;
+    _rejected.addAll(widget.rejectedTokens.map(_normalize));
     _checkLegalAcceptance();
   }
 
@@ -264,20 +278,15 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
       await _winController.initialize();
       await _winController.setBackgroundColor(Colors.white);
       if (widget.startAtLogin) {
-        // Logout path: clear the persistent WebView2 profile before loading EMIS.
         await _winController.clearCookies();
         await _winController.clearCache();
-        await _winController.addScriptToExecuteOnDocumentCreated(
-          r'''(function(){
-          try { localStorage.clear(); } catch (_) {}
-          try { sessionStorage.clear(); } catch (_) {}
-        })();''',
-        );
       }
-      await _winController.loadUrl(_targetUrl);
+      if(!mounted)return;
       _winUrlSub = _winController.url.listen((_) {
         if (!_handoffSent) _injectTokenScanner();
       });
+      await _winController.loadUrl(_targetUrl);
+      _windowsReady=true;
       if (mounted) setState(() => _isLoading = false);
       _injectTokenScanner();
     } catch (e) {
@@ -286,7 +295,11 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
     }
   }
 
-  void _initMobileWebView() {
+  Future<void> _initMobileWebView() async {
+    if(widget.startAtLogin){
+      try{await WebViewCookieManager().clearCookies();}catch(_){}
+    }
+    if(!mounted)return;
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFFFFFFFF))
@@ -324,56 +337,154 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
       ..loadRequest(Uri.parse(_targetUrl));
   }
 
-  void _handleAuthMessage(String raw) {
-    if (_handoffSent || !mounted || raw.trim().isEmpty) return;
+  void _rememberRejected(String token,EmisApiClient session){
+    _rejected.add(token);
+    try{_rejected.add(_normalize(session.authorizationFor(token)));}catch(_){}
+    while(_rejected.length>12){_rejected.remove(_rejected.first);}
+  }
 
-    try {
-      final decoded = jsonDecode(raw);
-      final data = decoded is String ? jsonDecode(decoded) : decoded;
-      if (data is! Map) return;
-      final schoolId = data['schoolId']?.toString().trim();
-      final token = data['token']?.toString().trim();
-      final refreshToken = data['refreshToken']?.toString().trim();
-
-      if (schoolId == null ||
-          schoolId.isEmpty ||
-          token == null ||
-          token.isEmpty) {
-        return;
+  Future<void> _freshLogin()async{
+    if(!mounted||_validating||_clearing||_resetting||_handoffSent)return;
+    setState((){
+      _resetting=true;_blocked=false;_needsLogin=false;_clearPending=true;
+      _notice='يرجى تسجيل الدخول مجدداً.';_isLoading=true;
+    });
+    _automaticResetUsed=true;
+    _candidate=null;_candidateSession=null;
+    EmisApiClient.resetSession(loggedOut:true);
+    try{
+      if(_isWindows){
+        if(!_windowsReady)throw StateError('WebView2 unavailable');
+        await _winController.clearCookies();
+        await _winController.clearCache();
+        await _winController.loadUrl('https://emis.moedu.gov.iq/auth/login');
+      }else{
+        await WebViewCookieManager().clearCookies();
+        await _controller?.clearCache();
+        await _controller?.loadRequest(Uri.parse('https://emis.moedu.gov.iq/auth/login'));
       }
-
-      _handoffSent = true;
-      EmisApiClient.resetSession(token: token, refreshToken: refreshToken);
-      _scanTimer?.cancel();
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => LoadingDataScreen(
-            token: token,
-            refreshToken: refreshToken?.isEmpty == true ? null : refreshToken,
-            schoolId: schoolId,
-          ),
-        ),
-      );
-    } catch (e) {
-      debugPrint('تعذر إكمال قراءة بيانات جلسة EMIS.');
+    }catch(_){
+      if(mounted)setState((){
+        _blocked=true;_needsLogin=true;_isLoading=false;
+        _notice='تعذر فتح جلسة جديدة. أعد تسجيل الدخول.';
+      });
+    }finally{
+      _resetting=false;
+      if(mounted&&!_blocked)_injectTokenScanner();
     }
   }
 
-  void _injectTokenScanner() {
-    if (_isWindows) {
-      _winController.executeScript(_tokenScannerJs).then((result) {
-        if (result != null && result.toString().trim().isNotEmpty) {
-          _handleAuthMessage(result.toString());
-        }
-      }).catchError((_) {});
-      return;
-    }
+  // One-time cleanup on the trusted origin, not a persistent script that
+  // clears every new WebView2 document (including successful login pages).
+  Future<void> _clearOriginStorage()async{
+    if(_clearing||!_clearPending||!mounted)return;
+    _clearing=true;
+    try{
+      const script=r'''
+        (function(){
+          if(location.protocol!=='https:'||location.hostname!=='emis.moedu.gov.iq'||
+              (location.port&&location.port!=='443'))return false;
+          try{localStorage.clear();sessionStorage.clear();return true;}
+          catch(_){return false;}
+        })();
+      ''';
+      final result=_isWindows?await _winController.executeScript(script):
+        await _controller?.runJavaScriptReturningResult(script);
+      if(!mounted)return;
+      if(result!=true&&result.toString().trim()!='true')return;
+      _clearPending=false;
+      if(_isWindows){
+        await _winController.loadUrl('https://emis.moedu.gov.iq/auth/login');
+      }else{
+        await _controller?.loadRequest(Uri.parse('https://emis.moedu.gov.iq/auth/login'));
+      }
+      if(mounted)setState(()=>_isLoading=false);
+    }catch(_){
+      if(mounted)setState((){
+        _blocked=true;_needsLogin=true;_isLoading=false;
+        _notice='تعذر تنظيف الجلسة السابقة. أعد تسجيل الدخول.';
+      });
+    }finally{_clearing=false;}
+  }
 
-    try {
-      _controller?.runJavaScript(_tokenScannerJs);
-    } catch (_) {}
+  Future<void> _handleAuthMessage(String raw)async{
+    if(_handoffSent||_validating||_blocked||_clearPending||_clearing||
+        _resetting||!mounted||raw.trim().isEmpty)return;
+    try{
+      final decoded=jsonDecode(raw);
+      final data=decoded is String?jsonDecode(decoded):decoded;
+      if(data is! Map)return;
+      final schoolId=data['schoolId']?.toString().trim();
+      final token=_normalize(data['token']?.toString()??'');
+      final refreshToken=data['refreshToken']?.toString().trim();
+      if(schoolId==null||(int.tryParse(schoolId)??0)<=0||token.isEmpty)return;
+      if(_rejected.contains(token)){
+        setState((){
+          _blocked=true;_needsLogin=true;_isLoading=false;
+          _notice='تم رفض هذه الجلسة سابقاً. يرجى إعادة تسجيل الدخول.';
+        });
+        if(!_automaticResetUsed)await _freshLogin();
+        return;
+      }
+      setState((){_validating=true;_notice='جاري التحقق من صلاحية الجلسة...';});
+      if(_candidate!=token||_candidateSession==null||
+          !identical(_candidateSession,EmisApiClient.shared)){
+        EmisApiClient.resetSession(token:token,refreshToken:refreshToken);
+        _candidate=token;_candidateSession=EmisApiClient.shared;
+      }
+      final session=_candidateSession!;
+      final check=await session.verifyLogin();
+      if(!mounted||!identical(session,EmisApiClient.shared))return;
+      if(check.status!=EmisLoginStatus.valid){
+        final rejected=check.status==EmisLoginStatus.rejected;
+        if(rejected){
+          _rememberRejected(token,session);
+          EmisApiClient.resetSession(loggedOut:true);
+          _candidateSession=null;_candidate=null;
+        }
+        setState((){
+          _validating=false;_blocked=true;_needsLogin=rejected;_isLoading=false;
+          _notice=switch(check.status){
+            EmisLoginStatus.rejected=>'انتهت الجلسة. يرجى إعادة تسجيل الدخول.',
+            EmisLoginStatus.forbidden=>'رفض EMIS الصلاحية (403). تحقق من صلاحيات الحساب.',
+            _=>'تعذر التحقق من الجلسة. تحقق من الاتصال ثم اضغط تحديث.',
+          };
+        });
+        if(rejected&&!_automaticResetUsed)await _freshLogin();
+        return;
+      }
+      _handoffSent=true;
+      _scanTimer?.cancel();
+      Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>LoadingDataScreen(
+        token:token,schoolId:schoolId,refreshToken:refreshToken,
+        verifiedUserProfile:check.profile)));
+    }catch(_){
+      if(mounted&&_validating&&!_handoffSent)setState((){
+        _blocked=true;_isLoading=false;
+        _notice='تعذر التحقق من الجلسة. اضغط تحديث للمحاولة.';
+      });
+    }finally{
+      if(mounted&&_validating&&!_handoffSent)setState(()=>_validating=false);
+    }
+  }
+
+  Future<void> _injectTokenScanner()async{
+    if(!mounted||_handoffSent||_validating||_blocked||_resetting||
+        _scanInFlight||(_isWindows&&!_windowsReady))return;
+    _scanInFlight=true;
+    try{
+      if(_clearPending){await _clearOriginStorage();return;}
+      if(_isWindows){
+        final result=await _winController.executeScript(_tokenScannerJs);
+        if(result!=null&&result.toString().trim().isNotEmpty){
+          await _handleAuthMessage(result.toString());
+        }
+      }else{
+        await _controller?.runJavaScript(_tokenScannerJs);
+      }
+    }catch(_){
+      // Navigation may be in progress. Never hand off an unverified token.
+    }finally{_scanInFlight=false;}
   }
 
   @override
@@ -418,21 +529,28 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: () {
-              _handoffSent = false;
-              if (_isWindows) {
-                setState(() => _isLoading = true);
-                _winController.reload().whenComplete(() {
-                  if (mounted) setState(() => _isLoading = false);
-                });
-              } else {
-                _controller?.reload();
+            tooltip:'تحديث والتحقق من الجلسة',
+            onPressed:_validating||_clearing||_resetting||_handoffSent?null:()async{
+              if(_needsLogin){await _freshLogin();return;}
+              setState((){_blocked=false;_notice=null;});
+              try{
+                if(_candidateSession!=null||_clearPending){await _injectTokenScanner();}
+                else if(_isWindows&&_windowsReady){await _winController.reload();}
+                else{await _controller?.reload();}
+              }catch(_){
+                if(mounted)setState(()=>_notice='تعذر تحديث صفحة الدخول.');
               }
             },
           ),
         ],
       ),
-      body: Stack(
+      body: Column(children:[
+        if(_notice!=null)Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+          Text(_notice!,textAlign:TextAlign.center),
+          if(_blocked)TextButton(onPressed:_validating||_clearing||_resetting?null:_freshLogin,
+            child:const Text('إعادة تسجيل الدخول')),
+        ])),
+        Expanded(child:Stack(
         children: [
           if (_isWindows)
             _winController.value.isInitialized
@@ -440,9 +558,10 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
                 : const SizedBox.shrink()
           else if (_controller != null)
             WebViewWidget(controller: _controller!),
-          if (_isLoading) const Center(child: CircularProgressIndicator()),
+          if (_isLoading||_validating) const Center(child: CircularProgressIndicator()),
         ],
-      ),
+      )),
+      ]),
     );
   }
 }

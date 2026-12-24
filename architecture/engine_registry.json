@@ -164,13 +164,16 @@
         "data"
       ],
       "tests": [
-        "test/emis_roster_requests_test.dart"
+        "test/emis_roster_requests_test.dart",
+        "test/emis_api_client_test.dart"
       ],
       "required_modules": [
-        "lib/emis_roster_requests.dart"
+        "lib/emis_roster_requests.dart",
+        "lib/emis_api_client.dart"
       ],
       "required_calls": [
-        "EmisRosterRequests.readAll"
+        "EmisRosterRequests.readAll",
+        "_sessionTransport.verifyLogin"
       ]
     },
     "lib/dashboard_screen.dart": {
@@ -1149,6 +1152,23 @@
         "EmisFileStorage.saveBytes",
         "http.sessionClient"
       ]
+    },
+    "lib/emis_webview_screen.dart": {
+      "engines": [
+        "network",
+        "ui"
+      ],
+      "tests": [
+        "test/emis_api_client_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_api_client.dart",
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": [
+        "session.verifyLogin",
+        "EmisApiClient.resetSession"
+      ]
     }
   },
   "module_roles": {
@@ -1199,7 +1219,7 @@
     "lib/emis_photo_verification.dart": "engine_or_support_service",
     "lib/emis_roster_requests.dart": "engine_or_support_service",
     "lib/emis_student_scan.dart": "engine_or_support_service",
-    "lib/emis_webview_screen.dart": "engine_or_support_service",
+    "lib/emis_webview_screen.dart": "engine_bound_feature",
     "lib/employee_smart_tools_screen.dart": "ui_routing_or_presentation",
     "lib/employees_list_screen.dart": "engine_bound_feature",
     "lib/employment_status_options.dart": "engine_or_support_service",

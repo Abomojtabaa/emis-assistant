@@ -18,12 +18,14 @@ class LoadingDataScreen extends StatefulWidget {
   final String token;
   final String? refreshToken;
   final String schoolId;
+  final Map<String,dynamic>? verifiedUserProfile;
 
   const LoadingDataScreen({
     super.key,
     required this.token,
     this.refreshToken,
     required this.schoolId,
+    this.verifiedUserProfile,
   });
 
   @override
@@ -36,6 +38,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
   String _statusText = 'جاري الاتصال بخوادم EMIS...';
   double _progressValue = .08;
   bool _hasTriedRefreshOn403 = false;
+  bool _running=false,_canRetry=false,_mustLogin=false,_initialProfileConsumed=false;
   final EmisApiClient _sessionTransport = EmisApiClient.shared;
 
   List<Map<String, dynamic>> _stages = [];
@@ -652,7 +655,21 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
     }, schoolId: widget.schoolId);
   }
 
+  void _returnToLogin(){
+    if(_running||!mounted)return;
+    final rejected=<String>[];
+    if(_mustLogin){
+      rejected.add(widget.token);
+      try{rejected.add(_sessionTransport.authorizationFor(widget.token));}catch(_){}
+    }
+    EmisApiClient.resetSession(loggedOut:true);
+    Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>EmisWebviewScreen(
+      startAtLogin:true,rejectedTokens:rejected)),(route)=>false);
+  }
+
   Future<void> _startFetchingData() async {
+    if(_running||!mounted)return;
+    setState((){_running=true;_canRetry=false;_mustLogin=false;});
     try {
       _hasTriedRefreshOn403 = false;
       await EmisLoadingLog.record('بدء مراحل تحميل بيانات المستخدم والمدرسة والبيانات الأكاديمية والقوائم والسجلات.');
@@ -662,11 +679,27 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
         _statusText = 'جاري جلب بيانات المستخدم...';
         _progressValue = .20;
       });
-      final userDecoded = await _safeGetDecoded(
-        Uri.parse('https://emis.moedu.gov.iq/api/account/getloggedinuser'),
-        debugLabel: 'بيانات المستخدم',
-      );
-      final userData = _smartExtractMap(userDecoded);
+      Map<String,dynamic> userData;
+      if(!_initialProfileConsumed&&widget.verifiedUserProfile!=null){
+        _initialProfileConsumed=true;
+        userData=Map<String,dynamic>.from(widget.verifiedUserProfile!);
+      }else{
+        final verification=await _sessionTransport.verifyLogin();
+        if(!mounted)return;
+        if(verification.status!=EmisLoginStatus.valid||verification.profile==null){
+          setState((){
+            _mustLogin=verification.status==EmisLoginStatus.rejected;
+            _canRetry=!_mustLogin;
+            _statusText=switch(verification.status){
+              EmisLoginStatus.rejected=>'انتهت جلسة EMIS. اضغط إعادة تسجيل الدخول.',
+              EmisLoginStatus.forbidden=>'رفض EMIS صلاحية الحساب (403).',
+              _=>'تعذر التحقق من جلسة EMIS. تحقق من الاتصال وأعد المحاولة.',
+            };
+          });
+          return;
+        }
+        userData=verification.profile!;
+      }
       await EmisLoadingLog.record('اكتملت مرحلة جلب بيانات المستخدم؛ تم استلام بيانات قابلة للقراءة: ${userData.isNotEmpty}.');
       final realUserName = _resolveUserName(userData);
 
@@ -759,25 +792,30 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
         (route) => false,
       );
     } on _SessionExpired {
-      if (!mounted) return;
-      setState(() {
-        _statusText = 'انتهت جلسة EMIS. إعادة فتح جلسة الدخول...';
-        _progressValue = .12;
+      if(!mounted)return;
+      final verification=await _sessionTransport.verifyLogin();
+      await EmisLoadingLog.record('فحص الجلسة بعد HTTP 401: ${verification.status.name}');
+      if(!mounted)return;
+      setState((){
+        _mustLogin=verification.status==EmisLoginStatus.rejected;
+        _canRetry=!_mustLogin;
+        _statusText=switch(verification.status){
+          EmisLoginStatus.rejected=>'انتهت جلسة EMIS. اضغط إعادة تسجيل الدخول.',
+          EmisLoginStatus.forbidden=>'رفض EMIS صلاحية الحساب (403).',
+          EmisLoginStatus.valid=>'الجلسة صالحة لكن تعذر تحميل إحدى البيانات (401). أعد المحاولة.',
+          EmisLoginStatus.unavailable=>'تعذر التحقق من الجلسة. تحقق من الاتصال وأعد المحاولة.',
+        };
       });
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const EmisWebviewScreen()),
-        (route) => false,
-      );
     } catch (e) {
-      await EmisLoadingLog.record('خطأ غير متوقع أثناء التحميل: $e');
+      await EmisLoadingLog.record('خطأ غير متوقع أثناء التحميل: ${e.runtimeType}');
       debugPrint('EMIS data loading failed.');
       if (!mounted) return;
       setState(() {
         _statusText = 'تعذر تحميل بيانات المدرسة. أعد المحاولة.';
+        _canRetry=true;
       });
+    }finally{
+      if(mounted)setState(()=>_running=false);
     }
   }
 
@@ -933,6 +971,17 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
+                             if(!_running&&(_canRetry||_mustLogin))...[
+                               const SizedBox(height:12),
+                               Wrap(spacing:8,alignment:WrapAlignment.center,children:[
+                                 if(_canRetry)FilledButton.icon(onPressed:_startFetchingData,
+                                   icon:const Icon(Icons.refresh),label:const Text('إعادة المحاولة')),
+                                 OutlinedButton.icon(onPressed:_returnToLogin,
+                                   style:OutlinedButton.styleFrom(foregroundColor:Colors.white,
+                                     side:const BorderSide(color:Colors.white70)),
+                                   icon:const Icon(Icons.login),label:const Text('إعادة تسجيل الدخول')),
+                               ]),
+                             ],
                           ],
                         ),
                       ),

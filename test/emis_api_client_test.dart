@@ -294,4 +294,73 @@ void main() {
     expect(requests, 2);
     expect(() => client.authorizationFor('A'), throwsStateError);
   });
+
+  test('login verification accepts account profiles, not HTML or generic JSON', () async {
+    for(final item in <String,EmisLoginStatus>{
+      '{"data":{"userName":"fixture","roles":["Teacher"]}}':EmisLoginStatus.valid,
+      '<html>Login</html>':EmisLoginStatus.unavailable,
+      '{"message":"error"}':EmisLoginStatus.unavailable,
+      '{}':EmisLoginStatus.unavailable,
+    }.entries){
+      final client=EmisApiClient(token:'A',client:MockClient((request)async{
+        expect(request.url.path,'/api/account/getloggedinuser');
+        expect(request.headers['authorization'],'Bearer A');
+        return http.Response(item.key,200);
+      }));
+      try{
+        final result=await client.verifyLogin();
+        expect(result.status,item.value);
+        if(item.value==EmisLoginStatus.valid)expect(result.profile?['userName'],'fixture');
+      }finally{client.close();}
+    }
+  });
+
+  test('login verification renews once and verifies the rotated credential', () async {
+    var reads=0,refreshes=0;
+    final client=EmisApiClient(token:'A',refreshToken:'R',client:MockClient((r)async{
+      if(r.url.path.endsWith('/refresh')){
+        refreshes++;return http.Response('{"accessToken":"B","refreshToken":"R2"}',200);
+      }
+      reads++;
+      return r.headers['authorization']=='Bearer B'
+        ? http.Response('{"id":1,"isTeacher":true}',200)
+        : http.Response('',401);
+    }));
+    addTearDown(client.close);
+    expect((await client.verifyLogin()).status,EmisLoginStatus.valid);
+    expect(client.authorizationFor('A'),'Bearer B');
+    expect(reads,2);expect(refreshes,1);
+  });
+
+  test('login verification distinguishes unauthorized, forbidden and outage', () async {
+    for(final item in <int,EmisLoginStatus>{
+      401:EmisLoginStatus.rejected,403:EmisLoginStatus.forbidden,
+      503:EmisLoginStatus.unavailable,
+    }.entries){
+      final client=EmisApiClient(token:'A',client:MockClient((_)async=>http.Response('',item.key)));
+      try{expect((await client.verifyLogin()).status,item.value);}
+      finally{client.close();}
+    }
+  });
+
+  test('temporary refresh failure preserves candidate for retry', () async {
+    final client=EmisApiClient(token:'A',refreshToken:'R',client:MockClient((r)async{
+      if(r.url.path.endsWith('/refresh'))return http.Response('',503);
+      return http.Response('',401);
+    }));
+    addTearDown(client.close);
+    expect((await client.verifyLogin()).status,EmisLoginStatus.unavailable);
+    expect(client.authorizationFor('A'),'Bearer A');
+  });
+
+  test('rejected refresh stops without replaying the failed credential', () async {
+    var reads=0,refreshes=0;
+    final client=EmisApiClient(token:'A',refreshToken:'R',client:MockClient((r)async{
+      if(r.url.path.endsWith('/refresh')){refreshes++;return http.Response('',401);}
+      reads++;return http.Response('',401);
+    }));
+    addTearDown(client.close);
+    expect((await client.verifyLogin()).status,EmisLoginStatus.rejected);
+    expect(reads,1);expect(refreshes,1);
+  });
 }
