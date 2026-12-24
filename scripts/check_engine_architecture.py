@@ -32,6 +32,7 @@ ENGINES = {
     "staff_dates": {"lib/emis_staff_dates.dart"},
     "excel": {"lib/excel_a4_layout.dart"},
     "oral": {"lib/oral_exam_export.dart", "lib/oral_exam_models.dart"},
+    "timetable": {"lib/emis_timetable_engine.dart"},
 }
 IMPORT = re.compile(r"\b(?:import|export|part)\s+['\"]([^'\"]+)['\"]")
 RAW_PACKAGE = re.compile(r"^package:(?:http/|dio/|chopper/|retrofit/|web_socket_channel/)")

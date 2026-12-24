@@ -1,5 +1,6 @@
 import 'emis_page_design.dart';
 import 'oral_exam_screen.dart';
+import 'timetable_screen.dart';
 import 'package:flutter/material.dart';
 
 import 'appreciation_card_screen.dart';
@@ -259,6 +260,15 @@ class AdministrativeHubScreen extends StatelessWidget {
                 schoolId: schoolId,
                 schoolName: schoolName,
                 allStudents: allStudents,
+              )),
+            ),
+            toolCard(
+              title: 'إدارة الجداول المدرسية',
+              subtitle: 'استيراد توزيع المدرسين والنصاب، إنشاء الجدول الذكي، القيود والتعديل والأرشفة، وتصدير Excel وPDF.',
+              icon: Icons.calendar_month_rounded,
+              accent: const Color(0xFF0D9488),
+              onTap: () => open(TimetableScreen(
+                token: token, schoolId: schoolId, schoolName: schoolName,
               )),
             ),
             toolCard(

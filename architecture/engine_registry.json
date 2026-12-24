@@ -1091,6 +1091,64 @@
         "EmisSection",
         "EmisBatchControl"
       ]
+    },
+    "lib/emis_timetable_engine.dart": {
+      "engines": [
+        "timetable"
+      ],
+      "tests": [
+        "test/emis_timetable_engine_test.dart"
+      ]
+    },
+    "lib/timetable_export.dart": {
+      "engines": [
+        "documents",
+        "excel"
+      ],
+      "tests": [
+        "test/emis_timetable_engine_test.dart",
+        "test/emis_file_storage_test.dart",
+        "test/excel_a4_layout_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_file_storage.dart",
+        "lib/excel_a4_layout.dart"
+      ],
+      "required_calls": [
+        "EmisFileStorage.ensureRtlWorkbook",
+        "EmisFileStorage.arabicPdfFontBytes",
+        "ExcelA4Layout.apply"
+      ]
+    },
+    "lib/timetable_screen.dart": {
+      "engines": [
+        "timetable",
+        "classrooms",
+        "network",
+        "data",
+        "documents",
+        "excel",
+        "ui"
+      ],
+      "tests": [
+        "test/emis_timetable_engine_test.dart",
+        "test/emis_roster_requests_test.dart",
+        "test/emis_file_storage_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_timetable_engine.dart",
+        "lib/timetable_export.dart",
+        "lib/classroom_api.dart",
+        "lib/emis_page_design.dart",
+        "lib/emis_file_storage.dart",
+        "lib/emis_http.dart"
+      ],
+      "required_calls": [
+        "ClassroomApi",
+        "TimetableEngine",
+        "EmisFileStorage.saveBytes",
+        "http.sessionClient"
+      ]
     }
   },
   "module_roles": {
@@ -1209,6 +1267,9 @@
     "lib/emis_staff_accounts.dart": "shared_engine",
     "lib/staff_accounts_screen.dart": "engine_bound_feature",
     "lib/infrastructure_api.dart": "engine_bound_feature",
-    "lib/infrastructure_screen.dart": "engine_bound_feature"
+    "lib/infrastructure_screen.dart": "engine_bound_feature",
+    "lib/emis_timetable_engine.dart": "engine_bound_feature",
+    "lib/timetable_export.dart": "engine_bound_feature",
+    "lib/timetable_screen.dart": "engine_bound_feature"
   }
 }
