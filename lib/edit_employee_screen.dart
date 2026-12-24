@@ -1430,7 +1430,6 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen>
             if (employee['employmentStatus'] ==
                 'مكلف او منسب من وزارة التربية الى جهات أخرى')
               field('assignedEntityName'),
-            field('status'),
           ],
           isDark),
       _employeeSection(

@@ -1577,7 +1577,6 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
             if (teacher['employmentStatus'] ==
                 'مكلف او منسب من وزارة التربية الى جهات أخرى')
               field('assignedEntityName'),
-            field('status'),
           ],
           isDark),
       _teacherSection(
