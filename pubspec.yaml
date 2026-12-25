@@ -3,7 +3,7 @@ description: A new Flutter project for Iraq EMIS System.
 
 publish_to: 'none'
 
-version: 33.0.0+34
+version: 35.0.0+35
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
