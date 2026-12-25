@@ -8,6 +8,7 @@ on:
         required: true
         type: choice
         options:
+          - v35
           - v34
           - V31
           - v30
@@ -15,7 +16,7 @@ on:
           - v28.1
           - v28
           - main
-        default: v34
+        default: v35
       build_apk:
         description: "إنشاء ملف Android APK"
         required: false
@@ -60,8 +61,8 @@ jobs:
             echo "ERROR: اختر ملفاً واحداً على الأقل قبل بدء البناء."
             exit 1
           fi
-          if [[ "$SOURCE_BRANCH" != "v34" && "$SOURCE_BRANCH" != "V31" && "$SOURCE_BRANCH" != "v30" && "$SOURCE_BRANCH" != "v28.2" && "$SOURCE_BRANCH" != "v28.1" && "$SOURCE_BRANCH" != "v28" && "$SOURCE_BRANCH" != "main" ]]; then
-            echo "ERROR: اختر فرعاً صالحاً: v34 أو V31 أو v30 أو v28.2 أو v28.1 أو v28 أو main."
+          if [[ "$SOURCE_BRANCH" != "v35" && "$SOURCE_BRANCH" != "v34" && "$SOURCE_BRANCH" != "V31" && "$SOURCE_BRANCH" != "v30" && "$SOURCE_BRANCH" != "v28.2" && "$SOURCE_BRANCH" != "v28.1" && "$SOURCE_BRANCH" != "v28" && "$SOURCE_BRANCH" != "main" ]]; then
+            echo "ERROR: اختر فرعاً صالحاً: v35 أو v34 أو V31 أو v30 أو v28.2 أو v28.1 أو v28 أو main."
             exit 1
           fi
           echo "Selected outputs: APK=$BUILD_APK AAB=$BUILD_AAB IPA=$BUILD_IPA EXE=$BUILD_EXE"
@@ -498,8 +499,8 @@ jobs:
           flutter pub get
           if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
 
-      - name: Exclude guest-only content from V31/v34 Windows build
-        if: ${{ (inputs.source_branch == 'V31' || inputs.source_branch == 'v34') }}
+      - name: Exclude guest-only content from V31/v34/v35 Windows build
+        if: ${{ (inputs.source_branch == 'V31' || inputs.source_branch == 'v34' || inputs.source_branch == 'v35') }}
         shell: pwsh
         run: |
           python scripts/prepare_windows_no_guest.py
@@ -513,7 +514,7 @@ jobs:
           # scoped to the Windows build until the plugin is upgraded.
           $env:CXXFLAGS = '-D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
           Write-Host "Using CXXFLAGS=$env:CXXFLAGS"
-          if ('${{ inputs.source_branch }}' -in @('V31', 'v34')) {
+          if ('${{ inputs.source_branch }}' -in @('V31', 'v34', 'v35')) {
             flutter build windows --release --verbose --dart-define=EMIS_ENABLE_GUEST=false
           } else {
             flutter build windows --release --verbose
@@ -546,7 +547,7 @@ jobs:
           if (-not ($pluginDlls | Where-Object { $_.Name -match 'webview' })) {
             throw 'The Windows WebView plugin DLL was not packaged.'
           }
-          if ('${{ inputs.source_branch }}' -in @('V31', 'v34')) {
+          if ('${{ inputs.source_branch }}' -in @('V31', 'v34', 'v35')) {
             python scripts/prepare_windows_no_guest.py --verify-release "$releaseDir"
             if ($LASTEXITCODE -ne 0) { throw 'Guest exclusion verification failed.' }
           }
