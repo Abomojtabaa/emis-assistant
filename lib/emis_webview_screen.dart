@@ -41,6 +41,8 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
   bool _validating=false,_scanInFlight=false,_windowsReady=false;
   bool _clearPending=false,_clearing=false,_resetting=false,_blocked=false;
   bool _needsLogin=false,_automaticResetUsed=false;
+  bool _restoring=false;
+  Timer? _restoreDeadline;
   String? _notice,_candidate;
   EmisApiClient? _candidateSession;
   final Set<String> _rejected={};
@@ -91,7 +93,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
           var keys = ['auth', 'pinia:auth', 'auth-store'];
           for (var i = 0; i < keys.length; i++) {
             try {
-              var raw = localStorage.getItem(keys[i]);
+              var raw = localStorage.getItem(keys[i]) || sessionStorage.getItem(keys[i]);
               if (!raw) continue;
               var obj = parseJson(raw);
               if (!obj) continue;
@@ -122,7 +124,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
             }
           }
           try {
-            var raw = localStorage.getItem('auth');
+            var raw = localStorage.getItem('auth') || sessionStorage.getItem('auth');
             var obj = raw ? parseJson(raw) : null;
             if (obj) {
               if (obj.selectedSchoolId) return String(obj.selectedSchoolId);
@@ -135,7 +137,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
         }
 
         if (location.protocol !== 'https:' || location.hostname !== 'emis.moedu.gov.iq' || (location.port && location.port !== '443')) return null;
-        if (/^\/auth(?:\/|$)/i.test(location.pathname)) return null;
+        // A redirect to /auth does not prove that persisted credentials expired.
         var auth = targetedAuth();
         var schoolId = findSchoolId() || (auth && auth.schoolId ? auth.schoolId : null);
         var payload = (auth && auth.token && schoolId) ? JSON.stringify({
@@ -177,6 +179,12 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
   void _initializeWebView() {
     if (_webViewInitialized || !mounted) return;
     _webViewInitialized = true;
+    if(!widget.startAtLogin){
+      setState(()=>_restoring=true);
+      _restoreDeadline=Timer(const Duration(seconds:12),(){
+        if(mounted&&!_handoffSent)setState(()=>_restoring=false);
+      });
+    }
     if (_isWindows) {
       _initWindowsWebView();
     } else {
@@ -347,6 +355,8 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
     if(!mounted||_validating||_clearing||_resetting||_handoffSent)return;
     setState((){
       _resetting=true;_blocked=false;_needsLogin=false;_clearPending=true;
+      _restoring=false;
+      _restoreDeadline?.cancel();
       _notice='يرجى تسجيل الدخول مجدداً.';_isLoading=true;
     });
     _automaticResetUsed=true;
@@ -444,6 +454,8 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
         }
         setState((){
           _validating=false;_blocked=true;_needsLogin=rejected;_isLoading=false;
+          _restoring=false;
+          _restoreDeadline?.cancel();
           _notice=switch(check.status){
             EmisLoginStatus.rejected=>'انتهت الجلسة. يرجى إعادة تسجيل الدخول.',
             EmisLoginStatus.forbidden=>'رفض EMIS الصلاحية (403). تحقق من صلاحيات الحساب.',
@@ -454,6 +466,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
         return;
       }
       _handoffSent=true;
+      _restoreDeadline?.cancel();
       _scanTimer?.cancel();
       Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>LoadingDataScreen(
         token:token,schoolId:schoolId,refreshToken:refreshToken,
@@ -489,6 +502,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
 
   @override
   void dispose() {
+    _restoreDeadline?.cancel();
     _scanTimer?.cancel();
     _winUrlSub?.cancel();
     if (_isWindows) {
@@ -559,6 +573,14 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
           else if (_controller != null)
             WebViewWidget(controller: _controller!),
           if (_isLoading||_validating) const Center(child: CircularProgressIndicator()),
+          if(_restoring||_validating) Positioned.fill(child:ColoredBox(
+            color:Theme.of(context).scaffoldBackgroundColor,
+            child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+              const CircularProgressIndicator(),
+              const SizedBox(height:16),
+              Text(_validating?'جاري التحقق من صلاحية الجلسة...':'جاري البحث عن الجلسة السابقة...'),
+            ])),
+          )),
         ],
       )),
       ]),
