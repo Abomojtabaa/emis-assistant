@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'emis_page_design.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -20,6 +21,9 @@ class _IntroScreenState extends State<IntroScreen> {
   bool _isInitialized = false;
   bool _hasNavigatedToEntryOptions = false;
   bool _showEntryOptions = false;
+  bool _probeFinished=false,_videoFinished=false;
+  Timer? _probeTimer;
+  Widget? _restored;
 
   // BEGIN WINDOWS_GUEST_POLICY
   bool get _guestEnabled => !AppCore.isWindows &&
@@ -29,6 +33,7 @@ class _IntroScreenState extends State<IntroScreen> {
   @override
   void initState() {
     super.initState();
+    _probeTimer=Timer(const Duration(seconds:8),_finishProbe);
     _initVideoPlayer();
   }
 
@@ -53,15 +58,39 @@ class _IntroScreenState extends State<IntroScreen> {
   }
 
   void _navigateToEntryOptions() {
-    if (!mounted || _hasNavigatedToEntryOptions) return;
-    _hasNavigatedToEntryOptions = true;
-    setState(() => _showEntryOptions = true);
+    if(!mounted)return;
+    _videoFinished=true;
+    _completeStartup();
+  }
+
+  void _finishProbe(){
+    if(!mounted||_probeFinished)return;
+    setState(()=>_probeFinished=true);
+    _completeStartup();
+  }
+
+  void _onRestored(Widget next){
+    if(!mounted||_probeFinished)return;
+    _restored=next;
+    _probeTimer?.cancel();
+    _finishProbe();
+  }
+
+  void _completeStartup(){
+    if(!mounted||!_videoFinished||!_probeFinished||_hasNavigatedToEntryOptions)return;
+    _hasNavigatedToEntryOptions=true;
+    if(_restored!=null){
+      final next=_restored!;
+      Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>next));
+    }else{
+      setState(()=>_showEntryOptions=true);
+    }
   }
 
   void _openNormalLogin() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const EmisWebviewScreen()),
+      MaterialPageRoute(builder: (_) => const EmisWebviewScreen(skipStartupRestore:true)),
     );
   }
 
@@ -77,6 +106,7 @@ class _IntroScreenState extends State<IntroScreen> {
 
   @override
   void dispose() {
+    _probeTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -150,7 +180,9 @@ class _IntroScreenState extends State<IntroScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Center(
+      body: Stack(fit:StackFit.expand,children:[
+        if(!_probeFinished) IgnorePointer(child:ExcludeSemantics(child:EmisWebviewScreen(onSilentRestored:_onRestored))),
+        ColoredBox(color:Colors.black,child:Center(
         child: _isInitialized
             ? SizedBox.expand(
                 child: FittedBox(
@@ -163,7 +195,8 @@ class _IntroScreenState extends State<IntroScreen> {
                 ),
               )
             : const CircularProgressIndicator(color: Colors.white),
-      ),
+      )),
+      ]),
     );
   }
 }

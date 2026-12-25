@@ -16,12 +16,16 @@ class EmisWebviewScreen extends StatefulWidget {
   final bool startAtLogin;
   final bool forceLegalDisclaimer;
   final List<String> rejectedTokens;
+  final ValueChanged<Widget>? onSilentRestored;
+  final bool skipStartupRestore;
 
   const EmisWebviewScreen({
     super.key,
     this.startAtLogin = false,
     this.forceLegalDisclaimer = false,
     this.rejectedTokens = const [],
+    this.onSilentRestored,
+    this.skipStartupRestore=false,
   });
 
   @override
@@ -179,7 +183,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
   void _initializeWebView() {
     if (_webViewInitialized || !mounted) return;
     _webViewInitialized = true;
-    if(!widget.startAtLogin){
+    if(!widget.startAtLogin && !widget.skipStartupRestore && widget.onSilentRestored==null){
       setState(()=>_restoring=true);
       _restoreDeadline=Timer(const Duration(seconds:12),(){
         if(mounted&&!_handoffSent)setState(()=>_restoring=false);
@@ -433,7 +437,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
           _blocked=true;_needsLogin=true;_isLoading=false;
           _notice='تم رفض هذه الجلسة سابقاً. يرجى إعادة تسجيل الدخول.';
         });
-        if(!_automaticResetUsed)await _freshLogin();
+        if(!_automaticResetUsed && widget.onSilentRestored==null)await _freshLogin();
         return;
       }
       setState((){_validating=true;_notice='جاري التحقق من صلاحية الجلسة...';});
@@ -462,15 +466,19 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
             _=>'تعذر التحقق من الجلسة. تحقق من الاتصال ثم اضغط تحديث.',
           };
         });
-        if(rejected&&!_automaticResetUsed)await _freshLogin();
+        if(rejected&&!_automaticResetUsed&&widget.onSilentRestored==null)await _freshLogin();
         return;
       }
       _handoffSent=true;
       _restoreDeadline?.cancel();
       _scanTimer?.cancel();
-      Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>LoadingDataScreen(
-        token:token,schoolId:schoolId,refreshToken:refreshToken,
-        verifiedUserProfile:check.profile)));
+      final next=LoadingDataScreen(token:token,schoolId:schoolId,
+        refreshToken:refreshToken,verifiedUserProfile:check.profile);
+      if(widget.onSilentRestored!=null){
+        widget.onSilentRestored!(next);
+      }else{
+        Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>next));
+      }
     }catch(_){
       if(mounted&&_validating&&!_handoffSent)setState((){
         _blocked=true;_isLoading=false;
