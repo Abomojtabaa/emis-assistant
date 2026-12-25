@@ -70,7 +70,7 @@ class EmisFileStorage {
 
   static Future<Uint8List> _loadArabicPdfFont() async {
     final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/NotoNaskhArabic-EMIS.ttf');
+    final file = File('${directory.path}/Cairo-EMIS.ttf');
     if (await file.exists()) {
       final cached = await file.readAsBytes();
       if (validArabicFontBytes(cached)) return cached;
@@ -78,7 +78,7 @@ class EmisFileStorage {
     final client = http.sessionClient(timeout: const Duration(seconds: 30));
     try {
       final response = await client.get(Uri.parse(
-        'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf',
+        'https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf',
       ));
       if (response.statusCode != 200 || !validArabicFontBytes(response.bodyBytes)) {
         throw StateError('تعذر تحميل خط العربية اللازم لإنشاء PDF.');

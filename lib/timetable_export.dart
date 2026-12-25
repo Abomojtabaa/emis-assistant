@@ -28,10 +28,10 @@ class TimetableExport {
     final b=xls.Border(borderStyle:border==3?xls.BorderStyle.Thick:
       border==2?xls.BorderStyle.Medium:xls.BorderStyle.Thin,
       borderColorHex:xls.ExcelColor.fromHexString('FF475569'));
-    final style=xls.CellStyle(fontSize:fontSize,bold:true,fontFamily:'Arial',
+    final style=xls.CellStyle(fontSize:fontSize,bold:true,fontFamily: 'Cairo',
       horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
       textWrapping:xls.TextWrapping.WrapText,leftBorder:b,rightBorder:b,topBorder:b,bottomBorder:b);
-    final heading=xls.CellStyle(fontSize:fontSize,bold:true,fontFamily:'Arial',
+    final heading=xls.CellStyle(fontSize:fontSize,bold:true,fontFamily: 'Cairo',
       horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
       textWrapping:xls.TextWrapping.WrapText,backgroundColorHex:xls.ExcelColor.fromHexString('FFE0EBF5'),
       leftBorder:b,rightBorder:b,topBorder:b,bottomBorder:b);

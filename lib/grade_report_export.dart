@@ -566,7 +566,7 @@ class GradeReportExport {
     final headerBorder = xls.Border(borderStyle: xls.BorderStyle.Thin,
       borderColorHex: xls.ExcelColor.fromHexString(design.border));
     final title = xls.CellStyle(
-      bold: true, fontSize: design == GradeReportDesign.modern ? 19 : 17, fontFamily: 'Arial',
+      bold: true, fontSize: design == GradeReportDesign.modern ? 19 : 17, fontFamily: 'Cairo',
       backgroundColorHex: xls.ExcelColor.fromHexString(compact ? 'FFFFFFFF' : paleTitle ? design.tint : design.accentHex),
       fontColorHex: xls.ExcelColor.fromHexString(paleTitle ? design.ink : 'FFFFFFFF'),
       topBorder: headerBorder, bottomBorder: headerBorder,
@@ -575,7 +575,7 @@ class GradeReportExport {
       textWrapping: xls.TextWrapping.WrapText,
     );
     final info = xls.CellStyle(
-      bold: true, fontSize: 12, fontFamily: 'Arial',
+      bold: true, fontSize: 12, fontFamily: 'Cairo',
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       backgroundColorHex: xls.ExcelColor.fromHexString('FFFFFFFF'),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -583,7 +583,7 @@ class GradeReportExport {
       textWrapping: xls.TextWrapping.WrapText,
     );
     final heading = xls.CellStyle(
-      bold: true, fontSize: 12, fontFamily: 'Arial',
+      bold: true, fontSize: 12, fontFamily: 'Cairo',
       leftBorder: headerBorder, rightBorder: headerBorder,
       topBorder: headerBorder, bottomBorder: headerBorder,
       backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : design.accentHex),
@@ -593,7 +593,7 @@ class GradeReportExport {
       textWrapping: xls.TextWrapping.WrapText,
     );
     final termHeading = xls.CellStyle(
-      bold: true, fontSize: 11, fontFamily: 'Arial',
+      bold: true, fontSize: 11, fontFamily: 'Cairo',
       backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -605,7 +605,7 @@ class GradeReportExport {
     // Use the same font size for measuring and rendering rotated headings.
     const rotatedHeadingFontSize = 11;
     final verticalSubjectHeading = xls.CellStyle(
-      bold: true, fontSize: rotatedHeadingFontSize, rotation: 90, fontFamily: 'Arial',
+      bold: true, fontSize: rotatedHeadingFontSize, rotation: 90, fontFamily: 'Cairo',
       backgroundColorHex: xls.ExcelColor.fromHexString(design.tint),
       fontColorHex: xls.ExcelColor.fromHexString(design.ink),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -622,7 +622,7 @@ class GradeReportExport {
         borderColorHex: xls.ExcelColor.fromHexString(design.border),
       );
       return xls.CellStyle(
-        bold: true, fontSize: name && !average ? ExcelA4Layout.studentNameFontSize : (compact ? 12 : 13), fontFamily: 'Arial',
+        bold: true, fontSize: name && !average ? ExcelA4Layout.studentNameFontSize : (compact ? 12 : 13), fontFamily: 'Cairo',
         fontColorHex: xls.ExcelColor.fromHexString(design.ink),
         backgroundColorHex: xls.ExcelColor.fromHexString(
           average || (name && design == GradeReportDesign.cards) ||
@@ -656,7 +656,7 @@ class GradeReportExport {
     final averageEnd = bodyStyle(false, name: true, average: true,
         outerRight: true, mergedEnd: true);
     xls.CellStyle exemptStyle({bool outer = false, bool middle = false, bool end = false}) => xls.CellStyle(
-      bold: true, fontSize: 12, fontFamily: 'Arial',
+      bold: true, fontSize: 12, fontFamily: 'Cairo',
       fontColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FF111111' : 'FF176534'),
       backgroundColorHex: xls.ExcelColor.fromHexString(design.monochrome ? 'FFE5E5E5' : 'FFDDF4E1'),
       horizontalAlign: xls.HorizontalAlign.Center,
@@ -830,12 +830,12 @@ class GradeReportExport {
         final emblemLeft = twoColumns ? 0 : columnEdges[emblemFirst];
         final emblemRight = twoColumns ? columnEdges.last : columnEdges[emblemLast + 1];
         if (twoColumns) {
-          final rightInfo = xls.CellStyle(bold: true, fontSize: 12, fontFamily: 'Arial',
+          final rightInfo = xls.CellStyle(bold: true, fontSize: 12, fontFamily: 'Cairo',
             fontColorHex: xls.ExcelColor.fromHexString(design.ink),
             horizontalAlign: xls.HorizontalAlign.Right,
             verticalAlign: xls.VerticalAlign.Center,
             textWrapping: xls.TextWrapping.WrapText);
-          final leftInfo = xls.CellStyle(bold: true, fontSize: 12, fontFamily: 'Arial',
+          final leftInfo = xls.CellStyle(bold: true, fontSize: 12, fontFamily: 'Cairo',
             fontColorHex: xls.ExcelColor.fromHexString(design.ink),
             horizontalAlign: xls.HorizontalAlign.Left,
             verticalAlign: xls.VerticalAlign.Center,

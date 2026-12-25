@@ -189,18 +189,18 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
       final landscape = _orientation == xls.PageOrientation.landscape;
       final weights = [for(var i=0;i<columns.length;i++) ExcelA4Layout.weightFor(columns[i],i)];
       final panels = ExcelA4Layout.panels(weights,landscape);
-      final titleStyle = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:18,
+      final titleStyle = xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:18,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF312E81'),
         horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center);
-      final headerStyle = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+      final headerStyle = xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF4F46E5'),
         horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      final normal = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,horizontalAlign:xls.HorizontalAlign.Center,
+      final normal = xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,textWrapping:xls.TextWrapping.WrapText);
-      final alt = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,horizontalAlign:xls.HorizontalAlign.Center,
+      final alt = xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,textWrapping:xls.TextWrapping.WrapText,
         backgroundColorHex:xls.ExcelColor.fromHexString('FFF1F5F9'));
       var missingPhotos=0;

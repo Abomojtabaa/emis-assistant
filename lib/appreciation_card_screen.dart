@@ -106,7 +106,7 @@ class AppreciationCard extends StatelessWidget {
                               schoolName.isEmpty ? 'إدارة المدرسة' : schoolName,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.tajawal(
+                              style: GoogleFonts.cairo(
                                 color: navy, fontSize: 17, fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -119,7 +119,7 @@ class AppreciationCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(color: gold.withOpacity(.55)),
                             ),
-                            child: Text('شهادة تقدير', style: GoogleFonts.tajawal(
+                            child: Text('شهادة تقدير', style: GoogleFonts.cairo(
                               color: navy, fontSize: 12, fontWeight: FontWeight.w800,
                             )),
                           ),
@@ -132,22 +132,22 @@ class AppreciationCard extends StatelessWidget {
                     )),
                     const SizedBox(height: 13),
                     Text('شهادة شكر وتقدير',
-                      style: GoogleFonts.tajawal(fontSize: 29, fontWeight: FontWeight.w900, color: navy)),
+                      style: GoogleFonts.cairo(fontSize: 29, fontWeight: FontWeight.w900, color: navy)),
                     const SizedBox(height: 3),
                     Text('تتقدم إدارة المدرسة بخالص الشكر والتقدير إلى',
-                      style: GoogleFonts.tajawal(fontSize: 13, color: const Color(0xFF6C7480), fontWeight: FontWeight.w600)),
+                      style: GoogleFonts.cairo(fontSize: 13, color: const Color(0xFF6C7480), fontWeight: FontWeight.w600)),
                     const SizedBox(height: 5),
                     SizedBox(
                       width: double.infinity,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(student.name,
-                          style: GoogleFonts.tajawal(fontSize: 27, fontWeight: FontWeight.w900, color: const Color(0xFF9A702C))),
+                          style: GoogleFonts.cairo(fontSize: 27, fontWeight: FontWeight.w900, color: const Color(0xFF9A702C))),
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text('الصف ${student.grade}   |   الشعبة ${student.section}',
-                      style: GoogleFonts.tajawal(fontSize: 12, color: navy, fontWeight: FontWeight.w700)),
+                      style: GoogleFonts.cairo(fontSize: 12, color: navy, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 12),
                     Expanded(
                       child: Container(
@@ -161,7 +161,7 @@ class AppreciationCard extends StatelessWidget {
                         alignment: Alignment.center,
                         child: Text(reason.isEmpty ? 'تقديراً لجهوده وتميزه' : reason,
                           textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.tajawal(fontSize: 16, height: 1.5, color: const Color(0xFF39465A), fontWeight: FontWeight.w700)),
+                          style: GoogleFonts.cairo(fontSize: 16, height: 1.5, color: const Color(0xFF39465A), fontWeight: FontWeight.w700)),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -180,7 +180,7 @@ class AppreciationCard extends StatelessWidget {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text('مدير المدرسة ${principalName.isEmpty ? '' : '/ $principalName'}',
-                                    style: GoogleFonts.tajawal(fontSize: 11.5, color: navy, fontWeight: FontWeight.w800)),
+                                    style: GoogleFonts.cairo(fontSize: 11.5, color: navy, fontWeight: FontWeight.w800)),
                                 ),
                               ),
                             ],
@@ -194,10 +194,10 @@ class AppreciationCard extends StatelessWidget {
                               const Spacer(),
                               Text('مع أطيب الأمنيات بدوام النجاح والتفوق',
                                 textAlign: TextAlign.center,
-                                style: GoogleFonts.tajawal(fontSize: 11, color: const Color(0xFF7B6A4E), fontWeight: FontWeight.w600)),
+                                style: GoogleFonts.cairo(fontSize: 11, color: const Color(0xFF7B6A4E), fontWeight: FontWeight.w600)),
                               const SizedBox(height: 5),
                               Text('${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}',
-                                style: GoogleFonts.tajawal(fontSize: 10, color: navy, fontWeight: FontWeight.w700)),
+                                style: GoogleFonts.cairo(fontSize: 10, color: navy, fontWeight: FontWeight.w700)),
                             ],
                           )),
                         ],

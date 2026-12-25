@@ -121,22 +121,22 @@ class OralExamExport {
     final decoded = emblem == null ? null : img.decodeImage(emblem);
     final border = xls.Border(borderStyle: xls.BorderStyle.Thin,
       borderColorHex: xls.ExcelColor.fromHexString('FF555555'));
-    final normal = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
+    final normal = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Cairo',
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final nameStyle = xls.CellStyle(fontSize: ExcelA4Layout.studentNameFontSize, bold: true, fontFamily: 'Arial',
+    final nameStyle = xls.CellStyle(fontSize: ExcelA4Layout.studentNameFontSize, bold: true, fontFamily: 'Cairo',
       horizontalAlign: xls.HorizontalAlign.Right,
       verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final head = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
+    final head = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Cairo',
       horizontalAlign: xls.HorizontalAlign.Center, verticalAlign: xls.VerticalAlign.Center,
       textWrapping: xls.TextWrapping.WrapText,
       backgroundColorHex: xls.ExcelColor.fromHexString('FFE9EEF4'),
       leftBorder: border, rightBorder: border, topBorder: border, bottomBorder: border);
-    final info = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Arial',
+    final info = xls.CellStyle(fontSize: 12, bold: true, fontFamily: 'Cairo',
       horizontalAlign: xls.HorizontalAlign.Center,
       verticalAlign: xls.VerticalAlign.Center, textWrapping: xls.TextWrapping.WrapText);
     var serial = 0;

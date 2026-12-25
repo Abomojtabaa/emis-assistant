@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'app_core.dart';
 
@@ -50,7 +51,7 @@ class EmisDesign {
           color: secondary ? muted(dark) : foreground(dark),
           letterSpacing: 0, height: 1.35,
         );
-    return base.copyWith(
+    return GoogleFonts.cairoTextTheme(base.copyWith(
       displayLarge: bold(base.displayLarge, 48, FontWeight.w900),
       displayMedium: bold(base.displayMedium, 40, FontWeight.w900),
       displaySmall: bold(base.displaySmall, 32, FontWeight.w900),
@@ -66,7 +67,7 @@ class EmisDesign {
       labelLarge: bold(base.labelLarge, 14, FontWeight.w800),
       labelMedium: bold(base.labelMedium, 13, FontWeight.w700),
       labelSmall: bold(base.labelSmall, 12, FontWeight.w700, secondary: true),
-    );
+    ));
   }
 
   static LinearGradient headerGradient(bool dark) => LinearGradient(
@@ -138,7 +139,7 @@ class EmisDesign {
         style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           minimumSize: const Size(0, 46),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w800),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -146,7 +147,7 @@ class EmisDesign {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           side: BorderSide(color: border),
           minimumSize: const Size(0, 44),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w800),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -172,7 +173,7 @@ class EmisDesign {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: 14),
         ),
       ),
       chipTheme: ChipThemeData(

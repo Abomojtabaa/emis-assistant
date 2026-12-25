@@ -730,12 +730,12 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
       final weights = [for(var i=0;i<labels.length;i++) ExcelA4Layout.weightFor(labels[i],i)];
       const landscape = true;
       final panels = ExcelA4Layout.panels(weights,landscape);
-      final style = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+      final style = xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF168FC2'),
         horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      final body = xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+      final body = xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,
         horizontalAlign:xls.HorizontalAlign.Center,verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
       for(var p=0;p<panels.length;p++) {

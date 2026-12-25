@@ -30,7 +30,7 @@ class AppreciationCertificateCard extends StatelessWidget {
   static const bgSoftWhite = Color(0xFFF8FBFF);
 
   TextStyle _style({Color color = Colors.black87, double size = 13, FontWeight weight = FontWeight.w600}) =>
-      GoogleFonts.tajawal(color: color, fontSize: size, fontWeight: weight);
+      GoogleFonts.cairo(color: color, fontSize: size, fontWeight: weight);
 
   @override
   Widget build(BuildContext context) {
