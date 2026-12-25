@@ -475,7 +475,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
 
   Widget _lettersTab() {
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('المخاطبات والكتب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const Text('المخاطبات والكتب', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         value: _letterType,
@@ -519,7 +519,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
       FilledButton.icon(onPressed: _busy ? null : _saveLetter,
         icon: const Icon(Icons.save), label: const Text('حفظ الكتاب محلياً')),
       const Divider(height: 28),
-      const Text('سجل الكتب المحفوظة', style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text('سجل الكتب المحفوظة', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
       if (_letters.isEmpty) const Padding(padding: EdgeInsets.all(14), child: Text('لا توجد كتب محفوظة بعد.')),
       ..._letters.map((item) => Card(child: ListTile(
         title: Text(item['type'] ?? 'كتاب'),
@@ -554,7 +554,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
     final hasPhoto = photoPath.isNotEmpty && File(photoPath).existsSync();
     await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
       backgroundColor: certificate ? const Color(0xFF172554) : _cardSurface,
-      title: Text(certificate ? 'شهادة شكر وتقدير تجريبية' : 'بطاقة معلومات طالب تجريبية', style: TextStyle(color: certificate ? Colors.white : _cardAccent, fontWeight: FontWeight.bold)),
+      title: Text(certificate ? 'شهادة شكر وتقدير تجريبية' : 'بطاقة معلومات طالب تجريبية', style: TextStyle(fontFamily: 'Cairo', color: certificate ? Colors.white : _cardAccent, fontWeight: FontWeight.bold)),
       content: SingleChildScrollView(child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: certificate ? const Color(0xFF172554) : _cardSurface, border: Border.all(color: certificate ? const Color(0xFFD6B968) : _cardAccent, width: _cardTemplate == 'رسمي' ? 2 : 1), borderRadius: BorderRadius.circular(14)),
@@ -562,7 +562,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
         if (hasPhoto) CircleAvatar(radius: 38, backgroundImage: FileImage(File(photoPath)))
         else const CircleAvatar(radius: 38, child: Icon(Icons.person, size: 38)),
         const SizedBox(height: 10),
-        Text(_name(student), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        Text(_name(student), style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 18)),
         if (certificate) ...[
           const SizedBox(height: 12), Text(_reason.text),
           const SizedBox(height: 8), Text(_principal.text),
@@ -576,9 +576,9 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
           _detail('تاريخ الميلاد', student['birth']),
         ],
         const SizedBox(height: 12),
-        Text('القالب: $_cardTemplate • اللون: $_cardPalette', style: TextStyle(color: _cardAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+        Text('القالب: $_cardTemplate • اللون: $_cardPalette', style: TextStyle(fontFamily: 'Cairo', color: _cardAccent, fontSize: 11, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
-        const Text('معاينة لبيانات تجريبية محلية.', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11)),
+        const Text('معاينة لبيانات تجريبية محلية.', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, fontSize: 11)),
       ]))),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
     ));
@@ -587,7 +587,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
   Widget _detail(String label, String? value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(children: [
-      SizedBox(width: 105, child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
+      SizedBox(width: 105, child: Text(label, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700))),
       Expanded(child: Text((value ?? '').isEmpty ? '—' : value!)),
     ]),
   );
@@ -630,7 +630,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
     final card = _find(widget.students, _cardPerson);
     final award = _find(widget.students, _awardPerson);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('بطاقات معلومات الطلاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const Text('بطاقات معلومات الطلاب', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       const Text('يمكن اختيار طالب واحد أو مجموعة طلاب، وتحديد الحقول المطلوبة والقالب واللون قبل المعاينة والتصدير.'),
       const SizedBox(height: 8),
@@ -667,7 +667,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
         ]),
       ],
       const Divider(height: 30),
-      const Text('شهادة الشكر والتقدير', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const Text('شهادة الشكر والتقدير', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       _personPicker(people: widget.students, value: _awardPerson, label: 'اختر الطالب للشهادة',
         onChanged: (v) => setState(() => _awardPerson = v ?? '')),
@@ -688,7 +688,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
     final studentStages = _stages;
     final stageStudents = _transferPeople.where((p) => (p['stage'] ?? '') == _transferStage).toList();
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('الانتقالات التجريبية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const Text('الانتقالات التجريبية', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         value: _transferKind,
@@ -721,7 +721,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
           onChanged: (v) => setState(() { _transferStage = v ?? studentStages.first; _transferSelectedPeople.clear(); }),
         ),
         const SizedBox(height: 6),
-        Text('اختر طالباً أو عدة طلاب (${_transferSelectedPeople.length} محدد)', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text('اختر طالباً أو عدة طلاب (${_transferSelectedPeople.length} محدد)', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
         Card(child: Column(children: stageStudents.map((p) => CheckboxListTile(
           dense: true, value: _transferSelectedPeople.contains(p['id']), title: Text(_name(p)),
           onChanged: (v) => setState(() { if (v == true) { _transferSelectedPeople.add(p['id'] ?? ''); } else { _transferSelectedPeople.remove(p['id']); } }),
@@ -776,12 +776,12 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
       FilledButton.icon(onPressed: _busy ? null : _addTransfer,
         icon: const Icon(Icons.add), label: const Text('إضافة طلب انتقال')),
       const Divider(height: 28),
-      const Text('الطلبات المسجلة', style: TextStyle(fontWeight: FontWeight.bold)),
+      const Text('الطلبات المسجلة', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
       if (_transfers.isEmpty) const Padding(padding: EdgeInsets.all(14), child: Text('لا توجد طلبات محفوظة.')),
       ..._transfers.map((item) => Card(child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text((item['personName'] ?? '') + ' • ' + (item['kind'] ?? '') + ' • ' + (item['direction'] ?? 'صادر'), style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text((item['personName'] ?? '') + ' • ' + (item['kind'] ?? '') + ' • ' + (item['direction'] ?? 'صادر'), style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
           Text('إلى: ' + (item['destination'] ?? '') + ' • ' + (item['date'] ?? '')),
           if ((item['governorate'] ?? '').isNotEmpty) Text('التسلسل الإداري: ${item['governorate']} / ${item['directorate'] ?? ''} / ${item['destinationSchool'] ?? ''}'),
           if ((item['reason'] ?? '').isNotEmpty) Text('السبب: ' + item['reason']!),
@@ -823,7 +823,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
     final selected = _optional.putIfAbsent(_stage, () => {'التربية الفنية', 'التربية الرياضية'});
     final visibleSubjects = _allSubjects.where((subject) => _showDisabledSubjects ? !selected.contains(subject) : selected.contains(subject)).toList();
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('المواد الاختيارية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const Text('المواد الاختيارية', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 6),
       const Text('فعّل المواد أو أوقفها لكل صف. المواد غير المفعّلة تبقى ظاهرة في تبويب مستقل ويمكن إعادة تفعيلها، كما يمكنك إضافة مواد جديدة.'),
       const SizedBox(height: 10),
@@ -865,7 +865,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
       (p['id'] ?? '').toLowerCase().contains(query)).toList();
     final today = _date(DateTime.now());
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('أدوات المعلمين والموظفين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const Text('أدوات المعلمين والموظفين', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       SegmentedButton<String>(
         segments: const [
@@ -879,7 +879,7 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
       TextField(controller: _search, onChanged: (_) => setState(() {}),
         decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'بحث بالاسم أو الرقم', border: OutlineInputBorder())),
       const SizedBox(height: 10),
-      Text('الحضور اليومي • ' + today, style: const TextStyle(fontWeight: FontWeight.bold)),
+      Text('الحضور اليومي • ' + today, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
       ...filtered.map((person) {
         final id = person['id'] ?? '';
         final key = today + '|' + _staffKind + '|' + id;

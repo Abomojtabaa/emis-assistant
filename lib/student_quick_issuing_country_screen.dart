@@ -169,11 +169,11 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('تأكيد حفظ بلد الإصدار', style: TextStyle(fontWeight: FontWeight.w900)),
+          title: const Text('تأكيد حفظ بلد الإصدار', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
           content: Text('حفظ بلد الإصدار: ${_label(_countries, country)}\nعدد الطلاب: ${eligible.length}\nالنطاق: $_scopeLabel\n'
               '${skipped > 0 ? "سيتم تجاوز $skipped سجل غير متوافق.\n" : ""}'
               'لن يتم تعديل نوع الوثيقة أو رقمها أو استبدال بلد إصدار مسجل مسبقاً.',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تأكيد الحفظ')),
@@ -221,10 +221,10 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
       isExpanded: true,
       decoration: const InputDecoration(labelText: 'بلد الإصدار', prefixIcon: Icon(Icons.public)),
       items: [
-        const DropdownMenuItem(value: '', child: Text('اختر بلد الإصدار', style: TextStyle(fontWeight: FontWeight.w800))),
+        const DropdownMenuItem(value: '', child: Text('اختر بلد الإصدار', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
         for (final item in available) DropdownMenuItem(
           value: geoOptionId(item),
-          child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+          child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
         ),
       ],
       onChanged: onChanged,
@@ -240,9 +240,9 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('تعديل بلد الإصدار', style: TextStyle(fontWeight: FontWeight.w900)),
+          title: const Text('تعديل بلد الإصدار', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(_name(student), style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(_name(student), style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
             _countryPicker(selected, (value) => refresh(() => selected = value ?? ''), options: options),
           ]),
@@ -263,9 +263,9 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
     value: value, isExpanded: true,
     decoration: InputDecoration(labelText: label),
     items: [
-      DropdownMenuItem(value: '', child: Text(all, style: const TextStyle(fontWeight: FontWeight.w800))),
+      DropdownMenuItem(value: '', child: Text(all, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
       for (final item in options) DropdownMenuItem(value: geoOptionId(item),
-        child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800))),
+        child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
     ],
     onChanged: onChanged,
   );
@@ -298,7 +298,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
           Text('تُعاد استخدام القائمة المختصرة لمدة تصل إلى ${EmisDataEngine.lifetime.inMinutes} دقيقة، وتُجلب البيانات التفصيلية للنطاق المختار عند كل فحص.'),
           if (_busy) ...[
             LinearProgressIndicator(value: _total == 0 ? null : _done / _total),
-            Text('$_done / $_total', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text('$_done / $_total', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
           ],
           if (_batch != null) Wrap(spacing: 8, children: [
             OutlinedButton.icon(
@@ -311,10 +311,10 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
               onPressed: _batch!.cancelled ? null : () => setState(() => _batch!.cancel()),
               icon: const Icon(Icons.stop), label: const Text('إلغاء بعد الطلب الحالي')),
           ]),
-          if (_status.isNotEmpty) Text(_status, style: const TextStyle(fontWeight: FontWeight.w800)),
-          if (_scanSummary.isNotEmpty) Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
-          if (_error.isNotEmpty) Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w800)),
-          if (_complete) Text('المفحوصون: $_scanned  |  المتبقي: ${_rows.length}', style: const TextStyle(fontWeight: FontWeight.w900)),
+          if (_status.isNotEmpty) Text(_status, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
+          if (_scanSummary.isNotEmpty) Text(_scanSummary, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
+          if (_error.isNotEmpty) Text(_error, style: TextStyle(fontFamily: 'Cairo', color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w800)),
+          if (_complete) Text('المفحوصون: $_scanned  |  المتبقي: ${_rows.length}', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
         ]),
         EmisSection(title: 'التعديل والحفظ الجماعي', subtitle: 'اختر بلد الإصدار للطلاب الناقصين فقط', icon: Icons.public_rounded, children: [
           _countryPicker(_country, _busy || _loadingCountries ? null : (value) => setState(() => _country = value ?? '')),
@@ -325,7 +325,7 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
           FilledButton.icon(onPressed: _busy || _loadingCountries || !_complete || eligible == 0 ? null : () => _save(List.of(_rows), _country),
             icon: const Icon(Icons.save), label: const Text('تعديل وحفظ جميع الطلاب')),
         ]),
-        if (_complete && _rows.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Center(child: Text('لا توجد سجلات ناقصة في النطاق المفحوص.', style: TextStyle(fontWeight: FontWeight.w800)))),
+        if (_complete && _rows.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Center(child: Text('لا توجد سجلات ناقصة في النطاق المفحوص.', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)))),
       ]),
     );
   }
@@ -346,14 +346,14 @@ class _StudentQuickIssuingCountryScreenState extends State<StudentQuickIssuingCo
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(_name(student), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                Text(_name(student), style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 16)),
                 const SizedBox(height: 6),
-                Text('${student['_stageName'] ?? ''} / ${student['_classRoomName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                Text('نوع الوثيقة: ${_documentType(student)}\nبلد الإصدار: غير مسجل', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('${student['_stageName'] ?? ''} / ${student['_classRoomName'] ?? ''}', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
+                Text('نوع الوثيقة: ${_documentType(student)}\nبلد الإصدار: غير مسجل', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
                 if (!editable && _countries.isNotEmpty) const Text('يجب استكمال نوع الوثيقة في صفحة تعديل الطالب أولاً.'),
-                if (_failures.containsKey(id)) Text(_failures[id]!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                if (_failures.containsKey(id)) Text(_failures[id]!, style: TextStyle(fontFamily: 'Cairo', color: Theme.of(ctx).colorScheme.error)),
                 OutlinedButton.icon(onPressed: _busy || _loadingCountries || !editable ? null : () => _editOne(student),
-                  icon: const Icon(Icons.edit_rounded), label: const Text('تعديل وحفظ', style: TextStyle(fontWeight: FontWeight.w800))),
+                  icon: const Icon(Icons.edit_rounded), label: const Text('تعديل وحفظ', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
               ]),
             ),
           );

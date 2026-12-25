@@ -166,14 +166,14 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
           ),
           title: Text(
             'ترحيل الطلاب',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
           ),
           content: Text(
             'سيتم ترحيل ${selected.length} طالب إلى الصف المحدد. متابعة؟',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -183,7 +183,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -202,7 +202,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
                 'تنفيذ',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -250,7 +250,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
           content: Text(
             'تم ترحيل $ok من ${ok + failed} طالب'
             '${lastError == null ? '' : '\nآخر خطأ: $lastError'}',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor:
               failed == 0 ? const Color(0xFF10B981) : const Color(0xFFF97316),
@@ -373,7 +373,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -384,7 +384,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                     const SizedBox(height: 2),
                     Text(
                       'ترحيل الطلاب بين الصفوف',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -393,7 +393,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                     const SizedBox(height: 4),
                     Text(
                       'قراءة مباشرة من EMIS ثم تحديث المرحلة للطلاب المحددين.',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -598,7 +598,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                                 ),
                                 child: Text(
                                   error!,
-                                  style: const TextStyle(
+                                  style: const TextStyle(fontFamily: 'Cairo', 
                                     color: Color(0xFFEF4444),
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -647,7 +647,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                             : const Icon(Icons.move_up_rounded),
                         label: Text(
                           'تنفيذ الترحيل (الطلاب المحددون: ${selected.length})',
-                          style: const TextStyle(
+                          style: const TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w900,
                             fontSize: 16.5,
                           ),
@@ -687,14 +687,14 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
       isExpanded: true,
       dropdownColor: dark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: goldNeon,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: textColor,
         fontSize: 13.5,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
+        labelStyle: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.bold,
           fontSize: 12.5,
           color: mutedColor,
@@ -733,7 +733,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
               child: Text(
                 _label(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   color: textColor,
                   fontSize: 13.5,
@@ -815,7 +815,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
               children: [
                 Text(
                   'طلاب الصف الحالي: ${students.length}',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     fontSize: 14.5,
                     color: textColor,
@@ -824,7 +824,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                 const SizedBox(height: 2),
                 Text(
                   'يمكن اختيار مجموعة من الطلاب أو اختيارهم جميعاً.',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w700,
                     fontSize: 11.5,
                     color: mutedColor,
@@ -858,7 +858,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                     }),
             child: Text(
               selected.length == students.length ? 'إلغاء الكل' : 'اختيار الكل',
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 12),
             ),
           ),
         ],
@@ -930,7 +930,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
                 ),
         title: Text(
           _studentName(s),
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w900,
             fontSize: 14.5,
             color: textColor,
@@ -938,7 +938,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
         ),
         subtitle: Text(
           'رقم الطالب: ${s['id'] ?? ''}',
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             color: mutedColor,
             fontSize: 12,
             fontWeight: FontWeight.w700,
@@ -959,7 +959,7 @@ class _StudentStageTransferScreenState extends State<StudentStageTransferScreen>
         child: Text(
           'لا يوجد طلاب في الصف المحدد.',
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w800,
             color: dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
           ),

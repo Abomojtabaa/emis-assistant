@@ -391,7 +391,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                 ),
                 title: Text(
                   title,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                     fontWeight: FontWeight.w900,
                   ),
@@ -406,7 +406,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                         activeColor: const Color(0xFF3B82F6),
                         title: Text(
                           allLabel,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.bold,
                             color:
                                 isDark ? Colors.white : const Color(0xFF0F172A),
@@ -431,7 +431,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               value: temp.contains(item),
                               title: Text(
                                 item,
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   fontWeight: FontWeight.w800,
                                   color: isDark
                                       ? Colors.white
@@ -457,7 +457,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                     onPressed: () => Navigator.pop(ctx),
                     child: Text(
                       'إلغاء',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFFD9DFEF)
                             : const Color(0xFF475569),
@@ -475,7 +475,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                     onPressed: () => Navigator.pop(ctx, temp),
                     child: const Text(
                       'اعتماد الاختيار',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -740,7 +740,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
           ),
           title: Text(
             ignore ? 'إهمال الامتحان' : 'إلغاء إهمال الامتحان',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
@@ -749,7 +749,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
             'سيتم ${ignore ? 'إهمال' : 'إلغاء إهمال'} الفصول المحددة '
             'لـ ${selectedSubjectsData.length} اختيار مادة/صف. '
             'سيتم تنفيذ العملية على طلاب الصف للمادة كما يفعل EMIS.',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -759,7 +759,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFFD9DFEF)
                       : const Color(0xFF475569),
@@ -777,7 +777,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
                 'تنفيذ',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -875,7 +875,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
       SnackBar(
         content: Text(
           message,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: color,
         behavior: SnackBarBehavior.floating,
@@ -1003,7 +1003,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               children: [
                                 Text(
                                   widget.exportMode ? 'تنزيل الدرجات Excel' : 'الإهمال وإلغاء الإهمال',
-                                  style: TextStyle(
+                                  style: TextStyle(fontFamily: 'Cairo', 
                                     fontSize: 17.5,
                                     fontWeight: FontWeight.w900,
                                     color: textColor,
@@ -1014,7 +1014,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                                   widget.exportMode
                                       ? 'اختر الصفوف والمواد والفصول لتنزيل ملف Excel بورقة مستقلة لكل شعبة.'
                                       : 'إهمال أو إلغاء إهمال الامتحانات مباشرة وفق بيانات EMIS.',
-                                  style: TextStyle(
+                                  style: TextStyle(fontFamily: 'Cairo', 
                                     fontWeight: FontWeight.w700,
                                     fontSize: 12,
                                     color: mutedColor,
@@ -1037,7 +1037,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                       const SizedBox(height: 10),
                       Text(
                         status,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w700,
                           color: mutedColor,
                           fontSize: 12,
@@ -1047,7 +1047,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                         const SizedBox(height: 8),
                         Text(
                           error!,
-                          style: const TextStyle(
+                          style: const TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.bold,
                             color: redNeon,
                             fontSize: 12,
@@ -1065,7 +1065,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                             controlAffinity: ListTileControlAffinity.leading,
                             activeColor: blueNeon,
                             title: const Text('المدرسة مشمولة بالاعفاء العام والفردي',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
+                              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
                             subtitle: const Text(
                               'عند التأشير تطبق قواعد الإعفاء العام والفردي باستثناء الصفين الثالث والسادس.',
                             ),
@@ -1080,7 +1080,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                             controlAffinity: ListTileControlAffinity.leading,
                             activeColor: blueNeon,
                             title: const Text('فصل الفصول الدراسية',
-                              style: TextStyle(fontWeight: FontWeight.bold)),
+                              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
                             subtitle: const Text('ملف مستقل لكل فصل، والمواد أعمدة أفقية وصف واحد لكل طالب.'),
                           ),
                         ),
@@ -1144,7 +1144,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               : (v) => _setAllStagesAndSubjects(v == true),
                           title: Text(
                             widget.exportMode ? 'اختيار جميع الصفوف والمواد الدراسية' : 'تطبيق العملية على جميع الصفوف والمواد الدراسية',
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
                               color: textColor,
@@ -1152,7 +1152,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                           ),
                           subtitle: Text(
                             'عند التفعيل لن تحتاج لاختيار الصفوف والمواد يدوياً.',
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.w700,
                               fontSize: 11.5,
                               color: mutedColor,
@@ -1174,7 +1174,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                       ),
                       if (widget.exportMode) ...[
                         const SizedBox(height: 14),
-                        Text('تصميم كشف الدرجات', style: TextStyle(
+                        Text('تصميم كشف الدرجات', style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w900, color: textColor)),
                         const SizedBox(height: 6),
                         for (final design in GradeReportDesign.values)
@@ -1187,7 +1187,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                                 if (value != null) setState(() => selectedDesign = value);
                               },
                               activeColor: Color(design.accent),
-                              title: Text(design.label, style: const TextStyle(fontWeight: FontWeight.bold)),
+                              title: Text(design.label, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
                               subtitle: Text(design.description),
                               secondary: SizedBox(
                                 width: 88, height: 46,
@@ -1230,7 +1230,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               ),
                               label: const Text(
                                 'إهمال الامتحان',
-                                style: TextStyle(fontWeight: FontWeight.w900),
+                                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: redNeon,
@@ -1254,7 +1254,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                               ),
                               label: const Text(
                                 'إلغاء الإهمال',
-                                style: TextStyle(fontWeight: FontWeight.w900),
+                                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                               ),
                               style: FilledButton.styleFrom(
                                 backgroundColor: blueNeon,
@@ -1322,7 +1322,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                 children: [
                   Text(
                     label,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
                       color: isDark
@@ -1335,7 +1335,7 @@ class _GradeSmartToolsCardState extends State<GradeSmartToolsCard>
                     value,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w900,
                       fontSize: 13.5,
                       color: textColor,

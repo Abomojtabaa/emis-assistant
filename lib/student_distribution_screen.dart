@@ -228,7 +228,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
         const SnackBar(
           content: Text(
             'اختر طلاباً ثم شعبة مستهدفة أولاً',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: Color(0xFFF97316),
           behavior: SnackBarBehavior.floating,
@@ -255,7 +255,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
           ),
           title: Text(
             'تنفيذ توزيع الطلاب',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
@@ -263,7 +263,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
           content: Text(
             'سيتم توزيع ${jobs.fold<int>(0, (n, e) => n + e.value.length)} طالب '
             'على ${jobs.length} شعبة. متابعة؟',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -273,7 +273,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -291,7 +291,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
                 'تنفيذ',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -335,7 +335,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
             'تم توزيع $ok طالب'
             '${failed == 0 ? '' : ' — فشل $failed'}'
             '${lastError == null ? '' : '\nآخر خطأ: $lastError'}',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor:
               failed == 0 ? const Color(0xFF10B981) : const Color(0xFFF97316),
@@ -461,7 +461,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -472,7 +472,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                     const SizedBox(height: 2),
                     Text(
                       'توزيع الطلاب على الشُعَب',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -481,7 +481,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                     const SizedBox(height: 4),
                     Text(
                       'اختر مجموعة من الطلاب لكل شعبة ثم نفّذ العملية.',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -716,7 +716,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                             : const Icon(Icons.done_all_rounded),
                         label: Text(
                           'تنفيذ التوزيع (الطلاب المحددون: $_pendingCount)',
-                          style: const TextStyle(
+                          style: const TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w900,
                             fontSize: 16.5,
                           ),
@@ -755,14 +755,14 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
       isExpanded: true,
       dropdownColor: dark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: emeraldNeon,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: textColor,
         fontSize: 13.5,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
+        labelStyle: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.bold,
           fontSize: 12.5,
           color: mutedColor,
@@ -801,7 +801,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
               child: Text(
                 _label(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   color: textColor,
                   fontSize: 13.5,
@@ -888,7 +888,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
               children: [
                 Text(
                   'الطلاب المتاحون: $count',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     fontSize: 14.5,
                     color: textColor,
@@ -899,7 +899,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                   room.isEmpty
                       ? 'اختر الشعبة المستهدفة'
                       : 'الشعبة الحالية: $room — المحددون: ${selected.length}',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w700,
                     fontSize: 11.5,
                     color: mutedColor,
@@ -933,7 +933,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                     }),
             child: Text(
               selected.length == count ? 'إلغاء الكل' : 'اختيار الكل',
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 12),
             ),
           ),
         ],
@@ -1018,7 +1018,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
                 ),
         title: Text(
           _name(student),
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w900,
             fontSize: 14.5,
             color: textColor,
@@ -1030,7 +1030,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
             const SizedBox(height: 2),
             Text(
               'رقم الطالب: ${student['id'] ?? ''}',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: mutedColor,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -1039,7 +1039,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
             const SizedBox(height: 3),
             Text(
               'الشعبة الحالية: ${_currentRoomName(student)}',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: _currentRoomName(student) == 'غير محددة'
                     ? const Color(0xFFF97316)
                     : blueNeon,
@@ -1064,7 +1064,7 @@ class _StudentDistributionScreenState extends State<StudentDistributionScreen>
         child: Text(
           text,
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w800,
             color: dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
           ),

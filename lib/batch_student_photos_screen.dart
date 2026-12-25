@@ -681,7 +681,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                         ),
                         child: Text(
                           'قرّب أو أبعد بإصبعين واسحب الصورة للتحريك',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                             fontSize: 12,
@@ -1030,7 +1030,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -1039,7 +1039,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إضافة صور الطلاب جماعيًا',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 16.5,
                         fontWeight: FontWeight.w900,
@@ -1179,7 +1179,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                               : '$_selectedStage - شعبة $_selectedClassRoom',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: text,
                             fontWeight: FontWeight.w900,
                             fontSize: 13.5,
@@ -1188,7 +1188,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                         if (!_isCurtainOpen && _students.isNotEmpty)
                           Text(
                             'المجموع: ${_students.length} | مصور: $photographedCount | متبقٍ: $remaining',
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               color: isDark
                                   ? const Color(0xFF94A3B8)
                                   : const Color(0xFF64748B),
@@ -1218,7 +1218,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                       icon: const Icon(Icons.sync_rounded, size: 17),
                       label: const Text(
                         'فحص',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w900,
                           fontSize: 12,
                         ),
@@ -1239,7 +1239,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                       icon: const Icon(Icons.assessment_outlined, size: 17),
                       label: const Text(
                         'التقرير',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w900,
                           fontSize: 12,
                         ),
@@ -1480,7 +1480,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                     Expanded(
                                       child: Text(
                                         'جاري فحص والتحقق من صور طلاب الشعبة... ($_scanLoadedCount / $_scanTotalCount)',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: text,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 12.5,
@@ -1510,7 +1510,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                             ? Center(
                                 child: Text(
                                   'يرجى الانتظار لحين اكتمال فحص صور طلاب الشعبة...',
-                                  style: TextStyle(
+                                  style: TextStyle(fontFamily: 'Cairo', 
                                     fontWeight: FontWeight.w900,
                                     color: isDark
                                         ? const Color(0xFF94A3B8)
@@ -1542,7 +1542,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                 ? 'اختر الصف والشعبة من الستارة أعلاه لبدء فحص وتصوير الطلاب'
                                                 : !_scanReady ? 'أعد الفحص واختر طريقة المتابعة قبل التصوير.' : 'اكتملت معالجة الطلاب المحددين في هذه الشعبة.',
                                             textAlign: TextAlign.center,
-                                            style: TextStyle(
+                                            style: TextStyle(fontFamily: 'Cairo', 
                                               fontWeight: FontWeight.w900,
                                               color: isDark
                                                   ? const Color(0xFF94A3B8)
@@ -1564,7 +1564,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                   ),
                                                   label: const Text(
                                                     'عرض التقرير',
-                                                    style: TextStyle(
+                                                    style: TextStyle(fontFamily: 'Cairo', 
                                                       fontWeight:
                                                           FontWeight.bold,
                                                     ),
@@ -1580,7 +1580,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                   ),
                                                   label: const Text(
                                                     'خيارات الفحص والتصوير',
-                                                    style: TextStyle(
+                                                    style: TextStyle(fontFamily: 'Cairo', 
                                                       fontWeight:
                                                           FontWeight.bold,
                                                     ),
@@ -1704,7 +1704,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                               children: [
                                                 Text(
                                                   'الطالب ${_currentIndex + 1} من ${_students.length}',
-                                                  style: TextStyle(
+                                                  style: TextStyle(fontFamily: 'Cairo', 
                                                     color: isDark
                                                         ? const Color(
                                                             0xFF94A3B8)
@@ -1737,7 +1737,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                             selectedStudent)
                                                         ? 'لديه صورة بالسجل'
                                                         : 'بدون صورة بالسجل',
-                                                    style: TextStyle(
+                                                    style: TextStyle(fontFamily: 'Cairo', 
                                                       color: _hasValidImage(
                                                         selectedStudent,
                                                       )
@@ -1755,7 +1755,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                             Text(
                                               _studentName(selectedStudent),
                                               textAlign: TextAlign.center,
-                                              style: TextStyle(
+                                              style: TextStyle(fontFamily: 'Cairo', 
                                                 color: text,
                                                 fontSize: 20,
                                                 fontWeight: FontWeight.w900,
@@ -1793,7 +1793,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                           ),
                                                           Text(
                                                             'جاري إزالة الخلفية محليًا...',
-                                                            style: TextStyle(
+                                                            style: TextStyle(fontFamily: 'Cairo', 
                                                               fontWeight:
                                                                   FontWeight
                                                                       .w900,
@@ -1862,7 +1862,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                       _currentImage == null
                                                           ? 'الكاميرا'
                                                           : 'إعادة التصوير',
-                                                      style: const TextStyle(
+                                                      style: const TextStyle(fontFamily: 'Cairo', 
                                                         color: Colors.white,
                                                         fontSize: 15,
                                                         fontWeight:
@@ -1900,7 +1900,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                     ),
                                                     label: const Text(
                                                       'من الجهاز',
-                                                      style: TextStyle(
+                                                      style: TextStyle(fontFamily: 'Cairo', 
                                                         fontSize: 15,
                                                         fontWeight:
                                                             FontWeight.w900,
@@ -1951,7 +1951,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                   _backgroundRemovedForCurrentImage
                                                       ? 'تمت إزالة الخلفية'
                                                       : 'إزالة الخلفية',
-                                                  style: const TextStyle(
+                                                  style: const TextStyle(fontFamily: 'Cairo', 
                                                     color: Colors.white,
                                                     fontSize: 15,
                                                     fontWeight: FontWeight.w900,
@@ -2004,7 +2004,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                                     _saving
                                                         ? 'جاري الحفظ...'
                                                         : 'حفظ الطالب والانتقال للتالي',
-                                                    style: const TextStyle(
+                                                    style: const TextStyle(fontFamily: 'Cairo', 
                                                       color: Colors.white,
                                                       fontSize: 15,
                                                       fontWeight:
@@ -2037,7 +2037,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                               ),
                                               label: const Text(
                                                 'الرجوع إلى الطالب السابق',
-                                                style: TextStyle(
+                                                style: TextStyle(fontFamily: 'Cairo', 
                                                   fontSize: 14.5,
                                                   fontWeight: FontWeight.w900,
                                                 ),
@@ -2072,7 +2072,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                               ),
                                               label: const Text(
                                                 'تجاهل الطالب (غائب)',
-                                                style: TextStyle(
+                                                style: TextStyle(fontFamily: 'Cairo', 
                                                   color: Color(0xFFEF4444),
                                                   fontSize: 15,
                                                   fontWeight: FontWeight.w900,
@@ -2111,7 +2111,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                               ),
                                               label: const Text(
                                                 'استكمال',
-                                                style: TextStyle(
+                                                style: TextStyle(fontFamily: 'Cairo', 
                                                   fontWeight: FontWeight.w900,
                                                 ),
                                               ),
@@ -2142,7 +2142,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                                               ),
                                               label: const Text(
                                                 'خيارات الفحص والبدء',
-                                                style: TextStyle(
+                                                style: TextStyle(fontFamily: 'Cairo', 
                                                   fontWeight: FontWeight.w900,
                                                 ),
                                               ),
@@ -2192,14 +2192,14 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
       isExpanded: true,
       dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: purpleNeon,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: textColor,
         fontSize: 13.5,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
+        labelStyle: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.bold,
           fontSize: 12.5,
           color: mutedColor,
@@ -2238,7 +2238,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
               child: Text(
                 x['label']?.toString() ?? '',
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   color: textColor,
                   fontSize: 13.5,
@@ -2256,7 +2256,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
         children: [
           Text(
             value,
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: color,
               fontSize: 19,
               fontWeight: FontWeight.w900,
@@ -2265,7 +2265,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
           const SizedBox(height: 2),
           Text(
             title,
-            style: const TextStyle(
+            style: const TextStyle(fontFamily: 'Cairo', 
               fontWeight: FontWeight.w700,
               color: Colors.grey,
               fontSize: 11,
@@ -2305,7 +2305,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
           ),
           title: Text(
             'تقرير التصوير (${_selectedStage ?? ''} - ${_selectedClassRoom ?? ''})',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
               fontSize: 16,
@@ -2319,7 +2319,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                 children: [
                   Text(
                     'لديهم صور / تم تصويرهم: ${photographed.length}',
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       color: Color(0xFF10B981),
                       fontWeight: FontWeight.w900,
                     ),
@@ -2328,7 +2328,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                   ...photographed.map(
                     (s) => Text(
                       '✓ ${_studentName(s)}',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.w700,
                         color: isDark
                             ? const Color(0xFFCBD5E1)
@@ -2339,7 +2339,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                   const Divider(height: 25),
                   Text(
                     'تم تجاهلهم (غائب): ${skipped.length}',
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       color: Color(0xFFEF4444),
                       fontWeight: FontWeight.w900,
                     ),
@@ -2348,7 +2348,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                   ...skipped.map(
                     (s) => Text(
                       '⏭ ${_studentName(s)}',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.w700,
                         color: isDark
                             ? const Color(0xFFCBD5E1)
@@ -2359,7 +2359,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                   const Divider(height: 25),
                   Text(
                     'لم يتم تصويرهم بعد: ${notPhotographed.length}',
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       color: Color(0xFFF59E0B),
                       fontWeight: FontWeight.w900,
                     ),
@@ -2368,7 +2368,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
                   ...notPhotographed.map(
                     (s) => Text(
                       '• ${_studentName(s)}',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.w700,
                         color: isDark
                             ? const Color(0xFFCBD5E1)
@@ -2385,7 +2385,7 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
               onPressed: () => Navigator.pop(context),
               child: Text(
                 'إغلاق',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),

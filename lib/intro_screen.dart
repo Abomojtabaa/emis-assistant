@@ -132,14 +132,14 @@ class _IntroScreenState extends State<IntroScreen> {
                     const SizedBox(height: 18),
                     const Text('مساعد EMIS',
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                             color: Colors.white,
                             fontSize: 27,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 10),
                     Text(_guestEnabled ? 'اختر طريقة الدخول للمتابعة' : 'سجّل الدخول إلى حسابك للمتابعة',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 15)),
+                        style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 15)),
                     const SizedBox(height: 34),
                     FilledButton.icon(
                       onPressed: _openNormalLogin,
@@ -166,7 +166,7 @@ class _IntroScreenState extends State<IntroScreen> {
                       const SizedBox(height: 18),
                       const Text('يمكنك استعراض البيئة التجريبية دون تسجيل الدخول.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 12)),
+                          style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 12)),
                     ],
                     // END WINDOWS_GUEST_WIDGETS
                   ],

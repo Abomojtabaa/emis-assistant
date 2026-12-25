@@ -156,7 +156,7 @@ class _GradesScreenState extends State<GradesScreen>
                   children: [
                     Text(
                       'نظام إدارة الامتحانات',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -167,7 +167,7 @@ class _GradesScreenState extends State<GradesScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إدارة الدرجات',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -176,7 +176,7 @@ class _GradesScreenState extends State<GradesScreen>
                     const SizedBox(height: 4),
                     Text(
                       'أدوات منفصلة لإدخال الدرجات وإدارة الإهمال',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -447,7 +447,7 @@ class _GradesScreenState extends State<GradesScreen>
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
                           color: textColor,
@@ -456,7 +456,7 @@ class _GradesScreenState extends State<GradesScreen>
                       const SizedBox(height: 5),
                       Text(
                         subtitle,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w700,
                           color: mutedColor,
                           fontSize: 12,

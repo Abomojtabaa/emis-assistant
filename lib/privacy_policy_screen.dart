@@ -22,7 +22,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
           Text(
             title,
             textAlign: isArabic ? TextAlign.right : TextAlign.left,
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               fontSize: 17,
               fontWeight: FontWeight.w900,
               color: Theme.of(context).colorScheme.primary,
@@ -59,7 +59,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'سياسة الخصوصية',
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: foreground,
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
@@ -70,7 +70,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'مساعد EMIS — آخر تحديث: 18 كانون الأول 2026',
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, fontSize: 12),
             ),
             const SizedBox(height: 20),
             _section(context,
@@ -155,7 +155,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             Text(
               'English version — updated 18 December 2026',
               textAlign: TextAlign.left,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: foreground,
                 fontSize: 24,
                 fontWeight: FontWeight.w900,

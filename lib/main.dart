@@ -60,7 +60,7 @@ void _installGlobalErrorDiagnostics() {
                 const Text(
                   'تعذر عرض هذه الصفحة بسبب خطأ داخلي',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: Colors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
@@ -71,7 +71,7 @@ void _installGlobalErrorDiagnostics() {
                   message,
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                  style: const TextStyle(
+                  style: const TextStyle(fontFamily: 'Cairo', 
                     color: Color(0xFFFCA5A5),
                     fontSize: 12,
                   ),
@@ -407,7 +407,7 @@ class _WindowsWebViewOverlayHostState
                             _currentUrl ?? 'تسجيل الدخول إلى EMIS',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: const TextStyle(fontFamily: 'Cairo', 
                               color: Colors.white,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -439,7 +439,7 @@ class _WindowsWebViewOverlayHostState
                       child: Text(
                         _statusText!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600),
                       ),
                     ),
                   Expanded(

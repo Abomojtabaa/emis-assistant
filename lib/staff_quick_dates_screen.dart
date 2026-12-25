@@ -86,14 +86,14 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
         staffAppointmentReadState(row) == 'صيغة تاريخ غير معروفة من الخادم').length;
     return Directionality(textDirection: TextDirection.rtl, child: Scaffold(
       appBar: AppBar(title: Text('التعديل السريع لتاريخ أول تعيين',
-        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+        style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 16))),
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (!_busy) FilledButton.icon(onPressed: _scan, icon: const Icon(Icons.search), label: const Text('بدء الفحص / تحديث')),
           if (_busy) LinearProgressIndicator(value: _total > 0 ? (_done / _total).clamp(0.0, 1.0).toDouble() : null),
           if (_busy && _batch != null) Row(children: [Expanded(child: Text('$_done / $_total')), TextButton(onPressed: () => _batch?.cancel(), child: const Text('إيقاف'))]),
-          Text(_status, style: const TextStyle(fontWeight: FontWeight.w800)),
-          if (_rows.isNotEmpty) Text('المفحوصون: ${_rows.length} | المسجل: ${_rows.length - missing} | فارغ: ${missing - absent - invalid} | الحقل غائب: $absent | صيغة غير معروفة: $invalid', style: const TextStyle(fontWeight: FontWeight.w900)),
+          Text(_status, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
+          if (_rows.isNotEmpty) Text('المفحوصون: ${_rows.length} | المسجل: ${_rows.length - missing} | فارغ: ${missing - absent - invalid} | الحقل غائب: $absent | صيغة غير معروفة: $invalid', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
           if (_rows.isNotEmpty) ...[
             TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(labelText: 'البحث بالاسم', prefixIcon: Icon(Icons.search))),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('عرض تاريخ أول تعيين غير المسجل فقط'), value: _missingOnly, onChanged: (v) => setState(() => _missingOnly = v)),
@@ -102,7 +102,7 @@ class _StaffQuickDatesScreenState extends State<StaffQuickDatesScreen> {
         Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (_, i) {
           final row = rows[i];
           return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(_name(row), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            Text(_name(row), style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 16)),
             Text('تاريخ أول تعيين: ${staffDate(row, StaffDateKind.appointment) ?? staffAppointmentReadState(row)}'),
             Wrap(spacing: 8, runSpacing: 4, children: [
               OutlinedButton.icon(onPressed: _busy || !_complete ? null : () => _edit(row, StaffDateKind.appointment), icon: const Icon(Icons.edit_calendar), label: const Text('تعديل التعيين')),
@@ -205,9 +205,9 @@ class _StaffDateDialogState extends State<_StaffDateDialog> {
   }
   @override
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: AlertDialog(
-    title: Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w900)),
+    title: Text(widget.label, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+      Text(widget.name, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
       TextField(controller: _controller, textDirection: TextDirection.ltr,
         keyboardType: TextInputType.number,
         inputFormatters: const [EmisAppointmentDateInputFormatter()],

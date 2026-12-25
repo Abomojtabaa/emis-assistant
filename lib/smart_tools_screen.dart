@@ -158,7 +158,7 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -169,7 +169,7 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                     const SizedBox(height: 2),
                     Text(
                       'الأدوات الذكية',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -178,7 +178,7 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                     const SizedBox(height: 4),
                     Text(
                       'تنفيذ المهام مباشرة على البيانات المحملة في التطبيق',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -555,7 +555,7 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
                           color: textColor,
@@ -564,7 +564,7 @@ class _SmartToolsScreenState extends State<SmartToolsScreen>
                       const SizedBox(height: 5),
                       Text(
                         subtitle,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w700,
                           color: mutedColor,
                           fontSize: 12,

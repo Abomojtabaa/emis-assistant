@@ -903,7 +903,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
                       const SizedBox(height: 5),
                       const Text(
                         'تهيئة بيانات المدرسة',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: Colors.white,
                           fontSize: 26,
                           fontWeight: FontWeight.w900,
@@ -912,7 +912,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
                       const SizedBox(height: 4),
                       const Text(
                         'مساعد الإدارة المدرسية',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: Colors.white70,
                           fontSize: 14,
                         ),
@@ -939,7 +939,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
                                   child: Text(
                                     _statusText,
                                     textAlign: TextAlign.right,
-                                    style: const TextStyle(
+                                    style: const TextStyle(fontFamily: 'Cairo', 
                                       color: Colors.white,
                                       fontSize: 14,
                                       height: 1.4,
@@ -966,7 +966,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
                             const SizedBox(height: 10),
                             Text(
                               '${(_progressValue * 100).round()}%',
-                              style: const TextStyle(
+                              style: const TextStyle(fontFamily: 'Cairo', 
                                 color: Colors.white70,
                                 fontWeight: FontWeight.bold,
                               ),

@@ -45,7 +45,7 @@ class EmisDesign {
     final dark = brightness == Brightness.dark;
     final base = ThemeData(brightness: brightness, useMaterial3: true).textTheme;
     TextStyle bold(TextStyle? style, double size, FontWeight weight, {bool secondary = false}) =>
-        (style ?? const TextStyle()).copyWith(
+        (style ?? const TextStyle(fontFamily: 'Cairo', )).copyWith(
           fontFamily: 'Cairo', fontSize: size, fontWeight: weight,
           color: secondary ? muted(dark) : foreground(dark),
           letterSpacing: 0, height: 1.35,
@@ -156,6 +156,7 @@ class EmisDesign {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       textTheme: type,
+      primaryTextTheme: type,
       listTileTheme: ListTileThemeData(
         titleTextStyle: type.titleMedium,
         subtitleTextStyle: type.bodySmall,
@@ -365,7 +366,7 @@ class EmisPageAppBar extends StatelessWidget implements PreferredSizeWidget {
       bottom: bottom,
       centerTitle: centerTitle ?? false,
       titleSpacing: 4,
-      titleTextStyle: TextStyle(color: fg, fontSize: 17, fontWeight: FontWeight.w900),
+      titleTextStyle: TextStyle(fontFamily: 'Cairo', color: fg, fontSize: 17, fontWeight: FontWeight.w900),
       flexibleSpace: SafeArea(
         bottom: false,
         child: Container(
@@ -394,7 +395,7 @@ class EmisPageAppBar extends StatelessWidget implements PreferredSizeWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('نظام إدارة المدرسة', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: dark ? EmisDesign.gold : const Color(0xFF7E22CE),
+                style: TextStyle(fontFamily: 'Cairo', color: dark ? EmisDesign.gold : const Color(0xFF7E22CE),
                   fontSize: 11, fontWeight: FontWeight.w700)),
               if (title != null)
                 DefaultTextStyle.merge(maxLines: 2, overflow: TextOverflow.ellipsis,

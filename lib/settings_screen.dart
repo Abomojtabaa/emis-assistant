@@ -386,7 +386,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           value
               ? 'تم تفعيل المعالجة السريعة والطوابير الذكية (الوضع المستحسن).'
               : 'تم إيقاف المعالجة السريعة.',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFF10B981),
         behavior: SnackBarBehavior.floating,
@@ -487,7 +487,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       SnackBar(
         content: const Text(
           'تمت استعادة الإعدادات الافتراضية للمايكروفون بنجاح.',
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFF10B981),
         behavior: SnackBarBehavior.floating,
@@ -514,7 +514,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       SnackBar(
         content: const Text(
           'تمت استعادة القيم الافتراضية الأصلية للمدرسة والحقول.',
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFF10B981),
         behavior: SnackBarBehavior.floating,
@@ -534,7 +534,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             SnackBar(
               content: const Text(
                 'يجب السماح باستخدام الميكروفون من إعدادات النظام أولاً.',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
               backgroundColor: const Color(0xFFF97316),
               behavior: SnackBarBehavior.floating,
@@ -586,7 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               const SizedBox(width: 10),
               Text(
                 'تسجيل الخروج',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                   fontWeight: FontWeight.w900,
                 ),
@@ -595,7 +595,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
           content: Text(
             'سيتم حذف جلسة EMIS المحفوظة وملفات تعريف الارتباط وبيانات الدخول المحلية، ثم فتح صفحة تسجيل الدخول من جديد. هل تريد المتابعة؟',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -605,7 +605,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               onPressed: () => Navigator.pop(dialogContext, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -623,7 +623,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text(
                 'تسجيل الخروج',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -870,7 +870,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   children: [
                     Text(
                       'لوحة التحكم المتقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -881,7 +881,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إعدادات التطبيق والنظام',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -890,7 +890,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     const SizedBox(height: 4),
                     Text(
                       'تخصيص المظهر، الصوت، القيم الافتراضية والمايكروفون الذكي',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -1030,7 +1030,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: textColor,
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
@@ -1049,7 +1049,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 child: Text(
                   formatter(clampedVal),
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: accentColor,
                     fontWeight: FontWeight.w900,
                     fontSize: 12,
@@ -1110,7 +1110,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         iconEnabledColor: accentColor,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: TextStyle(
+          labelStyle: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.bold,
             fontSize: 12.5,
             color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
@@ -1148,7 +1148,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                           '')
                       .toString(),
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -1175,7 +1175,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: TextFormField(
         controller: controller,
         textDirection: TextDirection.rtl,
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.w800,
           fontSize: 13.5,
           color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -1183,11 +1183,11 @@ class _SettingsScreenState extends State<SettingsScreen>
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          hintStyle: TextStyle(
+          hintStyle: TextStyle(fontFamily: 'Cairo', 
             color: isDark ? Colors.white38 : Colors.black38,
             fontSize: 12,
           ),
-          labelStyle: TextStyle(
+          labelStyle: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.bold,
             fontSize: 12.5,
             color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
@@ -1234,7 +1234,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             Expanded(
               child: Text(
                 title,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
                   fontWeight: FontWeight.w800,
                   fontSize: 13,
@@ -1363,7 +1363,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 children: [
                                   Text(
                                     'المعالجة السريعة والطوابير الذكية',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       color: textColor,
                                       fontWeight: FontWeight.w900,
                                       fontSize: 15.5,
@@ -1372,7 +1372,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   const SizedBox(height: 4),
                                   Text(
                                     'إدارة الطلبات المتتالية لتفادي بطء الأداء أو التوقف (مستحسن بشدة)',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       color: mutedColor,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -1416,7 +1416,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     isDark
                                         ? 'الوضع الليلي الفاخر (مُفعّل)'
                                         : 'الوضع النهاري المشرق (مُفعّل)',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       color: textColor,
                                       fontWeight: FontWeight.w900,
                                       fontSize: 15.5,
@@ -1425,7 +1425,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   const SizedBox(height: 4),
                                   Text(
                                     'تبديل فوري وحفظ تلقائي للمظهر في جميع صفحات التطبيق',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       color: mutedColor,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -1473,7 +1473,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     children: [
                                       Text(
                                         'الموسيقى الهادئة',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: textColor,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 15.5,
@@ -1484,7 +1484,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         AppCore.isAudioMuted
                                             ? 'متوقفة حالياً'
                                             : 'تعمل في الخلفية بمستوى ${(AppCore.currentVolume * 100).round()}%',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: mutedColor,
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -1590,7 +1590,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     children: [
                                       Text(
                                         'القيم الافتراضية للمدرسة والحقول',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: textColor,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 15.5,
@@ -1599,7 +1599,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       const SizedBox(height: 3),
                                       Text(
                                         'تُعبأ تلقائياً عند إضافة طالب أو معلم جديد بحسب مدرستك',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: mutedColor,
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w600,
@@ -1623,7 +1623,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                   label: const Text(
                                     'الافتراضي',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
                                     ),
@@ -2121,7 +2121,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     children: [
                                       Text(
                                         'الميكروفون والتعرف الصوتي',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: textColor,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 15.5,
@@ -2130,7 +2130,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       const SizedBox(height: 3),
                                       Text(
                                         'محرك Google SpeechRecognizer (نموذج البحث الصوتي)',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: mutedColor,
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -2156,7 +2156,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 'التفعيل الافتراضي للتنقل الصوتي بين الحقول',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
@@ -2164,7 +2164,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ),
                               subtitle: Text(
                                 'يبدأ التنقل الصوتي تلقائياً عند فتح صفحة إضافة طالب جديد أو الدرجات.',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: mutedColor,
                                   fontSize: 12,
                                   height: 1.35,
@@ -2188,7 +2188,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 'النظام المركزي للتنقل بأزرار الكيبورد (Enter / التالي)',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
@@ -2196,7 +2196,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ),
                               subtitle: Text(
                                 'الانتقال المباشر بين الحقول النصية وفتح القوائم المنسدلة تلقائياً عند الضغط على زر التالي أو علامة الصح في الكيبورد مع تجاهل أزرار المايكروفون.',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: mutedColor,
                                   fontSize: 12,
                                   height: 1.35,
@@ -2249,7 +2249,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ),
                               child: Text(
                                 'يستخدم التطبيق نموذج البحث الصوتي (web_search) لخدمة Google SpeechRecognizer مع اللهجة العراقية (ar-IQ) لضمان أعلى دقة في فهم الأسماء والأرقام.',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w600,
                                   height: 1.45,
@@ -2276,7 +2276,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 Expanded(
                                   child: Text(
                                     _googleSpeechMessage,
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       color: mutedColor,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 12,
@@ -2325,7 +2325,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     children: [
                                       Text(
                                         'إعدادات التوقيت والصمت للمايكروفون',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: textColor,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 15,
@@ -2334,7 +2334,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       const SizedBox(height: 3),
                                       Text(
                                         'نطاق موسّع حتى 90 ثانية للتحكم بمهلة الصمت والوقفات أثناء القراءة',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: mutedColor,
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w600,
@@ -2360,7 +2360,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                   label: const Text(
                                     'القياسي',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
                                     ),
@@ -2396,7 +2396,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 'إعادة تشغيل الاستماع تلقائياً (Auto Restart)',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
@@ -2404,7 +2404,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ),
                               subtitle: Text(
                                 'إعادة فتح المايكروفون تلقائياً بعد انتهاء الجملة أو عند حدوث خطأ.',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: mutedColor,
                                   fontSize: 12,
                                 ),
@@ -2418,7 +2418,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 'المطابقة الصوتية الذكية للأرقام العراقية',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
@@ -2426,7 +2426,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ),
                               subtitle: Text(
                                 'تصحيح تلقائي للأرقام المنطوقة بسرعة أو بلهجة دارجة دون تخطي أي مرتبة رقمية.',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: mutedColor,
                                   fontSize: 12,
                                 ),
@@ -2537,9 +2537,9 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                       ListTile(
                         leading: Icon(Icons.monitor_heart_outlined, color: blueNeon),
-                        title: Text('تشخيص التطبيق', style: TextStyle(
+                        title: Text('تشخيص التطبيق', style: TextStyle(fontFamily: 'Cairo', 
                           color: textColor, fontWeight: FontWeight.w900)),
-                        subtitle: Text('إحصائيات الاتصال المحلية', style: TextStyle(color: mutedColor)),
+                        subtitle: Text('إحصائيات الاتصال المحلية', style: TextStyle(fontFamily: 'Cairo', color: mutedColor)),
                         onTap: () => Navigator.of(context).push(MaterialPageRoute(
                           builder: (_) => const EmisDiagnosticsScreen())),
                       ),
@@ -2574,7 +2574,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   children: [
                                     Text(
                                       'سياسة الخصوصية',
-                                      style: TextStyle(
+                                      style: TextStyle(fontFamily: 'Cairo', 
                                         color: textColor,
                                         fontWeight: FontWeight.w900,
                                         fontSize: 15.5,
@@ -2583,7 +2583,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     const SizedBox(height: 3),
                                     Text(
                                       'كيفية التعامل مع البيانات والميكروفون والصور وتسجيل الدخول',
-                                      style: TextStyle(
+                                      style: TextStyle(fontFamily: 'Cairo', 
                                         color: mutedColor,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
@@ -2625,7 +2625,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   children: [
                                     Text(
                                       'تسجيل الخروج من EMIS',
-                                      style: TextStyle(
+                                      style: TextStyle(fontFamily: 'Cairo', 
                                         color: textColor,
                                         fontWeight: FontWeight.w900,
                                         fontSize: 15.5,
@@ -2634,7 +2634,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     const SizedBox(height: 3),
                                     Text(
                                       'إنهاء الجلسة الحالية والعودة إلى شاشة تسجيل الدخول',
-                                      style: TextStyle(
+                                      style: TextStyle(fontFamily: 'Cairo', 
                                         color: mutedColor,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
@@ -2682,7 +2682,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                             children: [
                               Text(
                                 'الإصدار: $_appVersion',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: isDark
                                       ? Colors.white70
                                       : Colors.black54,
@@ -2693,7 +2693,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               const SizedBox(height: 4),
                               Text(
                                 'نسخة غير رسمية',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: isDark
                                       ? const Color(0xFF6EE7B7)
                                       : const Color(0xFF4F46E5),
@@ -2704,7 +2704,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                               const SizedBox(height: 4),
                               Text(
                                 'تصميم/ علي الفتلاوي / ثانوية الديوانية للمتميزين',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   fontWeight: FontWeight.w700,
                                   color: mutedColor,
                                   fontSize: 13,
@@ -2731,7 +2731,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     icon: const Icon(Icons.save_rounded),
                     label: const Text(
                       'حفظ الإعدادات والقيم الافتراضية',
-                      style: TextStyle(fontWeight: FontWeight.w900),
+                      style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF10B981),

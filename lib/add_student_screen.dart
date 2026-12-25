@@ -1231,7 +1231,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       SnackBar(
         content: Text(
           message,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFFF97316),
         behavior: SnackBarBehavior.floating,
@@ -1514,7 +1514,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             title: Text(
               'انطق قيمة ${labels[key] ?? key}',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
                 fontWeight: FontWeight.w900,
                 fontSize: 17,
@@ -1528,7 +1528,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                   Text(
                     'انطق الاسم الكامل أو جزءاً منه.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: isDark
                           ? const Color(0xFF94A3B8)
                           : const Color(0xFF64748B),
@@ -1549,7 +1549,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                               title: Text(
                                 _text(item),
                                 textAlign: TextAlign.right,
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: isDark
                                       ? Colors.white
                                       : const Color(0xFF0F172A),
@@ -1577,7 +1577,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 child: const Text(
                   'إلغاء',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: Color(0xFFEF4444),
                     fontWeight: FontWeight.bold,
                   ),
@@ -2261,7 +2261,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                     children: [
                       Text(
                         'التنقل الصوتي بين الحقول',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w900,
                           fontSize: 15,
                           color: textColor,
@@ -2272,7 +2272,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                         _activeVoiceField != null
                             ? 'الحقل النشط: ${labels[_activeVoiceField!] ?? _activeVoiceField!}'
                             : 'عند التفعيل يظهر سهمان للتنقل الصوتي السريع بين الحقول.',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: _activeVoiceField != null
                               ? emeraldNeon
                               : mutedColor,
@@ -2578,7 +2578,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
           FocusManager.instance.primaryFocus?.unfocus();
         }
       },
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 14,
         color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2736,7 +2736,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                 child: Text(
                   title,
                   textAlign: TextAlign.right,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontSize: 16.5,
                     fontWeight: FontWeight.w900,
                     color: textColor,
@@ -2774,7 +2774,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         content: Text(
           message,
           textDirection: TextDirection.rtl,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor:
             isError ? const Color(0xFFEF4444) : const Color(0xFF10B981),
@@ -3380,7 +3380,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                             _liveStatus,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               color: isDark
                                   ? const Color(0xFF6EE7B7)
                                   : const Color(0xFF047857),
@@ -3394,7 +3394,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                     const SizedBox(height: 3),
                     Text(
                       'إضافة طالب جديد',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18.5,
                         fontWeight: FontWeight.w900,
@@ -3403,7 +3403,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                     const SizedBox(height: 3),
                     Text(
                       'الخيارات والصفوف والشعب تُقرأ مباشرة من EMIS',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -3531,7 +3531,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                 const SizedBox(height: 16),
                                 Text(
                                   'جاري تحميل قوائم وخيارات EMIS...',
-                                  style: TextStyle(
+                                  style: TextStyle(fontFamily: 'Cairo', 
                                     color: textColor,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 15,
@@ -3799,7 +3799,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                                         contentPadding: EdgeInsets.zero,
                                         title: Text(
                                           'إضافة تفاصيل هوية الأب',
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             fontWeight: FontWeight.w800,
                                             color: textColor,
                                           ),
@@ -4283,7 +4283,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                     : (addAnother
                         ? 'حفظ + إضافة طالب جديد'
                         : 'حفظ الطالب في EMIS'),
-                style: const TextStyle(
+                style: const TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.w900,
                   fontSize: 17,
@@ -4381,7 +4381,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             ? _dropdownVoiceMic(key, accentColor: accentColor)
             : null,
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -4391,7 +4391,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -4406,7 +4406,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
               child: Text(
                 _text(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -4480,7 +4480,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         isDark: isDark,
         accentColor: accentColor,
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -4488,7 +4488,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       selectedItemBuilder: (context) => welfareOptions
           .map((entry) => Text(
                 entry.value,
-                style: TextStyle(fontWeight: FontWeight.w800, color: textColor),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, color: textColor),
               ))
           .toList(),
       items: welfareOptions
@@ -4496,7 +4496,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                 value: entry.key,
                 child: Text(
                   entry.value,
-                  style: TextStyle(fontWeight: FontWeight.w800, color: textColor),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, color: textColor),
                 ),
               ))
           .toList(),
@@ -4537,7 +4537,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
       isExpanded: true,
       dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: accentColor,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -4547,7 +4547,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -4572,7 +4572,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
               child: Text(
                 _text(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -4621,7 +4621,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
         accentColor: accentColor,
         isActiveVoice: isActiveVoice,
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -4631,7 +4631,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -4646,7 +4646,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
               child: Text(
                 _text(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -4689,7 +4689,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             isDark: isDark,
             accentColor: accentColor,
           ),
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w800,
             fontSize: 13.5,
             color: textColor,
@@ -4699,7 +4699,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                 (x) => Text(
                   _text(x),
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
                     color: textColor,
@@ -4714,7 +4714,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
                   child: Text(
                     _text(x),
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
                       color: textColor,
@@ -4752,7 +4752,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
             child: Text(
               'العمر المسموح: ${d['minAge'] ?? '-'} إلى ${d['maxAge'] ?? '-'} سنة',
               textAlign: TextAlign.right,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
               ),
@@ -4775,7 +4775,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
 
     return InputDecoration(
       labelText: label,
-      labelStyle: TextStyle(
+      labelStyle: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.bold,
         fontSize: 12.5,
         color: isActiveVoice
@@ -4828,7 +4828,7 @@ class _AddStudentScreenState extends State<AddStudentScreen>
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
               ),

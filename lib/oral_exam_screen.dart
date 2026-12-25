@@ -275,7 +275,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
             TextButton.icon(onPressed:labels.length>=8?null:()=>local((){
               labels.add(TextEditingController()); maxima.add(TextEditingController(text:'5'));
             }),icon:const Icon(Icons.add),label:const Text('إضافة حقل')),
-            if(error.isNotEmpty) Text(error,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
+            if(error.isNotEmpty) Text(error,style:TextStyle(fontFamily: 'Cairo', color:Theme.of(ctx).colorScheme.error)),
           ],
         ))),
         actions:[
@@ -347,7 +347,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
             keyboardType:TextInputType.number,decoration:InputDecoration(
               labelText:'${fields[i].label} (من ${fields[i].max})')),
           TextField(controller:note,decoration:const InputDecoration(labelText:'الملاحظات'),maxLength:100),
-          if(error.isNotEmpty) Text(error,style:TextStyle(color:Theme.of(ctx).colorScheme.error)),
+          if(error.isNotEmpty) Text(error,style:TextStyle(fontFamily: 'Cairo', color:Theme.of(ctx).colorScheme.error)),
         ])),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),
           FilledButton(onPressed:(){
@@ -512,7 +512,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
           if(_loading||_busy)const LinearProgressIndicator(),
           if(_status.isNotEmpty)Text(_status),
           if(_missing>0)Text('تنبيه: $_missing سجل بلا اسم أو صف أو شعبة أو رقم تعريفي؛ لم يُدرج في الكشف. تحقق من بيانات EMIS.'),
-          const Text('بيانات المدرسة',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          const Text('بيانات المدرسة',style:TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.bold,fontSize:17)),
           const SizedBox(height:8),
           _input(_school,'اسم المدرسة'),_input(_year,'العام الدراسي'),_input(_principal,'اسم المدير الثلاثي'),
           if(_principal.text.isNotEmpty)Text('الاسم المطبوع: $_printedPrincipal'),
@@ -540,7 +540,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
           if(_exam=='الدور الأول'&&oralMinisterial(_profile))
             const Text('للصف المنتهي: هذا الكشف للاستخدام المدرسي فقط ولا تُضاف درجاته إلى الامتحان الوزاري تلقائياً.'),
           const Divider(),
-          const Text('المواد والتوزيع',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17)),
+          const Text('المواد والتوزيع',style:TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.bold,fontSize:17)),
           const Text('اختر المواد المشمولة فعلاً. القوالب مستندة إلى مصادر متفاوتة التاريخ والتوثيق، وليست تعميماً وزارياً موحداً لعام 2026–2027. المواد الإضافية لا تعتمد تلقائياً.'),
           Row(children:[
             TextButton(onPressed:()=>setState((){_subjects.addAll(_available);_confirmed=false;}),child:const Text('تحديد الكل')),

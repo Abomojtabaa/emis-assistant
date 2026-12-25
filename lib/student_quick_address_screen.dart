@@ -174,7 +174,7 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
         padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
       if (_scopeError.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Text(_scopeError, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        Text(_scopeError, style: TextStyle(fontFamily: 'Cairo', color: Theme.of(context).colorScheme.error)),
         TextButton.icon(
           onPressed: _busy || _scopeBusy ? null :
               () { if (_stageId.isEmpty) { _loadStages(); } else { _changeStage(_stageId); } },
@@ -571,8 +571,8 @@ class _StudentQuickAddressScreenState extends State<StudentQuickAddressScreen> {
               icon: const Icon(Icons.stop), label: const Text('إلغاء بعد الطلب الحالي')),
           ]),
         if (_status.isNotEmpty) Text(_status),
-          if (_scanSummary.isNotEmpty) Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
-        if (_error.isNotEmpty) Text(_error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (_scanSummary.isNotEmpty) Text(_scanSummary, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
+        if (_error.isNotEmpty) Text(_error, style: TextStyle(fontFamily: 'Cairo', color: Theme.of(context).colorScheme.error)),
         if (_complete && _rows.length > _plans.length)
           const Text('السجلات المتعارضة تحتاج اختيار الحقول المرتبطة أو تصحيح الموقع؛ لا يمكن حفظها دون تغيير حقل غير مختار.'),
         if (_complete && _plans.isNotEmpty) ...[

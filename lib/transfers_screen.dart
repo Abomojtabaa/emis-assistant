@@ -237,7 +237,7 @@ class _TransfersScreenState extends State<TransfersScreen>
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: foreground,
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
@@ -246,7 +246,7 @@ class _TransfersScreenState extends State<TransfersScreen>
                     const SizedBox(height: 6),
                     Text(
                       subtitle,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: muted,
                         fontSize: 12,
                         height: 1.5,
@@ -454,7 +454,7 @@ class _TransferListScreenState extends State<_TransferListScreen> {
         appBar: EmisPageAppBar(icon: Icons.swap_horiz_rounded, 
           title: Text(
             employee ? 'انتقالات الموظفين' : 'انتقالات الطلاب',
-            style: const TextStyle(fontWeight: FontWeight.w900),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
           ),
           centerTitle: true,
           elevation: 0,
@@ -604,7 +604,7 @@ class _TransferListScreenState extends State<_TransferListScreen> {
                       Expanded(
                         child: Text(
                           (name ?? 'بدون اسم').toString(),
-                          style: const TextStyle(
+                          style: const TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w900,
                             fontSize: 14.5,
                           ),
@@ -624,7 +624,7 @@ class _TransferListScreenState extends State<_TransferListScreen> {
                         ),
                         child: Text(
                           status,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: _statusColor(status),
                             fontWeight: FontWeight.w800,
                             fontSize: 10.5,
@@ -722,7 +722,7 @@ class _TransferListScreenState extends State<_TransferListScreen> {
             width: 92,
             child: Text(
               '$label:',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: Theme.of(context).hintColor,
                 fontSize: 12,
               ),
@@ -731,7 +731,7 @@ class _TransferListScreenState extends State<_TransferListScreen> {
           Expanded(
             child: Text(
               value.toString(),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -1157,7 +1157,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
             softWrap: true,
             maxLines: 3,
             overflow: TextOverflow.visible,
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
               fontSize: 14,
             ),
@@ -1172,7 +1172,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
                   softWrap: true,
                   maxLines: 2,
                   overflow: TextOverflow.visible,
-                  style: TextStyle(color: muted, fontSize: 11.5),
+                  style: TextStyle(fontFamily: 'Cairo', color: muted, fontSize: 11.5),
                 ),
               ),
           ],
@@ -1181,7 +1181,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
               padding: const EdgeInsets.only(top: 3),
               child: Text(
                 'الرمز: ${entity['sensusNumber']}',
-                style: TextStyle(color: muted, fontSize: 10.5),
+                style: TextStyle(fontFamily: 'Cairo', color: muted, fontSize: 10.5),
               ),
             ),
         ],
@@ -1433,7 +1433,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
                         employee
                             ? 'إضافة عملية نقل موظف'
                             : 'إضافة طلب نقل طالب',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
                           color: dark ? Colors.white : const Color(0xFF0F172A),
@@ -1505,7 +1505,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
                               selectedStudentsLabel,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: TextStyle(fontFamily: 'Cairo', 
                                 color: Theme.of(context).hintColor,
                                 fontSize: 12,
                               ),
@@ -1666,7 +1666,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
                           child: Text(
                             'لا توجد نتائج مطابقة',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               color: Theme.of(context).hintColor,
                             ),
                           ),
@@ -1797,7 +1797,7 @@ class _TransferFormDialogState extends State<_TransferFormDialog> {
                           ),
                           child: Text(
                             error!,
-                            style: const TextStyle(color: Colors.redAccent),
+                            style: const TextStyle(fontFamily: 'Cairo', color: Colors.redAccent),
                             textAlign: TextAlign.center,
                           ),
                         ),

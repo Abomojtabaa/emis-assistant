@@ -119,7 +119,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
         SnackBar(
           content: const Text(
             'لا يوجد طالب يبدأ رقم هويته بـ AA.',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: const Color(0xFFF97316),
           behavior: SnackBarBehavior.floating,
@@ -162,7 +162,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
               Expanded(
                 child: Text(
                   'تأكيد تعديل أرقام الهوية',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                     fontWeight: FontWeight.w900,
                     fontSize: 17,
@@ -173,7 +173,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
           ),
           content: Text(
             'سيتم تعديل ${targets.length} طالباً باستخدام الفحص الكامل وتأكيد السيرفر.\n\nلن يتم إعادة تحميل قائمة الطلاب تلقائياً.',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.5,
               fontWeight: FontWeight.w600,
@@ -184,7 +184,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
               onPressed: () => Navigator.pop(dialogContext, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -202,7 +202,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
               onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text(
                 'متابعة التنفيذ',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -261,7 +261,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
         SnackBar(
           content: Text(
             'اكتمل التنفيذ: ${_successfulIds.length} نجاح، ${_failedIds.length} فشل، ${_skippedIds.length} تجاوز.',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: _failedIds.isEmpty
               ? const Color(0xFF10B981)
@@ -384,7 +384,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                   children: [
                     Text(
                       'أدوات المعالجة الذكية المطورة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : orangeNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -393,7 +393,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                     const SizedBox(height: 2),
                     Text(
                       'حذف البادئة AA والأصفار',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -402,7 +402,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                     const SizedBox(height: 4),
                     Text(
                       'مطابق لكفاءة السكربت مع الفحص والتحقق الكامل',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -533,7 +533,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                 children: [
                   Text(
                     '$totalCount',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: textColor,
                       fontSize: 26,
                       height: 1.05,
@@ -543,7 +543,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                   const SizedBox(height: 2),
                   Text(
                     'طلاب يحتاجون التعديل',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: mutedColor,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -629,7 +629,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
           const SizedBox(width: 6),
           Text(
             '$label: $count',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w800,
               fontSize: 12,
@@ -709,7 +709,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
               _isWorking
                   ? 'جاري التعديل والفحص الذكي...'
                   : 'حذف AA والأصفار الآن',
-              style: const TextStyle(
+              style: const TextStyle(fontFamily: 'Cairo', 
                 color: Colors.white,
                 fontSize: 16.5,
                 fontWeight: FontWeight.w900,
@@ -853,7 +853,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
               children: [
                 Text(
                   _nameOf(student),
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: textColor,
                     fontWeight: FontWeight.w900,
                     fontSize: 15,
@@ -878,7 +878,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                       child: Text(
                         oldId,
                         textDirection: TextDirection.ltr,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: isDark
                               ? const Color(0xFFFCA5A5)
                               : const Color(0xFFB91C1C),
@@ -907,7 +907,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                       child: Text(
                         newId,
                         textDirection: TextDirection.ltr,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: isDark
                               ? const Color(0xFF6EE7B7)
                               : const Color(0xFF047857),
@@ -933,7 +933,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                     Expanded(
                       child: Text(
                         statusText,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: statusColor,
                           fontWeight: FontWeight.w800,
                           fontSize: 12,
@@ -1070,7 +1070,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                                         const SizedBox(height: 14),
                                         Text(
                                           'لا توجد سجلات تبدأ بـ AA',
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             fontWeight: FontWeight.w900,
                                             color: textColor,
                                             fontSize: 17,
@@ -1080,7 +1080,7 @@ class _AARemovalToolScreenState extends State<AARemovalToolScreen>
                                         Text(
                                           'جميع أرقام الهويات الوطنية للطلاب خالية من البادئة AA حالياً.',
                                           textAlign: TextAlign.center,
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             color: mutedColor,
                                             fontWeight: FontWeight.w600,
                                             fontSize: 13,

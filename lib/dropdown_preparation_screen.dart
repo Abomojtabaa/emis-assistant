@@ -222,7 +222,7 @@ class _DropdownPreparationScreenState extends State<DropdownPreparationScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.fact_check_rounded, size: 56),
             const SizedBox(height: 18),
-            Text(_status, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            Text(_status, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, fontSize: 15)),
             const SizedBox(height: 20),
             LinearProgressIndicator(value: _progress),
             const SizedBox(height: 8),

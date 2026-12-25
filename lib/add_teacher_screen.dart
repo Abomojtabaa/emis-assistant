@@ -509,7 +509,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                     children: [
                       Text(
                         'التنقل الصوتي بين الحقول',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w900,
                           fontSize: 15,
                           color: textColor,
@@ -520,7 +520,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                         _teacherVoiceField != null
                             ? 'الحقل النشط: ${labels[_teacherVoiceField!] ?? _teacherVoiceField!}'
                             : 'عند التفعيل تظهر أسهم التنقل الصوتي بجوار الحقول.',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: _teacherVoiceField != null
                               ? emeraldNeon
                               : mutedColor,
@@ -1353,7 +1353,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
           SnackBar(
             content: Text(
               'تعذر اختيار الصورة: $e',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             backgroundColor: const Color(0xFFEF4444),
             behavior: SnackBarBehavior.floating,
@@ -1392,7 +1392,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                 title: Text(
                   'معاينة صورة المعلم',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                   ),
@@ -1465,7 +1465,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                             ),
                             label: const Text(
                               'حذف الخلفية بالذكاء الاصطناعي',
-                              style: TextStyle(
+                              style: TextStyle(fontFamily: 'Cairo', 
                                 color: Colors.black87,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -1495,7 +1495,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                           },
                     child: Text(
                       'إلغاء',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -1530,7 +1530,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                     ),
                     child: const Text(
                       'اعتماد الصورة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
@@ -1613,11 +1613,11 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      hintStyle: TextStyle(
+      hintStyle: TextStyle(fontFamily: 'Cairo', 
         color: isDark ? Colors.white38 : Colors.black38,
         fontSize: 12,
       ),
-      labelStyle: TextStyle(
+      labelStyle: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.bold,
         fontSize: 12.5,
         color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
@@ -1687,7 +1687,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
             ? ExcludeFocus(child: _teacherVoiceMic(fieldId, accentColor))
             : null,
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -1697,7 +1697,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -1712,7 +1712,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
               child: Text(
                 _text(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -1840,7 +1840,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
           ),
         ),
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -1921,7 +1921,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
       isExpanded: true,
       dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: accentColor,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -1936,7 +1936,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -1952,7 +1952,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                 _text(x),
                 maxLines: key == 'employmentType' ? 3 : 1,
                 overflow: key == 'employmentType' ? TextOverflow.visible : TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -2086,7 +2086,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                 child: Text(
                   title,
                   textAlign: TextAlign.right,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontSize: 16.5,
                     fontWeight: FontWeight.w900,
                     color: textColor,
@@ -2286,7 +2286,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         SnackBar(
           content: const Text(
             'يرجى إكمال جميع الحقول المطلوبة المعلّمة بـ (*)',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: const Color(0xFFF97316),
           behavior: SnackBarBehavior.floating,
@@ -2499,7 +2499,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
         SnackBar(
           content: const Text(
             'تمت إضافة المعلم بنجاح!',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: const Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
@@ -2539,7 +2539,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
               '$e',
               maxLines: 5,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             backgroundColor: const Color(0xFFEF4444),
             behavior: SnackBarBehavior.floating,
@@ -2762,7 +2762,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                                 _liveStatus,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: isDark
                                       ? const Color(0xFF6EE7B7)
                                       : const Color(0xFF047857),
@@ -2776,7 +2776,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                         const SizedBox(height: 3),
                         Text(
                           'إضافة معلم / مدرس جديد',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color:
                                 isDark ? Colors.white : const Color(0xFF0F172A),
                             fontSize: 18.5,
@@ -2786,7 +2786,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                         const SizedBox(height: 3),
                         Text(
                           'جميع حقول الكادر التعليمي متوافقة مع EMIS',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: isDark
                                 ? const Color(0xFF94A3B8)
                                 : const Color(0xFF64748B),
@@ -3062,7 +3062,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
               (_pickedImage != null || _nfcPortrait != null)
                   ? 'تم تجهيز صورة المعلم بنجاح'
                   : 'الصورة الرسمية للمعلم (اختياري)',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: textColor,
                 fontWeight: FontWeight.w900,
                 fontSize: 14.5,
@@ -3072,7 +3072,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
             Text(
               'التقط صورة بالكاميرا أو اختر من المعرض مع دعم إزالة الخلفية الذكية',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: mutedColor,
                 fontWeight: FontWeight.w600,
                 fontSize: 11.5,
@@ -3158,7 +3158,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
               const SizedBox(width: 10),
               Text(
                 saving ? 'جاري حفظ بيانات المعلم...' : 'حفظ المعلم في EMIS',
-                style: const TextStyle(
+                style: const TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.w900,
                   fontSize: 17,
@@ -3185,7 +3185,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+          textStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 15),
         ),
       ),
     );
@@ -3282,7 +3282,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                               const SizedBox(height: 16),
                               Text(
                                 'جاري تحميل بيانات وخيارات المعلمين...',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 15,
@@ -3569,7 +3569,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
                                             const SizedBox(width: 8),
                                             Text(
                                               'الحالة الوظيفية',
-                                              style: TextStyle(
+                                              style: TextStyle(fontFamily: 'Cairo', 
                                                 color: textColor,
                                                 fontWeight: FontWeight.w900,
                                                 fontSize: 14.5,
@@ -3927,7 +3927,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFFB91C1C),
                 ),

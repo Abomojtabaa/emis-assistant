@@ -246,7 +246,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       SnackBar(
         content: Text(
           message,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFFF59E0B),
         behavior: SnackBarBehavior.floating,
@@ -1207,7 +1207,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
 
       final headerStyle = CellStyle(
         bold: true,
-        fontFamily: 'Arial',
+        fontFamily: 'Cairo',
         fontSize: 12,
         fontColorHex: ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex: ExcelColor.fromHexString('FF4338CA'),
@@ -1218,7 +1218,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       final dataStyle = CellStyle(
         fontSize: 12,
         bold: true,
-        fontFamily: 'Arial',
+        fontFamily: 'Cairo',
         fontColorHex: ExcelColor.fromHexString('FF1F2937'),
         backgroundColorHex: ExcelColor.fromHexString('FFF8FAFC'),
         horizontalAlign: HorizontalAlign.Right,
@@ -1228,7 +1228,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       final alternateStyle = CellStyle(
         fontSize: 12,
         bold: true,
-        fontFamily: 'Arial',
+        fontFamily: 'Cairo',
         fontColorHex: ExcelColor.fromHexString('FF1F2937'),
         backgroundColorHex: ExcelColor.fromHexString('FFEDE9FE'),
         horizontalAlign: HorizontalAlign.Right,
@@ -1238,7 +1238,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       final nameStyle = CellStyle(
         fontSize: ExcelA4Layout.studentNameFontSize,
         bold: true,
-        fontFamily: 'Arial',
+        fontFamily: 'Cairo',
         fontColorHex: ExcelColor.fromHexString('FF1F2937'),
         backgroundColorHex: ExcelColor.fromHexString('FFF8FAFC'),
         horizontalAlign: HorizontalAlign.Right,
@@ -1248,7 +1248,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       final alternateNameStyle = CellStyle(
         fontSize: ExcelA4Layout.studentNameFontSize,
         bold: true,
-        fontFamily: 'Arial',
+        fontFamily: 'Cairo',
         fontColorHex: ExcelColor.fromHexString('FF1F2937'),
         backgroundColorHex: ExcelColor.fromHexString('FFEDE9FE'),
         horizontalAlign: HorizontalAlign.Right,
@@ -1434,14 +1434,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
           ),
           title: Text(
             'تأكيد الحفظ الجماعي',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
           ),
           content: Text(
             'هل تريد حفظ التعديلات لـ (${listToSave.length}) طالب في منصة EMIS؟',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -1451,7 +1451,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -1470,7 +1470,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
                 'حفظ الكل',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -1522,7 +1522,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       SnackBar(
         content: Text(
           'اكتمل الحفظ الجماعي — نجح: $okCount | فشل: $failCount',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor:
             failCount == 0 ? const Color(0xFF10B981) : const Color(0xFFF97316),
@@ -1603,7 +1603,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
   Widget _auditScopePicker() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('نطاق الفحص', style: TextStyle(fontWeight: FontWeight.w900)),
+      const Text('نطاق الفحص', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
         key: ValueKey('audit-stage-$_selectedStage'),
@@ -1750,7 +1750,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1759,7 +1759,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                     const SizedBox(height: 2),
                     Text(
                       'التعديل السريع لبيانات الطلاب',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -1768,7 +1768,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                     const SizedBox(height: 4),
                     Text(
                       'فحص وتدقيق وتعديل بيانات الهواتف والهويات والعناوين فوراً',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -2023,7 +2023,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               FilterChip(
                 label: const Text(
                   '١- الهوية ≠ 12 رقم',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 12),
                 ),
                 selected: _chkId,
                 onSelected: _isScanning ? null : (v) {
@@ -2036,7 +2036,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               FilterChip(
                 label: const Text(
                   '٢- الهاتف: ليس 11 رقماً أو بادئة غير 077/078',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 12),
                 ),
                 selected: _chkPhone,
                 onSelected: _isScanning ? null : (v) {
@@ -2049,7 +2049,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               FilterChip(
                 label: const Text(
                   '٣- أقرب نقطة دالة فارغة أو صفر',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 12),
                 ),
                 selected: _chkAddr,
                 onSelected: _isScanning ? null : (v) {
@@ -2060,7 +2060,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 checkmarkColor: purpleNeon,
               ),
               FilterChip(
-                label: const Text('٤- اللقب غير موجود', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                label: const Text('٤- اللقب غير موجود', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 12)),
                 selected: _chkSurname,
                 onSelected: _isScanning ? null : (v) {
                   setState(() => _chkSurname = v);
@@ -2081,14 +2081,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                   dropdownColor:
                       isDark ? const Color(0xFF181D32) : Colors.white,
                   iconEnabledColor: purpleNeon,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w800,
                     color: textColor,
                     fontSize: 13,
                   ),
                   decoration: InputDecoration(
                     labelText: 'طريقة دمج الشروط',
-                    labelStyle: TextStyle(
+                    labelStyle: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.bold,
                       fontSize: 12.5,
                       color: mutedColor,
@@ -2128,7 +2128,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                       value: 'OR',
                       child: Text(
                         'مطابقة أي شرط (أو)',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                         ),
@@ -2138,7 +2138,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                       value: 'AND',
                       child: Text(
                         'جميع الشروط معاً (و)',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                         ),
@@ -2170,7 +2170,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 icon: const Icon(Icons.manage_search_rounded, size: 20),
                 label: const Text(
                   'بدء فحص الطلاب',
-                  style: TextStyle(fontWeight: FontWeight.w900),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                 ),
               ),
             ],
@@ -2178,7 +2178,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
           TextButton.icon(onPressed: _scopeLocked ? null : () => _scanAllStudents(fresh: true),
             icon: const Icon(Icons.refresh), label: const Text('تحديث القائمة وإعادة الفحص')),
           if (_scanSummary.isNotEmpty)
-            Text(_scanSummary, style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text(_scanSummary, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
           if (_matchedStudents.isNotEmpty) ...[
             const SizedBox(height: 12),
             Column(
@@ -2209,7 +2209,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                         : const Icon(Icons.save_as_rounded),
                     label: const Text(
                       'حفظ التعديلات فقط',
-                      style: TextStyle(fontWeight: FontWeight.w900),
+                      style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                     ),
                   ),
                 ),
@@ -2229,7 +2229,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                     icon: const Icon(Icons.description_rounded),
                     label: const Text(
                       'تقرير Excel',
-                      style: TextStyle(fontWeight: FontWeight.w900),
+                      style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                     ),
                   ),
                 ),
@@ -2262,14 +2262,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 _searchQuery = val;
                 _applyCriteria();
               },
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 color: textColor,
                 fontSize: 13,
               ),
               decoration: InputDecoration(
                 hintText: 'بحث بالاسم أو الرقم...',
-                hintStyle: TextStyle(
+                hintStyle: TextStyle(fontFamily: 'Cairo', 
                   color: isDark ? Colors.white38 : Colors.black38,
                   fontSize: 12,
                 ),
@@ -2335,7 +2335,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
             ),
             child: Text(
               'المطابق: ${_matchedStudents.length} / ${_allFullStudents.length}',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w900,
                 fontSize: 12,
                 color: isDark ? const Color(0xFF6EE7B7) : purpleNeon,
@@ -2362,7 +2362,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
         children: [
           Text(
             _progressText,
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 12.5),
           ),
           const SizedBox(height: 8),
           ClipRRect(
@@ -2451,7 +2451,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                   ? 'اختر الصف والشعبة والشروط المطلوبة من الأعلى ثم اضغط على "بدء فحص الطلاب" ليقوم التطبيق بجلب وفحص الملف الكامل لكل طالب.'
                   : 'لا يوجد طلاب مطابقون للشروط والفلاتر المحددة حالياً.',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: textColor,
                 fontSize: 14,
                 fontWeight: FontWeight.w900,
@@ -2560,7 +2560,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                     children: [
                       Text(
                         '${_getStudentFullName(student)} (#$sId)',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontSize: 16,
                           fontWeight: FontWeight.w900,
                           color: textColor,
@@ -2634,7 +2634,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                       : const Icon(Icons.save_rounded, size: 18),
                   label: const Text(
                     'حفظ',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w900),
                   ),
                 ),
               ],
@@ -2643,7 +2643,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               const SizedBox(height: 10),
               Text(
                 statusMsg,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontSize: 12.5,
                   fontWeight: FontWeight.w900,
                   color: isStatusOk
@@ -2691,7 +2691,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       ),
       child: Text(
         text,
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           color: color,
           fontSize: 11.5,
           fontWeight: FontWeight.w900,
@@ -2735,14 +2735,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
           FocusManager.instance.primaryFocus?.unfocus();
         }
       },
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: isDark ? Colors.white : const Color(0xFF0F172A),
         fontSize: 13.5,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
+        labelStyle: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.bold,
           fontSize: 12.5,
           color: mutedColor,
@@ -2829,12 +2829,12 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               const Flexible(
                 child: Text(
                   '🪪 ١- تصحيح الهوية (نوع الهوية: البطاقة الوطنية الموحدة)',
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 13),
                 ),
               ),
               Text(
                 'الأرقام: $digitsLen / 12',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w900,
                   fontSize: 12,
                   color: digitsLen == 12
@@ -2865,14 +2865,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 FocusManager.instance.primaryFocus?.unfocus();
               }
             },
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontSize: 13.5,
             ),
             decoration: InputDecoration(
               labelText: 'رقم البطاقة الوطنية الموحدة (12 رقماً)',
-              labelStyle: TextStyle(
+              labelStyle: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.bold,
                 fontSize: 12.5,
                 color: mutedColor,
@@ -2971,7 +2971,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
               Flexible(
                 child: Text(
                   '📞 ٢- تعديل رقم الهاتف ($reason)',
-                  style: const TextStyle(
+                  style: const TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     fontSize: 13,
                   ),
@@ -2981,7 +2981,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 digits.isEmpty
                     ? 'فارغ'
                     : 'الأرقام: ${digits.length} — ${phoneValid ? "صحيح" : "غير مطابق"}',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontSize: 11.5,
                   fontWeight: FontWeight.w900,
                   color: phoneValid
@@ -3011,14 +3011,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                 FocusManager.instance.primaryFocus?.unfocus();
               }
             },
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               fontWeight: FontWeight.w800,
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontSize: 13.5,
             ),
             decoration: InputDecoration(
               labelText: 'رقم الهاتف الجديد (077 أو 078 — 11 رقماً)',
-              labelStyle: TextStyle(
+              labelStyle: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.bold,
                 fontSize: 12.5,
                 color: mutedColor,
@@ -3138,7 +3138,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
         children: [
           Text(
             '📍 ٣- أقرب نقطة دالة فارغة أو صفر (المملوء حالياً: ${item.addrFilledCount} حقول: ${item.addrFilledNames.isEmpty ? "لا يوجد" : item.addrFilledNames.join("، ")})',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 13),
           ),
           const SizedBox(height: 10),
           if (_countryStructure.isNotEmpty) ...[
@@ -3239,14 +3239,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
                       FocusManager.instance.primaryFocus?.unfocus();
                     }
                   },
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w800,
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                     fontSize: 13,
                   ),
                   decoration: InputDecoration(
                     labelText: f.label,
-                    labelStyle: TextStyle(
+                    labelStyle: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.bold,
                       fontSize: 12,
                       color: mutedColor,
@@ -3324,14 +3324,14 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
       isExpanded: true,
       dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: purpleNeon,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: textColor,
         fontSize: 12.5,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
+        labelStyle: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.bold,
           fontSize: 12,
           color: mutedColor,
@@ -3366,7 +3366,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
           value: '',
           child: Text(
             '-- اختر --',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 11.5),
           ),
         ),
         ...items.map((node) {
@@ -3375,7 +3375,7 @@ class _StudentDataAuditorScreenState extends State<StudentDataAuditorScreen>
             value: v,
             child: Text(
               _optTxt(node),
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 11.5,
                 color: textColor,

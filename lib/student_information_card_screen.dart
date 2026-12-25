@@ -1186,7 +1186,7 @@ class _StudentInformationCardScreenState
                 Row(
                   children: [
                     Expanded(child: Text('المحدد: ' + _selected.length.toString(),
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal))),
+                      style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, color: Colors.teal))),
                     if (_selected.isNotEmpty)
                       TextButton.icon(
                         onPressed: () => setState(() => _selected.clear()),
@@ -1259,7 +1259,7 @@ class _StudentInformationCardScreenState
                   label: const Text('استيراد شعار المدرسة من الجهاز'),
                 ),
                 const Text('يدعم PNG وJPG وJPEG، ويُحفظ الشعار محلياً لهذه المدرسة.',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w700)),
               ]),
               FilledButton.icon(
                 onPressed: _busy ? null : _preview,
@@ -1271,7 +1271,7 @@ class _StudentInformationCardScreenState
               ),
               const SizedBox(height: 8),
               Text('كل طالب في صفحة A4 مستقلة. الإعدادات والشعار محفوظان على هذا الجهاز.',
-                  textAlign: TextAlign.center, style: TextStyle(color: EmisDesign.muted(Theme.of(context).brightness == Brightness.dark), fontSize: 12, fontWeight: FontWeight.w700)),
+                  textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Cairo', color: EmisDesign.muted(Theme.of(context).brightness == Brightness.dark), fontSize: 12, fontWeight: FontWeight.w700)),
             ]),
           ),
         );

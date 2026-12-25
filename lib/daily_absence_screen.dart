@@ -406,7 +406,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
             label: const Text('ترتيب أبجدي'),
             selected: _sortStudentsAlphabetically,
             selectedColor: accent.withOpacity(0.18),
-            labelStyle: TextStyle(
+            labelStyle: TextStyle(fontFamily: 'Cairo', 
               color: _sortStudentsAlphabetically ? accent : foreground,
               fontWeight: FontWeight.w800,
             ),
@@ -422,7 +422,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
             label: const Text('ترتيب EMIS'),
             selected: !_sortStudentsAlphabetically,
             selectedColor: accent.withOpacity(0.18),
-            labelStyle: TextStyle(
+            labelStyle: TextStyle(fontFamily: 'Cairo', 
               color: !_sortStudentsAlphabetically ? accent : foreground,
               fontWeight: FontWeight.w800,
             ),
@@ -528,7 +528,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
           ),
           title: Text(
             'تأكيد حفظ الغياب',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
@@ -538,7 +538,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
             'التاريخ: $saveDate\n'
             'عدد الطلاب: ${students.length}\n'
             'عدد الغائبين المحددّين: $absentCount',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -548,7 +548,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
               onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -566,7 +566,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: const Text(
                 'تأكيد الحفظ',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -636,7 +636,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
       SnackBar(
         content: Text(
           message,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFF10B981),
         behavior: SnackBarBehavior.floating,
@@ -665,14 +665,14 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
         isExpanded: true,
         dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
         iconEnabledColor: blueNeon,
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.w800,
           color: textColor,
           fontSize: 13.5,
         ),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: TextStyle(
+          labelStyle: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.bold,
             fontSize: 12.5,
             color: mutedColor,
@@ -712,7 +712,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                 child: Text(
                   _label(x),
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w800,
                     color: textColor,
                     fontSize: 13.5,
@@ -835,7 +835,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                   children: [
                     Text(
                       'نظام الحضور والغياب',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -846,7 +846,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                     const SizedBox(height: 2),
                     Text(
                       'تسجيل الغياب اليومي',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -857,7 +857,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                       academicYearLabel.isEmpty
                           ? 'السنة الدراسية من EMIS'
                           : 'السنة الدراسية: $academicYearLabel',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -940,7 +940,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                       : const Icon(Icons.cloud_upload_rounded),
                   label: Text(
                     saving ? 'جاري حفظ الغياب...' : 'حفظ الغياب في EMIS',
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w900,
                       fontSize: 16.5,
                     ),
@@ -1091,7 +1091,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                     ),
                                     label: Text(
                                       'التاريخ: ${_dateString(selectedDate)}',
-                                      style: const TextStyle(
+                                      style: const TextStyle(fontFamily: 'Cairo', 
                                         fontWeight: FontWeight.w900,
                                         fontSize: 14,
                                       ),
@@ -1139,7 +1139,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                 ),
                                 child: Text(
                                   error!,
-                                  style: const TextStyle(
+                                  style: const TextStyle(fontFamily: 'Cairo', 
                                     color: Color(0xFFEF4444),
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -1162,7 +1162,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                   Expanded(
                                     child: Text(
                                       'قائمة الطلاب (${students.length})',
-                                      style: TextStyle(
+                                      style: TextStyle(fontFamily: 'Cairo', 
                                         fontSize: 17,
                                         fontWeight: FontWeight.w900,
                                         color: textColor,
@@ -1183,7 +1183,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                     ),
                                     label: Text(
                                       'الغائبون: $absentCount',
-                                      style: const TextStyle(
+                                      style: const TextStyle(fontFamily: 'Cairo', 
                                         fontWeight: FontWeight.w900,
                                         color: Color(0xFFEF4444),
                                         fontSize: 12,
@@ -1200,7 +1200,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                   child: Center(
                                     child: Text(
                                       'لم يعثر EMIS على طلاب لهذه الاختيارات.',
-                                      style: TextStyle(
+                                      style: TextStyle(fontFamily: 'Cairo', 
                                         fontWeight: FontWeight.w900,
                                         color: dark
                                             ? const Color(0xFF94A3B8)
@@ -1339,7 +1339,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                       ),
                                       title: Text(
                                         name,
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           fontWeight: FontWeight.w900,
                                           fontSize: 14.5,
                                           color: textColor,
@@ -1347,7 +1347,7 @@ class _DailyAbsenceScreenState extends State<DailyAbsenceScreen>
                                       ),
                                       subtitle: Text(
                                         'رقم الطالب: $studentId',
-                                        style: TextStyle(
+                                        style: TextStyle(fontFamily: 'Cairo', 
                                           color: dark
                                               ? const Color(0xFF94A3B8)
                                               : const Color(0xFF64748B),

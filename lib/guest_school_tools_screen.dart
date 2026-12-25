@@ -187,7 +187,7 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
       child: FilledButton.tonalIcon(
         onPressed: () => setState(() => _tab = index),
         icon: Icon(icon, size: 17),
-        label: Text(label, style: const TextStyle(fontSize: 12)),
+        label: Text(label, style: const TextStyle(fontFamily: 'Cairo', fontSize: 12)),
         style: FilledButton.styleFrom(
           backgroundColor: _tab == index ? const Color(0xFF1D4ED8) : const Color(0xFF1F2937),
           foregroundColor: Colors.white,
@@ -209,8 +209,8 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
           color: const Color(0xFF172554),
           child: ListTile(
             leading: const Icon(Icons.calendar_month, color: Colors.white),
-            title: const Text('تاريخ سجل الحضور', style: TextStyle(color: Colors.white)),
-            subtitle: Text(_selectedDateKey, style: const TextStyle(color: Color(0xFFD9DFEF))),
+            title: const Text('تاريخ سجل الحضور', style: TextStyle(fontFamily: 'Cairo', color: Colors.white)),
+            subtitle: Text(_selectedDateKey, style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF))),
             trailing: TextButton(onPressed: _pickDate, child: const Text('تغيير')),
           ),
         ),
@@ -223,7 +223,7 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
           Expanded(child: _count('مجاز', excused, const Color(0xFFFBBF24))),
         ]),
         const SizedBox(height: 12),
-        const Text('سجل حضور الطلاب', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+        const Text('سجل حضور الطلاب', style: TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
         ...rows.map((row) {
           final id = row['id']!;
@@ -236,16 +236,16 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
                 Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(row['name']!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    Text(row['name']!, style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.w700)),
                     Text(row['stage']! + ' • ' + row['room']!,
-                      style: const TextStyle(color: Color(0xFFD9DFEF), fontSize: 12)),
+                      style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12)),
                   ],
                 )),
                 const SizedBox(width: 8),
                 DropdownButton<String>(
                   value: status,
                   dropdownColor: const Color(0xFF172033),
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 12),
                   underline: const SizedBox(),
                   items: const ['غير محدد', 'حاضر', 'غائب', 'مجاز'].map((value) =>
                     DropdownMenuItem(value: value, child: Text(value))).toList(),
@@ -272,7 +272,7 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
   Widget _cardView() {
     final student = _selectedStudent;
     if (student == null) {
-      return const Center(child: Text('لا توجد سجلات طلاب نشطة لعرض البطاقة.', style: TextStyle(color: Color(0xFFD9DFEF))));
+      return const Center(child: Text('لا توجد سجلات طلاب نشطة لعرض البطاقة.', style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF))));
     }
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -281,10 +281,10 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
           value: _selectedStudentId,
           isExpanded: true,
           dropdownColor: const Color(0xFF172033),
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(fontFamily: 'Cairo', color: Colors.white),
           decoration: const InputDecoration(
             labelText: 'اختر الطالب',
-            labelStyle: TextStyle(color: Color(0xFFD9DFEF)),
+            labelStyle: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF)),
             filled: true,
             fillColor: Color(0xFF111827),
             border: OutlineInputBorder(),
@@ -310,11 +310,11 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
           child: Column(children: [
             const Icon(Icons.school_rounded, color: Colors.white, size: 34),
             const SizedBox(height: 8),
-            const Text('البطاقة المدرسية', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-            const Text('بيانات تجريبية', style: TextStyle(color: Color(0xFFD9DFEF), fontSize: 12)),
+            const Text('البطاقة المدرسية', style: TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            const Text('بيانات تجريبية', style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12)),
             const Divider(color: Colors.white30, height: 28),
             Text(_name(student), textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             _cardField('الرقم التعريفي', student['id'] ?? ''),
             _cardField('الجنس', student['gender'] ?? ''),
@@ -326,7 +326,7 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
         ),
         const SizedBox(height: 12),
         const Text('هذه بطاقة معاينة داخل البيئة التجريبية، ولا تمثل وثيقة رسمية أو سجلاً محفوظاً في نظام EMIS.',
-          textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFD9DFEF), fontSize: 12, height: 1.6)),
+          textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12, height: 1.6)),
       ],
     );
   }
@@ -339,7 +339,7 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        const Text('تقرير درجات الطلاب', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+        const Text('تقرير درجات الطلاب', style: TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
         const SizedBox(height: 10),
         _selector('المادة الدراسية', _reportSubject, _subjects,
           (value) => setState(() => _reportSubject = value ?? _reportSubject)),
@@ -358,9 +358,9 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
         ...rows.map((row) => Card(
           color: const Color(0xFF111827),
           child: ListTile(
-            title: Text(row['name']!, style: const TextStyle(color: Colors.white)),
-            subtitle: Text(row['stage']! + ' • ' + row['room']!, style: const TextStyle(color: Color(0xFFD9DFEF))),
-            trailing: Text(row['grade']!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17)),
+            title: Text(row['name']!, style: const TextStyle(fontFamily: 'Cairo', color: Colors.white)),
+            subtitle: Text(row['stage']! + ' • ' + row['room']!, style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF))),
+            trailing: Text(row['grade']!, style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17)),
           ),
         )),
         const SizedBox(height: 10),
@@ -380,10 +380,10 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
       value: value,
       isExpanded: true,
       dropdownColor: const Color(0xFF172033),
-      style: const TextStyle(color: Colors.white),
+      style: const TextStyle(fontFamily: 'Cairo', color: Colors.white),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFFD9DFEF)),
+        labelStyle: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF)),
         filled: true,
         fillColor: const Color(0xFF111827),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -396,18 +396,18 @@ class _GuestSchoolToolsScreenState extends State<GuestSchoolToolsScreen> {
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(color: const Color(0xFF111827), borderRadius: BorderRadius.circular(12)),
     child: Column(children: [
-      Text(value.toString(), style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 18)),
+      Text(value.toString(), style: TextStyle(fontFamily: 'Cairo', color: color, fontWeight: FontWeight.bold, fontSize: 18)),
       const SizedBox(height: 3),
-      Text(label, style: const TextStyle(color: Color(0xFFD9DFEF), fontSize: 12)),
+      Text(label, style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12)),
     ]),
   );
 
   Widget _cardField(String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(children: [
-      Expanded(child: Text(label, style: const TextStyle(color: Color(0xFFD9DFEF)))),
+      Expanded(child: Text(label, style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF)))),
       Flexible(child: Text(value.isEmpty ? '—' : value, textAlign: TextAlign.left,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+        style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.w700))),
     ]),
   );
 

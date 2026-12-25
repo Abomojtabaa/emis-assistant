@@ -139,7 +139,7 @@ class GradeReportExport {
     final painter = TextPainter(
       text: TextSpan(
         text: design.showsAverage ? 'كشف الدرجات مع المعدلات' : 'كشف درجات الطلاب',
-        style: TextStyle(fontSize: 64, fontWeight: ui.FontWeight.bold,
+        style: TextStyle(fontFamily: 'Cairo', fontSize: 64, fontWeight: ui.FontWeight.bold,
           color: const ui.Color(0xFFFFFFFF)),
       ),
       textDirection: ui.TextDirection.rtl, textAlign: ui.TextAlign.center,
@@ -371,7 +371,7 @@ class GradeReportExport {
       {bool bold = false}) {
     final painter = TextPainter(
       text: TextSpan(text: value.isEmpty ? ' ' : value,
-        style: TextStyle(fontSize: fontSize,
+        style: TextStyle(fontFamily: 'Cairo', fontSize: fontSize,
           fontWeight: bold ? ui.FontWeight.bold : ui.FontWeight.normal)),
       textDirection: ui.TextDirection.rtl,
     )..layout(maxWidth: math.max(12.0, width));
@@ -395,7 +395,7 @@ class GradeReportExport {
 
   static double _textWidth(String value, double fontSize) {
     final painter = TextPainter(
-      text: TextSpan(text: value, style: TextStyle(fontSize: fontSize,
+      text: TextSpan(text: value, style: TextStyle(fontFamily: 'Cairo', fontSize: fontSize,
         fontWeight: ui.FontWeight.bold)),
       textDirection: ui.TextDirection.rtl, maxLines: 1,
     )..layout();

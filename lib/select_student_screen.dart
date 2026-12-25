@@ -702,7 +702,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
               ),
               child: Text(
                 studentName,
-                style: const TextStyle(
+                style: const TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -758,7 +758,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
                       _error!,
-                      style: const TextStyle(
+                      style: const TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.bold,
                         color: Colors.red,
                       ),
@@ -781,7 +781,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                           ),
                         ),
                         dropdownColor: card,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.bold,
                           color: text,
                         ),
@@ -816,7 +816,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                           ),
                         ),
                         dropdownColor: card,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.bold,
                           color: text,
                         ),
@@ -864,7 +864,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                     ),
                   ),
                   dropdownColor: card,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.bold,
                     color: text,
                   ),
@@ -907,7 +907,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                       const SizedBox(width: 10),
                       Text(
                         _loading && _allStudents.isEmpty ? 'جاري تحميل الطلاب...' : '${visibleStudents.length} طالب',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.bold,
                           color: text,
                         ),
@@ -916,7 +916,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                       if (_loadingPhones) ...[
                         Text(
                           'جلب البيانات: $_phonesLoadedCount / $_phonesTotalToLoad',
-                          style: const TextStyle(
+                          style: const TextStyle(fontFamily: 'Cairo', 
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
                             color: Colors.blueAccent,
@@ -954,7 +954,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                               ? 'لم يتم التحقق من القائمة بعد. أعد المحاولة.'
                               : 'لا توجد نتائج مطابقة للبحث',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: text,
                             fontWeight: FontWeight.bold,
                           ),
@@ -1098,7 +1098,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
           SnackBar(
             content: Text(
               'تم نسخ رقم الهاتف ($phoneText) إلى الحافظة',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             backgroundColor: const Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
@@ -1180,7 +1180,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                               textDirection: TextDirection.rtl,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: TextStyle(fontFamily: 'Cairo', 
                                 color: titleColor,
                                 fontSize: nameSize,
                                 height: 1.2,
@@ -1279,7 +1279,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                                               textDirection: TextDirection.ltr,
                                               maxLines: 1,
                                               softWrap: false,
-                                              style: TextStyle(
+                                              style: TextStyle(fontFamily: 'Cairo', 
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: phoneSize,
                                                 color: hasValidPhone
@@ -1374,7 +1374,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                   const SizedBox(height: 1),
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       height: 1,
@@ -1389,7 +1389,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
                   const SizedBox(width: 4),
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -1414,7 +1414,7 @@ class _SelectStudentScreenState extends State<SelectStudentScreen> {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontSize: compact ? 10 : 12,
             color: color,
             fontWeight: FontWeight.bold,

@@ -154,7 +154,7 @@ class _StudentManagementScreenState extends State<StudentManagementScreen>
                   children: [
                     Text(
                       'نظام إدارة المدرسة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -165,7 +165,7 @@ class _StudentManagementScreenState extends State<StudentManagementScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إدارة الطلاب',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -174,7 +174,7 @@ class _StudentManagementScreenState extends State<StudentManagementScreen>
                     const SizedBox(height: 4),
                     Text(
                       'إدارة بيانات الطلبة، الحسابات غير المفعلة والأدوات الذكية',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -477,7 +477,7 @@ class _StudentManagementScreenState extends State<StudentManagementScreen>
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
                           color: textColor,
@@ -486,7 +486,7 @@ class _StudentManagementScreenState extends State<StudentManagementScreen>
                       const SizedBox(height: 5),
                       Text(
                         sub,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w700,
                           color: mutedColor,
                           fontSize: 12,

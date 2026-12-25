@@ -1014,7 +1014,7 @@ class _AppreciationCardScreenState extends State<AppreciationCardScreen> {
             padding: EdgeInsets.only(bottom: 6),
             child: Text(
               'لاستبدال صورة طالب في الشهادة، اضغط أيقونة الصورة بجانب اسمه. التغيير خاص بالشهادة ولا يغيّر صورة الطالب في EMIS.',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
             ),
           ),
           Row(children: [
@@ -1097,13 +1097,13 @@ class _AppreciationCardScreenState extends State<AppreciationCardScreen> {
                       const Expanded(
                         child: Text(
                           'شفافية مساحة الالتقاط (للاختبار)',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
                         ),
                       ),
                       Text(
                         _captureOpacity.toStringAsFixed(3),
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(
+                        style: const TextStyle(fontFamily: 'Cairo', 
                           fontFeatures: [ui.FontFeature.tabularFigures()],
                           fontWeight: FontWeight.w800,
                         ),
@@ -1122,7 +1122,7 @@ class _AppreciationCardScreenState extends State<AppreciationCardScreen> {
                   ),
                   const Text(
                     'غيّر القيمة ثم جرّب إنشاء PNG أو PDF. القيمة تؤثر في طبقة الالتقاط المؤقتة فقط، ولا يفترض أن تغيّر ألوان الشهادة المحفوظة.',
-                    style: TextStyle(fontSize: 12),
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
                   ),
                 ],
               ),

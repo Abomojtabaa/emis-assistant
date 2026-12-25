@@ -233,10 +233,10 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
       value: options.contains(value) ? value : null,
       isExpanded: true,
       dropdownColor: const Color(0xFF172033),
-      style: const TextStyle(color: Colors.white, fontSize: 13),
+      style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 13),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: Color(0xFFD9DFEF)),
+        labelStyle: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF)),
         filled: true,
         fillColor: const Color(0xFF111827),
         enabledBorder: OutlineInputBorder(
@@ -285,7 +285,7 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
             ),
             child: const Text(
               'سجّل درجات الطلاب حسب الصف والشعبة والمادة والفصل الدراسي. تُحفظ جميع الدرجات على هذا الجهاز فقط ولا تُرسل إلى نظام EMIS.',
-              style: TextStyle(color: Colors.white, height: 1.7, fontSize: 12),
+              style: TextStyle(fontFamily: 'Cairo', color: Colors.white, height: 1.7, fontSize: 12),
             ),
           ),
           const SizedBox(height: 14),
@@ -323,15 +323,15 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
               child: Text(
                 'لا توجد سجلات طلاب لهذا الصف والشعبة. أضف طلاباً من قسم الطلاب أولاً.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFFD9DFEF), height: 1.6),
+                style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), height: 1.6),
               ),
             )
           else ...[
             Row(children: [
               const Expanded(child: Text('درجات الطلاب',
-                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold))),
+                style: TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold))),
               Text('الدرجة من 100',
-                style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 12)),
+                style: TextStyle(fontFamily: 'Cairo', color: Colors.white.withOpacity(0.6), fontSize: 12)),
             ]),
             const SizedBox(height: 8),
             ...students.map((student) {
@@ -343,7 +343,7 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Row(children: [
                     Expanded(child: Text(_displayName(student),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+                      style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.w700))),
                     const SizedBox(width: 12),
                     SizedBox(
                       width: 92,
@@ -352,15 +352,15 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
                         initialValue: _gradeInputs[id] ?? '',
                         textAlign: TextAlign.center,
                         keyboardType: const TextInputType.numberWithOptions(decimal: false),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.bold),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9٠-٩۰-۹غمر]*')),
                         ],
                         decoration: InputDecoration(
                           hintText: '—',
-                          hintStyle: const TextStyle(color: Colors.white30),
+                          hintStyle: const TextStyle(fontFamily: 'Cairo', color: Colors.white30),
                           suffixText: '/100',
-                          suffixStyle: const TextStyle(color: Color(0xFFD9DFEF), fontSize: 12),
+                          suffixStyle: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12),
                           filled: true,
                           fillColor: const Color(0xFF070913),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -382,7 +382,7 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
             const SizedBox(height: 8),
             const Text(
               'يمكن إدخال غ للغائب أو م للمجاز، أو ترك الحقل فارغاً دون تغيير الدرجة المحفوظة سابقاً.',
-              style: TextStyle(color: Color(0xFFD9DFEF), fontSize: 12, height: 1.5),
+              style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12, height: 1.5),
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
@@ -411,9 +411,9 @@ class _GuestGradesScreenState extends State<GuestGradesScreen> {
       border: Border.all(color: Colors.white10),
     ),
     child: Column(children: [
-      Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+      Text(value, style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 4),
-      Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD9DFEF), fontSize: 12)),
+      Text(label, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12)),
     ]),
   );
 }

@@ -658,7 +658,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
                             Expanded(child: Text(
                               known ? (_guest ? 'التوزيع التجريبي المحفوظ' : 'التوزيع المستورد من EMIS')
                                 : cached != null ? 'آخر نسخة محلية من التوزيع' : 'التوزيع السابق غير متاح من الخادم',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
+                              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
                             )),
                           ]),
                           if (!known) ...[
@@ -934,7 +934,7 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
             icon: const Icon(Icons.edit_outlined),
             label: const Text('تعديل بيانات الشعبة'),
           ),
-          if (disabled) Text('شعبة غير مفعلة', style: TextStyle(color: colors.error)),
+          if (disabled) Text('شعبة غير مفعلة', style: TextStyle(fontFamily: 'Cairo', color: colors.error)),
         ]),
       ),
     );
@@ -992,10 +992,10 @@ class _ClassroomManagementScreenState extends State<ClassroomManagementScreen> {
                             padding: const EdgeInsets.all(12),
                             child: Column(children: [
                               if (_error != null)
-                                Text(_error!, style: TextStyle(color: colors.error)),
+                                Text(_error!, style: TextStyle(fontFamily: 'Cairo', color: colors.error)),
                               for (final entry in _loadState.errors.entries) ...[
                                 Text('تعذر تحميل ${_partLabels[entry.key]}${_loadState.hasData(entry.key) ? ' — عرض آخر بيانات ناجحة' : ''}',
-                                  style: TextStyle(color: colors.error, fontWeight: FontWeight.bold)),
+                                  style: TextStyle(fontFamily: 'Cairo', color: colors.error, fontWeight: FontWeight.bold)),
                                 Text(entry.value, textDirection: TextDirection.ltr,
                                   style: theme.textTheme.bodySmall),
                                 const SizedBox(height: 6),

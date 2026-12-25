@@ -157,7 +157,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF6EE7B7)
                             : const Color(0xFF7C3AED),
@@ -172,7 +172,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                           : widget.exportMode!
                               ? 'تنزيل الدرجات Excel'
                               : 'الإهمال وإلغاء الإهمال',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -183,7 +183,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
                       widget.exportMode == true
                           ? 'تنزيل كشوف الدرجات من EMIS دون تعديلها'
                           : 'إدارة العمليات المتقدمة للامتحانات والفصول الدراسية',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -230,7 +230,7 @@ class _GradeSmartToolsScreenState extends State<GradeSmartToolsScreen>
     return Card(
       child: ListTile(
         leading: Icon(icon, color: const Color(0xFF3B82F6), size: 30),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(title, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_left_rounded),
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(

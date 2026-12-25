@@ -229,7 +229,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
         SnackBar(
           content: Text(
             message,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: error ? _red : _emerald,
         ),
@@ -1595,7 +1595,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
         child: AlertDialog(
           title: const Text(
             'تعديلات غير محفوظة',
-            style: TextStyle(fontWeight: FontWeight.w900),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
           ),
           content: const Text(
             'لديك تعديلات لم تُحفظ في هذا القسم. هل تريد تجاهلها؟',
@@ -1607,7 +1607,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('تجاهل', style: TextStyle(color: _red)),
+              child: const Text('تجاهل', style: TextStyle(fontFamily: 'Cairo', color: _red)),
             ),
           ],
         ),
@@ -1693,7 +1693,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
   InputDecoration _decoration(String label, bool isDark, {Widget? suffix}) {
     return InputDecoration(
       labelText: label,
-      labelStyle: TextStyle(
+      labelStyle: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.bold,
         fontSize: 12.5,
         color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
@@ -1725,7 +1725,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
     );
   }
 
-  TextStyle _inputStyle(bool isDark) => TextStyle(
+  TextStyle _inputStyle(bool isDark) => TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: isDark ? Colors.white : const Color(0xFF0F172A),
         fontSize: 13.5,
@@ -1900,7 +1900,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                   children: [
                     Text(
                       'البطاقة المدرسية',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? _gold : _purple,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -1911,7 +1911,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                       _studentFullName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: titleColor,
                         fontSize: 15.5,
                         fontWeight: FontWeight.w900,
@@ -1925,7 +1925,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                       ].join('  •  '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: mutedColor,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1971,7 +1971,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                 child: Text(
                   'الطالب ${_index + 1} من $total (ترتيب أبجدي)',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: mutedColor,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
@@ -2019,7 +2019,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
               _liveStatus,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: isDark ? Colors.white70 : const Color(0xFF334155),
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -2083,7 +2083,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                   const SizedBox(width: 6),
                   Text(
                     s.label,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w900,
                       fontSize: 12.5,
                       color: active
@@ -2245,7 +2245,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w900,
                 fontSize: 12.5,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2289,7 +2289,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                   ChoiceChip(
                     label: Text(
                       o.label,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.w900,
                         color: current == o.value
                             ? Colors.white
@@ -2324,7 +2324,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
             Expanded(
               child: Text(
                 f.label,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w900,
                   fontSize: 12.5,
                   color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2385,7 +2385,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                 padding: const EdgeInsets.only(top: 2, bottom: 2),
                 child: Text(
                   'لم يُحدَّد شيء',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: isDark
@@ -2403,7 +2403,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                     Chip(
                       label: Text(
                         _labelForValue(f, v),
-                        style: const TextStyle(
+                        style: const TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w800,
                           fontSize: 11.5,
                         ),
@@ -2469,7 +2469,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                         Expanded(
                           child: Text(
                             f.label,
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.w900,
                               fontSize: 15,
                               color: isDark
@@ -2482,7 +2482,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                           onPressed: () => Navigator.pop(ctx),
                           child: const Text(
                             'تم',
-                            style: TextStyle(fontWeight: FontWeight.w900),
+                            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
                           ),
                         ),
                       ],
@@ -2512,7 +2512,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                           activeColor: _purple,
                           title: Text(
                             o.label,
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
                               color: isDark
@@ -2552,7 +2552,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
           children: [
             Text(
               f.label,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w900,
                 fontSize: 12.5,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2601,7 +2601,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                       size: 18,
                       color: _red,
                     ),
-                    label: const Text('حذف', style: TextStyle(color: _red)),
+                    label: const Text('حذف', style: TextStyle(fontFamily: 'Cairo', color: _red)),
                   ),
                 if (_uploading)
                   const SizedBox(
@@ -2706,7 +2706,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                   Expanded(
                     child: Text(
                       'تعديل بيانات ${_section.label}',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.w900,
                         fontSize: 14.5,
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2725,7 +2725,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                       ),
                       child: const Text(
                         'غير محفوظ',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: _gold,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w900,
@@ -2761,7 +2761,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                 updatedBy.isEmpty && updatedAt.isEmpty
                     ? 'لا يوجد سجل سابق لهذا القسم'
                     : 'آخر تعديل: ${updatedBy.isEmpty ? '-' : updatedBy} / ${updatedAt.length >= 19 ? updatedAt.substring(0, 19).replaceFirst('T', ' ') : updatedAt}',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: isDark
@@ -2788,7 +2788,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
             width: 112,
             child: Text(
               label,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 color:
@@ -2799,7 +2799,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
           Expanded(
             child: Text(
               text.isEmpty ? '-' : text,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontSize: 12.5,
                 fontWeight: FontWeight.w900,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -2944,7 +2944,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                   const SizedBox(height: 12),
                   Text(
                     'درجات المواد',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w900,
                       fontSize: 12.5,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
@@ -3021,7 +3021,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
             child: Text(
               text,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w900,
                 color: isDark ? Colors.white70 : const Color(0xFF334155),
               ),
@@ -3046,7 +3046,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
               Text(
                 'فشل جلب بيانات الطالب\n$_loadError',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w900),
+                style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 12),
               FilledButton(
@@ -3125,7 +3125,7 @@ class _SchoolCardDetailScreenState extends State<SchoolCardDetailScreen>
                 )
               : const Text(
                   'حفظ البطاقة المدرسية',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontSize: 16.5,
                     color: Colors.white,
                     fontWeight: FontWeight.w900,

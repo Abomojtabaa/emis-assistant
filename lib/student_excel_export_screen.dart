@@ -841,14 +841,14 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
     final chosen=_scope==value;
     return InkWell(onTap:_exporting?null:()=>setState((){_scope=value;if(value==_ExportScope.school){_stage=null;_room=null;}else if(value==_ExportScope.stage){_room=null;}}),borderRadius:BorderRadius.circular(14),
       child:Container(margin:const EdgeInsets.only(bottom:7),padding:const EdgeInsets.all(11),decoration:BoxDecoration(color:chosen?_purple.withOpacity(.09):(dark?const Color(0xFF0D1322):const Color(0xFFF8FAFC)),borderRadius:BorderRadius.circular(14),border:Border.all(color:chosen?_purple: (dark?EmisDesign.purple.withOpacity(.42):const Color(0xFFE2E8F0)))),
-        child:Row(children:[Icon(chosen?Icons.radio_button_checked:Icons.radio_button_off,color:chosen?_purple:Colors.grey),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(color:dark?Colors.white:const Color(0xFF172033),fontWeight:FontWeight.w800)),Text(subtitle,style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12))]))]),
+        child:Row(children:[Icon(chosen?Icons.radio_button_checked:Icons.radio_button_off,color:chosen?_purple:Colors.grey),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:TextStyle(fontFamily: 'Cairo', color:dark?Colors.white:const Color(0xFF172033),fontWeight:FontWeight.w800)),Text(subtitle,style:TextStyle(fontFamily: 'Cairo', color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12))]))]),
       ),
     );
   }
 
   Widget _option(bool dark,String title,bool value,ValueChanged<bool> change,IconData icon) => CheckboxListTile(
     value:value,onChanged:_exporting?null:(v)=>change(v??false),dense:true,contentPadding:EdgeInsets.zero,activeColor:_purple,controlAffinity:ListTileControlAffinity.leading,
-    secondary:Icon(icon,color:_teal,size:20),title:Text(title,style:TextStyle(color:dark?Colors.white:const Color(0xFF172033),fontWeight:FontWeight.w700,fontSize:12.5)),
+    secondary:Icon(icon,color:_teal,size:20),title:Text(title,style:TextStyle(fontFamily: 'Cairo', color:dark?Colors.white:const Color(0xFF172033),fontWeight:FontWeight.w700,fontSize:12.5)),
   );
 
   @override
@@ -861,7 +861,7 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
         appBar:EmisPageAppBar(icon: Icons.table_chart_rounded, title:const Text('تصدير كشوفات الطلاب إلى Excel و PDF'),centerTitle:true,backgroundColor:dark?const Color(0xFF111827):Colors.white,foregroundColor:dark?Colors.white:const Color(0xFF172033),elevation:0),
         body:_loading?const Center(child:CircularProgressIndicator()):ListView(padding:const EdgeInsets.all(14),children:[
           Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF312E81),Color(0xFF6366F1),Color(0xFF0F9D91)],begin:Alignment.topRight,end:Alignment.bottomLeft),borderRadius:BorderRadius.circular(22)),
-            child:Row(children:[const Icon(Icons.table_view_rounded,color:Colors.white,size:38),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('كشوفات مدرسية جاهزة للطباعة',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${_students.length} طالباً • ترتيب أبجدي • ورق A4 • RTL',style:const TextStyle(color:Color(0xFFD9DFEF),fontSize: 12))]))])),
+            child:Row(children:[const Icon(Icons.table_view_rounded,color:Colors.white,size:38),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('كشوفات مدرسية جاهزة للطباعة',style:TextStyle(fontFamily: 'Cairo', color:Colors.white,fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${_students.length} طالباً • ترتيب أبجدي • ورق A4 • RTL',style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF),fontSize: 12))]))])),
           const SizedBox(height:13),
           _card(dark,'نطاق التصدير',Icons.account_tree_rounded,[
             _scopeChoice(dark,'شعبة واحدة','ملف واحد للشعبة المحددة',_ExportScope.classroom),
@@ -870,10 +870,10 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
             if(_scope!=_ExportScope.school) DropdownButtonFormField<String>(value:_stage,isExpanded:true,decoration:const InputDecoration(labelText:'الصف الدراسي',border:OutlineInputBorder(),prefixIcon:Icon(Icons.school_outlined)),items:_stages.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:_exporting?null:(v)=>setState((){_stage=v;_room=null;})),
             if(_scope==_ExportScope.classroom) ...[const SizedBox(height:9),DropdownButtonFormField<String>(value:_room,isExpanded:true,decoration:const InputDecoration(labelText:'الشعبة',border:OutlineInputBorder(),prefixIcon:Icon(Icons.groups_outlined)),items:_rooms.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:_exporting?null:(v)=>setState(()=>_room=v))],
             const SizedBox(height:7),
-            Text(_scope==_ExportScope.school?'سيُنشأ ملف منفصل لكل شعبة، مع تمييز الشعب المتشابهة بحسب الصف.':_scope==_ExportScope.stage?'سيُنشأ ملف مستقل لكل شعبة تابعة للصف المختار.':'سيُنشأ ملف واحد للشعبة المختارة.',style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
+            Text(_scope==_ExportScope.school?'سيُنشأ ملف منفصل لكل شعبة، مع تمييز الشعب المتشابهة بحسب الصف.':_scope==_ExportScope.stage?'سيُنشأ ملف مستقل لكل شعبة تابعة للصف المختار.':'سيُنشأ ملف واحد للشعبة المختارة.',style:TextStyle(fontFamily: 'Cairo', color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
           ]),
           _card(dark,'البيانات المطلوب تضمينها',Icons.checklist_rounded,[
-            Text('اسم الطالب إلزامي للترتيب الأبجدي. اختر أي حقل إضافي أو جميع الحقول.',style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
+            Text('اسم الطالب إلزامي للترتيب الأبجدي. اختر أي حقل إضافي أو جميع الحقول.',style:TextStyle(fontFamily: 'Cairo', color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
             const SizedBox(height:7),
             SwitchListTile(
               value: _fourNames,
@@ -941,9 +941,9 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
           _card(dark,'إعدادات ورقة A4',Icons.print_outlined,[
             SegmentedButton<xls.PageOrientation>(segments:const[ButtonSegment(value:xls.PageOrientation.portrait,label:Text('عمودي'),icon:Icon(Icons.stay_current_portrait)),ButtonSegment(value:xls.PageOrientation.landscape,label:Text('أفقي'),icon:Icon(Icons.stay_current_landscape))],selected:{_orientation},onSelectionChanged:_exporting?null:(v)=>setState(()=>_orientation=v.first)),
             const SizedBox(height:7),
-            Text('حجم الورق A4، واتجاه ورقة Excel من اليمين إلى اليسار، مع ضبط عرض الأعمدة للطباعة. عند اختيار حقول كثيرة تُوزّع على تبويبات بعرض A4 مع تكرار اسم الطالب والتسلسل.',style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
+            Text('حجم الورق A4، واتجاه ورقة Excel من اليمين إلى اليسار، مع ضبط عرض الأعمدة للطباعة. عند اختيار حقول كثيرة تُوزّع على تبويبات بعرض A4 مع تكرار اسم الطالب والتسلسل.',style:TextStyle(fontFamily: 'Cairo', color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12)),
           ]),
-          if(_exporting)...[LinearProgressIndicator(value:_progress==0?null:_progress,minHeight:7,borderRadius:BorderRadius.circular(10)),const SizedBox(height:7),Text(_status,textAlign:TextAlign.center,style:TextStyle(color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12,fontWeight:FontWeight.w700)),const SizedBox(height:8)],
+          if(_exporting)...[LinearProgressIndicator(value:_progress==0?null:_progress,minHeight:7,borderRadius:BorderRadius.circular(10)),const SizedBox(height:7),Text(_status,textAlign:TextAlign.center,style:TextStyle(fontFamily: 'Cairo', color:dark?Color(0xFFD9DFEF):const Color(0xFF475569),fontSize: 12,fontWeight:FontWeight.w700)),const SizedBox(height:8)],
           SizedBox(
             height: 52,
             child: FilledButton.icon(

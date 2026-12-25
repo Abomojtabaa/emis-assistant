@@ -258,8 +258,8 @@ class _InfraListState extends State<_InfraList>{
         content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text('المحدد: ${targets.length}'),
-          Text('تم الحذف والتحقق: $removed',style:TextStyle(color:EmisDesign.emerald)),
-          Text('لم يتأكد حذفها: $failed',style:TextStyle(color:Theme.of(c).colorScheme.error)),
+          Text('تم الحذف والتحقق: $removed',style:TextStyle(fontFamily: 'Cairo', color:EmisDesign.emerald)),
+          Text('لم يتأكد حذفها: $failed',style:TextStyle(fontFamily: 'Cairo', color:Theme.of(c).colorScheme.error)),
           Text('لم تُنفذ: $notRun'),
           if(control.cancelled)const Text('أُوقفت العملية بعد إكمال السجل الجاري.'),
           if(batchError!=null)Text(_error(batchError!)),
@@ -390,7 +390,7 @@ class _InfraListState extends State<_InfraList>{
                         leading:Icon(Icons.edit_rounded),title:Text('تعديل'))),
                       PopupMenuItem(value:'delete',child:ListTile(
                         leading:Icon(Icons.delete_outline_rounded,color:Theme.of(c).colorScheme.error),
-                        title:Text('حذف',style:TextStyle(color:Theme.of(c).colorScheme.error)))),
+                        title:Text('حذف',style:TextStyle(fontFamily: 'Cairo', color:Theme.of(c).colorScheme.error)))),
                     ]):const Icon(Icons.chevron_left_rounded),
               )),
             ]))),
@@ -544,7 +544,7 @@ class _Fields extends StatelessWidget{
                   if(on)next.add(r['value']);change(f.key,next);state.didChange(next);
                 }),
             ]),
-            if(state.hasError)Text(state.errorText!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+            if(state.hasError)Text(state.errorText!,style:TextStyle(fontFamily: 'Cairo', color:Theme.of(context).colorScheme.error)),
           ]));
       }
       final current=v!=null&&unique.containsKey('$v')?'$v':null;

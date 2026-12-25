@@ -450,13 +450,13 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     }
     final accepted=await showDialog<bool>(context:context,barrierDismissible:false,builder:(dialogContext)=>StatefulBuilder(builder:(dialogContext,setDialogState)=>AlertDialog(
       backgroundColor:const Color(0xFF141829),
-      title:Text(existing==null?'إضافة سجل تجريبي':'تعديل البيانات',style:const TextStyle(color:Colors.white)),
+      title:Text(existing==null?'إضافة سجل تجريبي':'تعديل البيانات',style:const TextStyle(fontFamily: 'Cairo', color:Colors.white)),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        const Text('بيئة ضيف محلية — لا تُرسل السجلات إلى EMIS.',style:TextStyle(color:Color(0xFFD9DFEF))),
+        const Text('بيئة ضيف محلية — لا تُرسل السجلات إلى EMIS.',style:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
         FilledButton.icon(onPressed:readingNfc?null:()=>readNfc(dialogContext,setDialogState),
           icon:const Icon(Icons.nfc),label:const Text('إضافة البيانات بواسطة NFC')),
-        if (importSource != null) Text(importSource=='simulation'?'الهوية: محاكاة افتراضية':'الهوية: قراءة فعلية',style:const TextStyle(color:Color(0xFFD9DFEF))),
-        if (fatherImportSource != null) Text(fatherImportSource=='simulation'?'هوية الأب: محاكاة افتراضية':'هوية الأب: قراءة فعلية',style:const TextStyle(color:Color(0xFFD9DFEF))),
+        if (importSource != null) Text(importSource=='simulation'?'الهوية: محاكاة افتراضية':'الهوية: قراءة فعلية',style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
+        if (fatherImportSource != null) Text(fatherImportSource=='simulation'?'هوية الأب: محاكاة افتراضية':'هوية الأب: قراءة فعلية',style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
         if(importedPortrait != null) ...[
           Image.memory(importedPortrait!,height:100,fit:BoxFit.contain),
           TextButton(onPressed:readingNfc?null:()=>setDialogState(()=>importedPortrait=null),
@@ -467,8 +467,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
             final c=controllers['gender']!;
             return Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(
               value: ['ذكر','أنثى'].contains(c.text)?c.text:null,
-              dropdownColor:const Color(0xFF141829),style:const TextStyle(color:Colors.white),
-              decoration:const InputDecoration(labelText:'الجنس',labelStyle:TextStyle(color:Color(0xFFD9DFEF))),
+              dropdownColor:const Color(0xFF141829),style:const TextStyle(fontFamily: 'Cairo', color:Colors.white),
+              decoration:const InputDecoration(labelText:'الجنس',labelStyle:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
               items:const [DropdownMenuItem(value:'ذكر',child:Text('ذكر')),DropdownMenuItem(value:'أنثى',child:Text('أنثى'))],
               onChanged:readingNfc?null:(v)=>setDialogState(()=>c.text=v??''),
             ));
@@ -478,8 +478,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
             return Padding(padding:const EdgeInsets.only(bottom:10),child:DropdownButtonFormField<String>(
               value: c.text=='12'||c.text=='3'||c.text=='16'?c.text:null,
               dropdownColor:const Color(0xFF141829),
-              style:const TextStyle(color:Colors.white),
-              decoration:const InputDecoration(labelText:'نوع هوية الأب',labelStyle:TextStyle(color:Color(0xFFD9DFEF))),
+              style:const TextStyle(fontFamily: 'Cairo', color:Colors.white),
+              decoration:const InputDecoration(labelText:'نوع هوية الأب',labelStyle:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
               items:const [
                 DropdownMenuItem(value:'12',child:Text('البطاقة الوطنية الموحدة')),
                 DropdownMenuItem(value:'3',child:Text('هوية الأحوال المدنية')),
@@ -495,7 +495,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
         child:TextField(
           controller:controllers[field[0]],
           enabled:!readingNfc,
-          style:const TextStyle(color:Colors.white),
+          style:const TextStyle(fontFamily: 'Cairo', color:Colors.white),
           onChanged: isStudent && ['firstName','fatherName','grandFatherName','fathersGrandFatherName'].contains(field[0])
               ? (_) {
                   if (!guardianManuallyEdited) {
@@ -516,7 +516,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
                   : null,
           decoration:InputDecoration(
             labelText:field[1],
-            labelStyle:const TextStyle(color:Color(0xFFD9DFEF)),
+            labelStyle:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF)),
             enabledBorder:const OutlineInputBorder(borderSide:BorderSide(color:Colors.white24)),
             focusedBorder:const OutlineInputBorder(borderSide:BorderSide(color:Color(0xFF60A5FA))),
             suffixIcon:IconButton(
@@ -646,7 +646,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     final teacher=kind=='teacher';
     showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF141829),
       builder:(sheetContext)=>SafeArea(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(record['name']??'',textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),
+        Text(record['name']??'',textAlign:TextAlign.center,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),
         const SizedBox(height:14),_detail('الرقم التعريفي',record['id']??''),
         _detail(teacher?'الاختصاص':'العنوان الوظيفي',record[teacher?'specialty':'position']??''),
         if(!teacher) _detail('القسم',record['department']??''),
@@ -672,17 +672,17 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       final weights=[for(var i=0;i<columns.length;i++) ExcelA4Layout.weightFor(columns[i],i)];
       final landscape=weights.fold<double>(0,(a,b)=>a+b)*7>ExcelA4Layout.availablePixels(false);
       final panels=ExcelA4Layout.panels(weights,landscape);
-      final header=xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+      final header=xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,
         fontColorHex:xls.ExcelColor.fromHexString('FFFFFFFF'),
         backgroundColorHex:xls.ExcelColor.fromHexString('FF334155'),
         horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      final normal=xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:12,
+      final normal=xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:12,
         horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
-      final studentNameStyle=xls.CellStyle(bold:true,fontFamily:'Arial',fontSize:ExcelA4Layout.studentNameFontSize,
+      final studentNameStyle=xls.CellStyle(bold:true,fontFamily: 'Cairo',fontSize:ExcelA4Layout.studentNameFontSize,
         horizontalAlign:xls.HorizontalAlign.Center,
         verticalAlign:xls.VerticalAlign.Center,
         textWrapping:xls.TextWrapping.WrapText);
@@ -838,7 +838,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
         final painter = TextPainter(
           text: TextSpan(
             text: text,
-            style: TextStyle(fontSize: fontSize, color: color, fontWeight: weight),
+            style: TextStyle(fontFamily: 'Cairo', fontSize: fontSize, color: color, fontWeight: weight),
           ),
           textDirection: TextDirection.rtl,
           textAlign: align,
@@ -999,7 +999,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
         child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Center(child:_guestAvatar(s,const Color(0xFF1E3A8A),radius:32)),
           const SizedBox(height:10),
-          Text(_studentDisplayName(s),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),
+          Text(_studentDisplayName(s),textAlign:TextAlign.center,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),
           const SizedBox(height:18),
           _detail('الرقم التعريفي',s['id']!),_detail('الجنس',s['gender']!),
           _detail('الصف',s['stage']!),_detail('الشعبة',s['room']!),
@@ -1018,24 +1018,24 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
   Widget _detail(String label,String value)=>Padding(
     padding:const EdgeInsets.symmetric(vertical:6),
     child:Row(children:[
-      Expanded(child:Text(label,style:const TextStyle(color:Colors.white60))),
-      Expanded(child:Text(value,textAlign:TextAlign.left,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w600))),
+      Expanded(child:Text(label,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white60))),
+      Expanded(child:Text(value,textAlign:TextAlign.left,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontWeight:FontWeight.w600))),
     ]));
 
   void _showAppreciation(Map<String,String> s) {
     showDialog<void>(context:context,builder:(context)=>AlertDialog(
       backgroundColor:const Color(0xFF172554),
-      title:const Text('شهادة شكر وتقدير',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFFDE68A))),
+      title:const Text('شهادة شكر وتقدير',textAlign:TextAlign.center,style:TextStyle(fontFamily: 'Cairo', color:Color(0xFFFDE68A))),
       content:Container(padding:const EdgeInsets.all(18),
         decoration:BoxDecoration(border:Border.all(color:const Color(0xFFFDE68A),width:1.4),borderRadius:BorderRadius.circular(12)),
         child:Column(mainAxisSize:MainAxisSize.min,children:[
           const Icon(Icons.stars_rounded,color:Color(0xFFFDE68A),size:42),
           const SizedBox(height:12),
-          const Text('تتقدم إدارة المدرسة بالشكر والتقدير إلى',textAlign:TextAlign.center,style:TextStyle(color:Color(0xFFD9DFEF))),
+          const Text('تتقدم إدارة المدرسة بالشكر والتقدير إلى',textAlign:TextAlign.center,style:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
           const SizedBox(height:12),
-          Text(_studentDisplayName(s),textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
+          Text(_studentDisplayName(s),textAlign:TextAlign.center,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:18,fontWeight:FontWeight.bold)),
           const SizedBox(height:12),
-          const Text('تقديراً للتميز والاجتهاد وحسن الأداء، مع تمنياتنا بدوام النجاح والتوفيق.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white,height:1.7)),
+          const Text('تقديراً للتميز والاجتهاد وحسن الأداء، مع تمنياتنا بدوام النجاح والتوفيق.',textAlign:TextAlign.center,style:TextStyle(fontFamily: 'Cairo', color:Colors.white,height:1.7)),
         ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إغلاق'))]));
   }
@@ -1045,15 +1045,15 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     decoration:BoxDecoration(color:const Color(0xFF141829),borderRadius:BorderRadius.circular(15),border:Border.all(color:Color(0x668A55F7))),
     child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Icon(icon,color:color),const SizedBox(height:9),
-      Text(value,style:const TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.bold)),
-      Text(title,style:const TextStyle(color:Color(0xFFD9DFEF),fontSize:12)),
+      Text(value,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:22,fontWeight:FontWeight.bold)),
+      Text(title,style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF),fontSize:12)),
     ])));
 
   Widget _feature(String title,String subtitle,IconData icon,Color color,VoidCallback action)=>Card(
     color:const Color(0xFF141829),
     child:ListTile(onTap:action,leading:Icon(icon,color:color,size:27),
-      title:Text(title,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
-      subtitle:Text(subtitle,style:const TextStyle(color:Color(0xFFD9DFEF),fontSize:12)),
+      title:Text(title,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontWeight:FontWeight.bold)),
+      subtitle:Text(subtitle,style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF),fontSize:12)),
       trailing:const Icon(Icons.chevron_left_rounded,color:Color(0xFFD9DFEF))));
 
   Widget _overview()=>ListView(padding:const EdgeInsets.all(16),children:[
@@ -1062,7 +1062,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       child:const Row(children:[
         Icon(Icons.science_rounded,color:Color(0xFF93C5FD),size:28),SizedBox(width:12),
         Expanded(child:Text('هذه بيئة تجريبية تعمل ببيانات افتراضية محلية. لا يتم الاتصال بنظام EMIS أو تعديل أي سجلات حقيقية.',
-          style:TextStyle(color:Colors.white,height:1.6,fontSize:12))),
+          style:TextStyle(fontFamily: 'Cairo', color:Colors.white,height:1.6,fontSize:12))),
       ])),
     const SizedBox(height:15),
     Row(children:[
@@ -1071,7 +1071,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       const SizedBox(width:9),_stat('الموظفون',_activeEmployees.length.toString(),Icons.badge_rounded,const Color(0xFF34D399)),
     ]),
     const SizedBox(height:22),
-    const Text('استعراض الوظائف',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),
+    const Text('استعراض الوظائف',style:TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),
     const SizedBox(height:9),
     _feature('بيانات الطلاب','استعراض وإضافة وتعديل وأرشفة الطلاب',Icons.school_rounded,const Color(0xFF38BDF8),()=>setState(()=>_section=1)),
     _feature('إدارة الشعب','إضافة الشعب وتعيين مرشد وتوزيع المعلمين على المواد تجريبياً',Icons.meeting_room_rounded,const Color(0xFF38BDF8),()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ClassroomManagementScreen.guest(students:_active,teachers:_activeTeachers)))),
@@ -1100,16 +1100,16 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
   Widget _studentList()=>Column(children:[
     Padding(padding:const EdgeInsets.fromLTRB(14,12,14,0),child:Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>_editRecord('student'),icon:const Icon(Icons.person_add_alt_1),label:const Text('إضافة طالب')))),
     Padding(padding:const EdgeInsets.all(14),child:TextField(
-      onChanged:(v)=>setState(()=>_search=v),style:const TextStyle(color:Colors.white),
-      decoration:InputDecoration(hintText:'ابحث باسم الطالب أو رقمه',hintStyle:const TextStyle(color:Color(0xFFD9DFEF)),
+      onChanged:(v)=>setState(()=>_search=v),style:const TextStyle(fontFamily: 'Cairo', color:Colors.white),
+      decoration:InputDecoration(hintText:'ابحث باسم الطالب أو رقمه',hintStyle:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF)),
         prefixIcon:const Icon(Icons.search_rounded,color:Color(0xFFD9DFEF)),filled:true,fillColor:const Color(0xFF141829),
         border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none)))),
-    Expanded(child:_filtered.isEmpty?const Center(child:Text('لا توجد نتائج مطابقة.',style:TextStyle(color:Color(0xFFD9DFEF)))):
+    Expanded(child:_filtered.isEmpty?const Center(child:Text('لا توجد نتائج مطابقة.',style:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF)))):
       ListView.builder(itemCount:_filtered.length,itemBuilder:(context,i){
         final s=_filtered[i];
         return ListTile(leading:_guestAvatar(s,const Color(0xFF1E3A8A)),
-          title:Text(_studentDisplayName(s),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
-          subtitle:Text(s['stage']!+' • '+s['room']!,style:const TextStyle(color:Color(0xFFD9DFEF),fontSize:12)),
+          title:Text(_studentDisplayName(s),style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontWeight:FontWeight.w700)),
+          subtitle:Text(s['stage']!+' • '+s['room']!,style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF),fontSize:12)),
           trailing:const Icon(Icons.chevron_left_rounded,color:Color(0xFFD9DFEF)),onTap:()=>_showStudent(s));
       })),
   ]);
@@ -1118,8 +1118,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     Padding(padding:const EdgeInsets.all(12),child:Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>_editRecord('teacher'),icon:const Icon(Icons.person_add_alt_1),label:const Text('إضافة معلم')))),
     Expanded(child:ListView(children:_activeTeachers.map((t)=>Card(color:const Color(0xFF141829),child:ListTile(
       leading:_guestAvatar(t,const Color(0xFF312E81)),
-      title:Text(t['name']!,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
-      subtitle:Text(t['specialty']??'',style:const TextStyle(color:Color(0xFFD9DFEF))),
+      title:Text(t['name']!,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontWeight:FontWeight.w700)),
+      subtitle:Text(t['specialty']??'',style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
       trailing:const Icon(Icons.chevron_left,color:Color(0xFFD9DFEF)),onTap:()=>_showStaff('teacher',t)))).toList()))
   ]);
 
@@ -1127,8 +1127,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     Padding(padding:const EdgeInsets.all(12),child:Align(alignment:Alignment.centerRight,child:FilledButton.icon(onPressed:()=>_editRecord('employee'),icon:const Icon(Icons.person_add_alt_1),label:const Text('إضافة موظف')))),
     Expanded(child:ListView(children:_activeEmployees.map((e)=>Card(color:const Color(0xFF141829),child:ListTile(
       leading:_guestAvatar(e,const Color(0xFF064E3B)),
-      title:Text(e['name']!,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
-      subtitle:Text((e['position']??'')+' • '+(e['department']??''),style:const TextStyle(color:Color(0xFFD9DFEF))),
+      title:Text(e['name']!,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white,fontWeight:FontWeight.w700)),
+      subtitle:Text((e['position']??'')+' • '+(e['department']??''),style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
       trailing:const Icon(Icons.chevron_left,color:Color(0xFFD9DFEF)),onTap:()=>_showStaff('employee',e)))).toList()))
   ]);
 
@@ -1138,7 +1138,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       ..._teachers.where((e)=>_archivedTeachers.contains(e['id'])).map((e)=>{'kind':'teacher','record':e}),
       ..._employees.where((e)=>_archivedEmployees.contains(e['id'])).map((e)=>{'kind':'employee','record':e}),
     ];
-    if(records.isEmpty) return const Center(child:Text('لا توجد سجلات مؤرشفة حتى الآن.',style:TextStyle(color:Color(0xFFD9DFEF))));
+    if(records.isEmpty) return const Center(child:Text('لا توجد سجلات مؤرشفة حتى الآن.',style:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))));
     return ListView.builder(itemCount:records.length,itemBuilder:(context,i){
       final kind=records[i]['kind'] as String;
       final record=records[i]['record'] as Map<String,String>;
@@ -1146,8 +1146,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       final detail=kind=='student'?(record['stage']??'')+' • '+(record['room']??''):kind=='teacher'?(record['specialty']??''):(record['position']??'');
       return Card(color:const Color(0xFF141829),child:ListTile(
         leading:const Icon(Icons.archive_rounded,color:Color(0xFFFB923C)),
-        title:Text((record['name']??'')+' • '+type,style:const TextStyle(color:Colors.white)),
-        subtitle:Text(detail,style:const TextStyle(color:Color(0xFFD9DFEF))),
+        title:Text((record['name']??'')+' • '+type,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white)),
+        subtitle:Text(detail,style:const TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF))),
         trailing:IconButton(tooltip:'استعادة السجل',icon:const Icon(Icons.unarchive_rounded,color:Color(0xFF34D399)),
           onPressed:()=>_restoreAny(kind,record))));
     });
@@ -1155,7 +1155,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
 
   Widget _administration()=>ListView(padding:const EdgeInsets.all(16),children:[
     _feature('فتح الأدوات الإدارية المتقدمة','المخاطبات والكتب والبطاقات والشهادات والانتقالات والمواد الاختيارية وأدوات المعلمين والموظفين',Icons.folder_special_rounded,const Color(0xFF38BDF8),()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>GuestAdministrationScreen(students:_active,teachers:_activeTeachers,employees:_activeEmployees,onExportExcel:_exportExcel,onExportPdf:_exportPdf)))),
-    const Text('التصدير التجريبي',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),
+    const Text('التصدير التجريبي',style:TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),
     const SizedBox(height:10),
     _feature('تصدير كشف الطلاب إلى Excel','إنشاء ملف فعلي من السجلات التجريبية النشطة',Icons.table_view_rounded,const Color(0xFF34D399),_exportStudents),
     _feature('تصدير كشف الطلاب إلى PDF','حفظ كشف الطلاب بتنسيق عربي واضح',Icons.picture_as_pdf_rounded,const Color(0xFFFB7185),()=>_exportPdf(
@@ -1174,16 +1174,16 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       values:(s)=>[(_activeTeachers.indexOf(s)+1).toString(),s['id']!,s['name']!,s['specialty']!],
       prefix:'guest_teachers')),
     const SizedBox(height:18),
-    const Text('الحضور اليومي التجريبي',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),
+    const Text('الحضور اليومي التجريبي',style:TextStyle(fontFamily: 'Cairo', color:Colors.white,fontSize:17,fontWeight:FontWeight.bold)),
     const SizedBox(height:6),
-    const Text('غيّر حالة الحضور واحفظها محلياً على هذا الجهاز.',style:TextStyle(color:Color(0xFFD9DFEF),fontSize:12)),
+    const Text('غيّر حالة الحضور واحفظها محلياً على هذا الجهاز.',style:TextStyle(fontFamily: 'Cairo', color:Color(0xFFD9DFEF),fontSize:12)),
     const SizedBox(height:8),
     ..._activeTeachers.map((t){
       final present=_attendance[t['id']]??false;
       return Card(color:const Color(0xFF141829),child:SwitchListTile(
         value:present,activeColor:const Color(0xFF34D399),
-        title:Text(t['name']!,style:const TextStyle(color:Colors.white)),
-        subtitle:Text(present?'حاضر':'غير محدد',style:TextStyle(color:present?const Color(0xFF34D399):Color(0xFFD9DFEF))),
+        title:Text(t['name']!,style:const TextStyle(fontFamily: 'Cairo', color:Colors.white)),
+        subtitle:Text(present?'حاضر':'غير محدد',style:TextStyle(fontFamily: 'Cairo', color:present?const Color(0xFF34D399):Color(0xFFD9DFEF))),
         onChanged:(v)=>_setAttendance(t['id']!,v)));
     }),
     const SizedBox(height:10),
@@ -1228,8 +1228,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
       backgroundColor:const Color(0xFF070913),
       appBar:EmisPageAppBar(icon: Icons.science_rounded, forceDark: true, backgroundColor:const Color(0xFF141829),foregroundColor:Colors.white,
         title:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('البيئة التجريبية',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)),
-          Text(titles[_section],style:const TextStyle(fontSize:12,color:Color(0xFFD9DFEF))),
+          const Text('البيئة التجريبية',style:TextStyle(fontFamily: 'Cairo', fontSize:16,fontWeight:FontWeight.bold)),
+          Text(titles[_section],style:const TextStyle(fontFamily: 'Cairo', fontSize:12,color:Color(0xFFD9DFEF))),
         ])),
       body:_loading?const Center(child:CircularProgressIndicator()):
         IndexedStack(index:_section,children:[_overview(),_studentList(),_teacherList(),_employeeList(),_archiveList(),_administration(),GuestGradesScreen(students:_active),GuestSchoolToolsScreen(students:_active,onExportExcel:_exportExcel,onExportPdf:_exportPdf)]),

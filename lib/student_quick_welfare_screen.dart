@@ -139,7 +139,7 @@ class _StudentQuickWelfareScreenState extends State<StudentQuickWelfareScreen> {
   Widget build(BuildContext context) {
     final visible = _rows.where((row) => _name(row).contains(_query)).toList();
     return Directionality(textDirection: TextDirection.rtl, child: Scaffold(
-      appBar: AppBar(title: const Text('التعديل السريع لإيقاف الشمول بالرعاية الاجتماعية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+      appBar: AppBar(title: const Text('التعديل السريع لإيقاف الشمول بالرعاية الاجتماعية', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 16))),
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (!_busy && !_complete) ...[
@@ -152,9 +152,9 @@ class _StudentQuickWelfareScreenState extends State<StudentQuickWelfareScreen> {
           ],
           if (_busy || _loading) LinearProgressIndicator(value: _total > 0 ? (_done / _total).clamp(0.0, 1.0).toDouble() : null),
           if (_busy) Row(children: [Expanded(child: Text('$_done / $_total')), TextButton(onPressed: () => _batch?.cancel(), child: const Text('إيقاف'))]),
-          Text(_status, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(_status, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
           if (_complete) ...[
-            Text('المفحوصون: $_scanned | مشمولون: ${_rows.length} | غير مشمولين: $_notCovered | غير مؤكدة: $_unknown', style: const TextStyle(fontWeight: FontWeight.w900)),
+            Text('المفحوصون: $_scanned | مشمولون: ${_rows.length} | غير مشمولين: $_notCovered | غير مؤكدة: $_unknown', style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
             TextField(onChanged: (v) => setState(() => _query = v.trim()), decoration: const InputDecoration(labelText: 'البحث عن طالب', prefixIcon: Icon(Icons.search))),
             Wrap(spacing: 8, runSpacing: 4, children: [
               TextButton(onPressed: _busy ? null : () => setState(() { _selected.addAll(_rows.map(_id)); }), child: const Text('تحديد الكل')),
@@ -169,7 +169,7 @@ class _StudentQuickWelfareScreenState extends State<StudentQuickWelfareScreen> {
           final row = visible[i], id = _id(row);
           return Card(child: ListTile(
             leading: Checkbox(value: _selected.contains(id), onChanged: _busy ? null : (checked) => setState(() { if (checked == true) { _selected.add(id); } else { _selected.remove(id); } })),
-            title: Text(_name(row), style: const TextStyle(fontWeight: FontWeight.w900)),
+            title: Text(_name(row), style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
             subtitle: Text(_failures[id] ?? 'مشمول بالرعاية الاجتماعية'),
             trailing: IconButton(tooltip: 'إيقاف شمول هذا الطالب', onPressed: _busy ? null : () => _save({id}), icon: const Icon(Icons.person_remove_outlined)),
           ));

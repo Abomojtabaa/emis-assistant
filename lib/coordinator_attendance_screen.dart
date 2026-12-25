@@ -264,7 +264,7 @@ class _CoordinatorAttendanceScreenState extends State<CoordinatorAttendanceScree
         ]),
         if (busy) const LinearProgressIndicator(),
         if (error != null) Padding(padding: const EdgeInsets.all(8),
-          child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          child: Text(error!, style: TextStyle(fontFamily: 'Cairo', color: Theme.of(context).colorScheme.error))),
         if (roster.isNotEmpty) EmisSection(title: 'قائمة السجلات', icon: Icons.groups_rounded, children: [
           if (!leaveMode)
             CheckboxListTile(dense: true, contentPadding: EdgeInsets.zero,

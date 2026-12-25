@@ -1,9 +1,21 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/emis_page_design.dart';
 
 void main() {
+  test('all local Flutter TextStyle constructors specify Cairo', () {
+    final missing = <String>[];
+    final pattern = RegExp(r'(?<![\w.])TextStyle\((?!\s*fontFamily\s*:\s*\x27Cairo\x27)');
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      if (pattern.hasMatch(file.readAsStringSync())) missing.add(file.path);
+    }
+    expect(missing, isEmpty);
+  });
+
   test('shared theme uses teacher-management colors in both modes', () {
     final light = EmisDesign.theme(Brightness.light);
     final dark = EmisDesign.theme(Brightness.dark);
@@ -54,6 +66,7 @@ void main() {
     for (final brightness in Brightness.values) {
       final theme = EmisDesign.theme(brightness);
       expect(theme.textTheme.bodyMedium?.fontFamily, 'Cairo');
+      expect(theme.primaryTextTheme.titleLarge?.fontFamily, 'Cairo');
       expect(theme.textTheme.bodyMedium?.fontWeight, FontWeight.w700);
       expect(theme.textTheme.titleMedium?.fontWeight, FontWeight.w800);
       expect(theme.textTheme.bodySmall?.fontWeight, FontWeight.w700);

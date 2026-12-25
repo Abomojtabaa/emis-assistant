@@ -247,7 +247,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
                   child: SelectableText(
                     disclaimer,
                     textAlign: TextAlign.justify,
-                    style: const TextStyle(fontSize: 16, height: 1.9),
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 16, height: 1.9),
                   ),
                 ),
               ),
@@ -534,7 +534,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
           children: [
             Text(
               'تسجيل الدخول إلى نظام EMIS',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.bold,
                 color: Colors.white,
                 fontSize: 15,
@@ -543,7 +543,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
             SizedBox(height: 2),
             Text(
               'تطبيق مساعد مستقل غير تابع لوزارة التربية',
-              style: TextStyle(color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 10),
+              style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontWeight: FontWeight.w700, fontSize: 10),
             ),
           ],
         ),

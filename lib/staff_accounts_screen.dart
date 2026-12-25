@@ -107,7 +107,7 @@ class _StaffAccountsScreenState extends State<StaffAccountsScreen> {
         return Theme(data: EmisDesign.theme(brightness), child: Directionality(
           textDirection: TextDirection.rtl, child: EmisPageScaffold(
             appBar: AppBar(title: Text(widget.isTeacher ? 'إدارة حسابات المعلمين' : 'إدارة حسابات الموظفين',
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 17))),
             body: SafeArea(child: Column(children: [
               Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 0), child:
                 EmisSection(title: 'حسابات الدخول إلى EMIS', icon: Icons.manage_accounts_rounded,
@@ -183,12 +183,12 @@ class _CreateStaffAccountDialogState extends State<_CreateStaffAccountDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w900)),
+                Text(widget.name, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
                 const SizedBox(height: 12),
                 const Text('تأكد من تدوين اسم المستخدم وكلمة المرور والبريد الإلكتروني في مكان آمن قبل الحفظ. لن يعرض التطبيق كلمة المرور بعد إنشاء الحساب.'),
                 const SizedBox(height: 12),
                 const Text('هل قمت بتدوين بيانات الحساب؟',
-                  style: TextStyle(fontWeight: FontWeight.w900)),
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
               ],
             )),
             actions: [
@@ -221,7 +221,7 @@ class _CreateStaffAccountDialogState extends State<_CreateStaffAccountDialog> {
     title: const Text('إنشاء حساب دخول'),
     content: SizedBox(width: 440, child: SingleChildScrollView(child: Form(
       key: _form, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(widget.name, style: const TextStyle(fontWeight: FontWeight.w900)),
+        Text(widget.name, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
         const SizedBox(height: 14),
         TextFormField(controller: _name, enabled: !_locked, autocorrect: false,
           textDirection: TextDirection.ltr,
@@ -252,7 +252,7 @@ class _CreateStaffAccountDialogState extends State<_CreateStaffAccountDialog> {
         SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('تفعيل الحساب'),
           value: !_disabled, onChanged: _locked ? null : (v) => setState(() => _disabled = !v)),
         if (_saving) const LinearProgressIndicator(),
-        if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        if (_error != null) Text(_error!, style: TextStyle(fontFamily: 'Cairo', color: Theme.of(context).colorScheme.error)),
       ]),
     ))),
     actions: [

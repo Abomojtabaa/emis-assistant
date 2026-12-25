@@ -148,7 +148,7 @@ class _TeacherSmartToolsScreenState extends State<TeacherSmartToolsScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -157,7 +157,7 @@ class _TeacherSmartToolsScreenState extends State<TeacherSmartToolsScreen>
                     const SizedBox(height: 2),
                     Text(
                       'الأدوات الذكية للمعلمين',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -166,7 +166,7 @@ class _TeacherSmartToolsScreenState extends State<TeacherSmartToolsScreen>
                     const SizedBox(height: 4),
                     Text(
                       'تنفيذ المهام الجماعية مباشرة على بيانات المعلمين المحملة.',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -456,7 +456,7 @@ class _TeacherSmartToolsScreenState extends State<TeacherSmartToolsScreen>
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontSize: 17,
                           fontWeight: FontWeight.w900,
                           color: textColor,
@@ -465,7 +465,7 @@ class _TeacherSmartToolsScreenState extends State<TeacherSmartToolsScreen>
                       const SizedBox(height: 5),
                       Text(
                         subtitle,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w700,
                           color: mutedColor,
                           fontSize: 12,

@@ -286,7 +286,7 @@ class _StudentSchoolCardScreenState extends State<StudentSchoolCardScreen> {
                                         title: Text(
                                           '${student['fullName'] ?? 'بدون اسم'}',
                                           textDirection: TextDirection.rtl,
-                                          style: const TextStyle(
+                                          style: const TextStyle(fontFamily: 'Cairo', 
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
@@ -320,7 +320,7 @@ class _StudentSchoolCardScreenState extends State<StudentSchoolCardScreen> {
                         child: Center(
                           child: Text(
                             'اختر الصف ثم الشعبة لعرض أسماء الطلاب',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
                           ),
                         ),
                       ),
@@ -724,7 +724,7 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
         leading: Icon(Icons.article_outlined, color: Theme.of(context).colorScheme.primary),
         title: Text(
           section.title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         subtitle: Text('${group.length} حقلاً'),
         childrenPadding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
@@ -773,7 +773,7 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
                   Text(
                     widget.studentName,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(
+                    style: const TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.bold,
                       fontSize: 17,
                     ),
@@ -805,7 +805,7 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
           children: [
             const Text(
               'السجل الدراسي',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 12),
             _field('رقم تسجيل الطالب', _registrationNumber),
@@ -842,7 +842,7 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
           children: [
             const Text(
               'التحصيل الدراسي والغيابات',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 10),
             Text(
@@ -868,7 +868,7 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
               const Divider(height: 22),
               const Text(
                 'نتائج المواد',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
               ...subjects.map((item) {
                 if (item is! Map) return const SizedBox.shrink();
@@ -917,7 +917,7 @@ class _StudentCardDetailScreenState extends State<_StudentCardDetailScreen> {
                       child: Text(
                         'بيانات البطاقة المدرسية',
                         textAlign: TextAlign.right,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.bold, fontSize: 18),
                       ),
                     ),
@@ -946,7 +946,7 @@ class _ErrorView extends StatelessWidget {
             const SizedBox(height: 12),
             const Text(
               'تعذر تحميل البيانات',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(message, textAlign: TextAlign.center),

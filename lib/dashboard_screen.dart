@@ -442,7 +442,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
               child: Text(
                 widget.userName,
-                style: const TextStyle(
+                style: const TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -1075,7 +1075,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   children: [
                     Text(
                       'مرحباً أستاذ،',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -1089,7 +1089,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                       maxLines: 3,
                       overflow: TextOverflow.visible,
                       softWrap: true,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 17.5,
                         height: 1.25,
@@ -1129,7 +1129,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                               schoolName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: TextStyle(fontFamily: 'Cairo', 
                                 color: isDark
                                     ? const Color(0xFFE2E8F0)
                                     : const Color(0xFF334155),
@@ -1241,7 +1241,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 children: [
                   Text(
                     count,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                       fontSize: 23,
                       height: 1.05,
@@ -1253,7 +1253,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: isDark
                           ? const Color(0xFF94A3B8)
                           : const Color(0xFF64748B),
@@ -1382,7 +1382,7 @@ class _DashboardScreenState extends State<DashboardScreen>
           children: [
             Text(
               count,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: textColor,
                 fontSize: 25,
                 height: 1.05,
@@ -1392,7 +1392,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             const SizedBox(height: 2),
             Text(
               title,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: mutedColor,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -1734,7 +1734,7 @@ class _AnimatedServiceCardState extends State<_AnimatedServiceCard> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               color: textColor,
                               fontSize: 16.5,
                               fontWeight: FontWeight.w900,

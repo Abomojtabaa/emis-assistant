@@ -535,7 +535,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
         const SnackBar(
           content: Text(
             'تعذر جلب خيارات الحالة الوظيفية من EMIS. تحقق من الاتصال وحاول مرة أخرى.',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -548,7 +548,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
         const SnackBar(
           content: Text(
             'تعذرت المزامنة الآن، تم عرض آخر خيارات تمت مزامنتها من EMIS.',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -657,7 +657,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                   ),
                   title: Text(
                     'تحديث حالة المعلم',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                       fontWeight: FontWeight.w900,
                     ),
@@ -678,7 +678,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                               isDark ? const Color(0xFF181D32) : Colors.white,
                           decoration: InputDecoration(
                             labelText: 'الحالة الوظيفية',
-                            labelStyle: TextStyle(
+                            labelStyle: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.bold,
                               fontSize: 12.5,
                               color: isDark
@@ -699,7 +699,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                                   value: _value(option),
                                   child: Text(
                                     _text(option),
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       fontWeight: FontWeight.w800,
                                       color: isDark
                                           ? Colors.white
@@ -722,14 +722,14 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                         TextField(
                           controller: documentController,
                           enabled: !saving,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w800,
                             color:
                                 isDark ? Colors.white : const Color(0xFF0F172A),
                           ),
                           decoration: InputDecoration(
                             labelText: 'رقم الأمر الإداري / الوثيقة',
-                            labelStyle: TextStyle(
+                            labelStyle: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.bold,
                               fontSize: 12.5,
                               color: isDark
@@ -750,14 +750,14 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                           controller: reasonController,
                           enabled: !saving,
                           maxLines: 3,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w800,
                             color:
                                 isDark ? Colors.white : const Color(0xFF0F172A),
                           ),
                           decoration: InputDecoration(
                             labelText: 'سبب تغيير الحالة الوظيفية',
-                            labelStyle: TextStyle(
+                            labelStyle: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.bold,
                               fontSize: 12.5,
                               color: isDark
@@ -777,7 +777,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                           const SizedBox(height: 12),
                           Text(
                             dialogError!,
-                            style: const TextStyle(
+                            style: const TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.w900,
                               color: Color(0xFFEF4444),
                             ),
@@ -794,7 +794,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                           : () => Navigator.of(dialogContext).pop(false),
                       child: Text(
                         'إلغاء',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: isDark
                               ? const Color(0xFF94A3B8)
                               : const Color(0xFF64748B),
@@ -822,7 +822,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                           : const Icon(Icons.save_outlined, size: 18),
                       label: const Text(
                         'حفظ',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
                       ),
                     ),
                   ],
@@ -839,7 +839,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
           const SnackBar(
             content: Text(
               'تم تحديث حالة المعلم بنجاح.',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             backgroundColor: Color(0xFF10B981),
             behavior: SnackBarBehavior.floating,
@@ -895,7 +895,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
               ),
               child: Text(
                 teacherName,
-                style: const TextStyle(
+                style: const TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -1030,7 +1030,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                   children: [
                     Text(
                       'نظام إدارة المدرسة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1039,7 +1039,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إدارة المعلمين',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -1048,7 +1048,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                     const SizedBox(height: 4),
                     Text(
                       'عرض وتعديل وتحديث حالة كادر التدريس في EMIS',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -1120,7 +1120,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
               ),
               label: const Text(
                 'إضافة معلم جديد',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1210,7 +1210,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                                 Expanded(
                                   child: Text(
                                     'جلب تفاصيل المعلمين: $_imagesLoadedCount / $_imagesTotalToLoad',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
                                       color: isDark
@@ -1348,7 +1348,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                                         children: [
                                           Text(
                                             'الأدوات الذكية للمعلمين',
-                                            style: TextStyle(
+                                            style: TextStyle(fontFamily: 'Cairo', 
                                               fontWeight: FontWeight.w900,
                                               color: text,
                                               fontSize: 16,
@@ -1357,7 +1357,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                                           const SizedBox(height: 3),
                                           Text(
                                             'إضافة صور المعلمين جماعيًا مع حفظ سجل الجلسة',
-                                            style: TextStyle(
+                                            style: TextStyle(fontFamily: 'Cairo', 
                                               fontWeight: FontWeight.w700,
                                               color: isDark
                                                   ? const Color(0xFF94A3B8)
@@ -1391,7 +1391,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                         TextField(
                           textDirection: TextDirection.rtl,
                           onChanged: (value) => setState(() => _query = value),
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w800,
                             color: text,
                             fontSize: 13.5,
@@ -1403,7 +1403,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                                 : const Color(0xFFF1F5F9),
                             hintText:
                                 'ابحث باسم المعلم، الاختصاص، الرقم الوظيفي، أو رقم الهاتف',
-                            hintStyle: TextStyle(
+                            hintStyle: TextStyle(fontFamily: 'Cairo', 
                               color: isDark ? Colors.white38 : Colors.black38,
                               fontSize: 12,
                             ),
@@ -1555,7 +1555,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
           const SizedBox(height: 6),
           Text(
             value,
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               fontSize: 21,
               fontWeight: FontWeight.w900,
               color: text,
@@ -1565,7 +1565,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
           Text(
             title,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               fontWeight: FontWeight.w700,
               fontSize: 11.5,
               color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
@@ -1700,7 +1700,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                 isPhone
                     ? 'تم نسخ رقم الهاتف ($value) إلى الحافظة'
                     : 'تم نسخ الرقم الوظيفي ($value) إلى الحافظة',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
               backgroundColor: emeraldNeon,
               behavior: SnackBarBehavior.floating,
@@ -1733,7 +1733,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                   const SizedBox(width: 6),
                   Text(
                     '$label:',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: isDark
                           ? const Color(0xFF94A3B8)
                           : const Color(0xFF64748B),
@@ -1754,7 +1754,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                           softWrap: false,
                           textDirection: TextDirection.ltr,
                           textAlign: TextAlign.right,
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color:
                                 isDark ? Colors.white : const Color(0xFF0F172A),
                             fontSize: 12,
@@ -1862,7 +1862,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                     overflow: TextOverflow.ellipsis,
                     textDirection: TextDirection.rtl,
                     textAlign: TextAlign.right,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontSize: 16,
                       height: 1.25,
                       fontWeight: FontWeight.w900,
@@ -1877,7 +1877,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                       overflow: TextOverflow.ellipsis,
                       textDirection: TextDirection.rtl,
                       textAlign: TextAlign.right,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontSize: 11.5,
                         color: isDark
                             ? const Color(0xFF94A3B8)
@@ -1917,7 +1917,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(_phoneCache.containsKey(teacherId) ? 'رقم الهاتف: غير مسجل' :
                         (_loading || _loadingImages ? 'رقم الهاتف: جاري القراءة...' : 'رقم الهاتف: تعذر التحقق'),
-                        style: const TextStyle(fontSize: 11)),
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 11)),
                     ),
                 ],
               ),
@@ -1980,7 +1980,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
       ),
       child: Text(
         label,
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           fontSize: 11.5,
           color: color,
           fontWeight: FontWeight.w900,
@@ -2007,7 +2007,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
           const SizedBox(height: 10),
           Text(
             _error!,
-            style: TextStyle(fontWeight: FontWeight.w900, color: text),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: text),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 14),
@@ -2022,7 +2022,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text(
               'إعادة المحاولة',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -2052,7 +2052,7 @@ class _TeachersListScreenState extends State<TeachersListScreen>
             _query.isEmpty
                 ? 'لا توجد بيانات للمعلمين'
                 : 'لا توجد نتائج مطابقة للبحث',
-            style: TextStyle(color: mutedColor, fontWeight: FontWeight.w900),
+            style: TextStyle(fontFamily: 'Cairo', color: mutedColor, fontWeight: FontWeight.w900),
           ),
         ],
       ),

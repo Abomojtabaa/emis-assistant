@@ -675,7 +675,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         activeColor: purpleNeon,
         title: Text(
           'ترتيب أسماء الطلاب أبجديًا',
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w900,
             fontSize: 14,
             color: textColor,
@@ -683,7 +683,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         ),
         subtitle: Text(
           'يبدأ الترتيب مفعّلًا افتراضيًا',
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             color: mutedColor,
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
@@ -769,8 +769,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
               textDirection: TextDirection.rtl,
               text: TextSpan(
                 style: TextStyle(
-                  fontFamily:
-                      Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                  fontFamily: 'Cairo',
                   color: textColor,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -779,7 +778,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                 children: const [
                   TextSpan(
                     text: 'ملاحظة اختصارات لوحة الأرقام: ',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: goldNeon,
                       fontWeight: FontWeight.w900,
                     ),
@@ -787,7 +786,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   TextSpan(text: 'اضغط زر '),
                   TextSpan(
                     text: '( * )',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: Color(0xFFEF4444),
                       fontWeight: FontWeight.w900,
                     ),
@@ -795,7 +794,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   TextSpan(text: ' لكتابة حرف '),
                   TextSpan(
                     text: '"غ" (غائب)',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: Color(0xFFEF4444),
                       fontWeight: FontWeight.w900,
                     ),
@@ -803,7 +802,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   TextSpan(text: '، واضغط زر '),
                   TextSpan(
                     text: '( # )',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: emeraldNeon,
                       fontWeight: FontWeight.w900,
                     ),
@@ -811,7 +810,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   TextSpan(text: ' لكتابة حرف '),
                   TextSpan(
                     text: '"م" (مجاز)',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: emeraldNeon,
                       fontWeight: FontWeight.w900,
                     ),
@@ -883,7 +882,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
       SnackBar(
         content: Text(
           message,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
         backgroundColor: const Color(0xFFF59E0B),
         behavior: SnackBarBehavior.floating,
@@ -1337,7 +1336,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         activeColor: purpleNeon,
         title: Text(
           'التنقل الصوتي بين حقول الدرجات',
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w900,
             fontSize: 14,
             color: textColor,
@@ -1346,7 +1345,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         subtitle: Text(
           'عند التفعيل يظهر سهمان للتنقل الصوتي السريع بين درجات الطلاب.',
           textDirection: TextDirection.rtl,
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             color: mutedColor,
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
@@ -1666,7 +1665,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
         SnackBar(
           content: Text(
             'تم تأكيد حفظ $ok تغيير${unconfirmed == 0 ? '' : ' — غير مؤكد $unconfirmed: أعد جلب السجل قبل المحاولة'}${failed == 0 ? '' : ' — فشل $failed'}${ok == 0 && unchanged > 0 ? ' — لا توجد تغييرات جديدة' : ''}$details',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor:
               failed == 0 && unconfirmed == 0 ? const Color(0xFF10B981) : const Color(0xFFF97316),
@@ -1823,7 +1822,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   children: [
                     Text(
                       'نظام الامتحانات والدرجات',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1832,7 +1831,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إدخال الدرجات',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -1841,7 +1840,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                     const SizedBox(height: 4),
                     Text(
                       'قراءة مباشرة من EMIS وحفظ الدرجات',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -1940,7 +1939,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                       : (_isCalculatedExam
                           ? 'معدل مستورد من EMIS'
                           : 'حفظ الدرجات'),
-                  style: const TextStyle(
+                  style: const TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     fontSize: 16.5,
                   ),
@@ -2127,7 +2126,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                               ),
                               child: Text(
                                 error!,
-                                style: const TextStyle(
+                                style: const TextStyle(fontFamily: 'Cairo', 
                                   color: Color(0xFFEF4444),
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -2152,7 +2151,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                                 Expanded(
                                   child: Text(
                                     'الطلاب (${students.length})',
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                       fontSize: 17,
                                       fontWeight: FontWeight.w900,
                                       color: isDark
@@ -2263,14 +2262,14 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
       isExpanded: true,
       dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: purpleNeon,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         color: textColor,
         fontSize: 13.5,
       ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
+        labelStyle: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.bold,
           fontSize: 12.5,
           color: mutedColor,
@@ -2310,7 +2309,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                 _label(x),
                 overflow: TextOverflow.ellipsis,
                 textDirection: TextDirection.rtl,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   color: textColor,
                   fontSize: 13.5,
@@ -2396,7 +2395,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
               children: [
                 Text(
                   _label(exam),
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     fontSize: 15.5,
                     color: textColor,
@@ -2407,7 +2406,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   calculated
                       ? 'معدل محسوب من نظام EMIS — للعرض فقط، تُستورد قيمه من النظام.'
                       : 'الدرجة القصوى: $max  •  الطلاب: ${students.length}  •  (* = غ غائب | # = م مجاز)',
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     color: calculated
                         ? const Color(0xFF10B981)
                         : (isDark
@@ -2511,7 +2510,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                 children: [
                   Text(
                     name,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w900,
                       fontSize: 14.5,
                       color: textColor,
@@ -2520,7 +2519,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                   const SizedBox(height: 2),
                   Text(
                     'رقم الطالب: ${student['id'] ?? ''}',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       color: mutedColor,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -2563,7 +2562,7 @@ class _GradeEntryScreenState extends State<GradeEntryScreen>
                         : TextInputAction.done,
                     inputFormatters: const [GradeValueInputFormatter()],
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.w900,
                       color: textColor,
                       fontSize: 14,

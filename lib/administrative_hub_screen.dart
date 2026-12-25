@@ -160,7 +160,7 @@ class AdministrativeHubScreen extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: foreground,
                           fontSize: 15,
                           fontWeight: FontWeight.w900,
@@ -169,7 +169,7 @@ class AdministrativeHubScreen extends StatelessWidget {
                       const SizedBox(height: 5),
                       Text(
                         subtitle,
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: muted,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -228,7 +228,7 @@ class AdministrativeHubScreen extends StatelessWidget {
                       children: [
                         Text(
                           'الأدوات الإدارية',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: Colors.white,
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
@@ -237,7 +237,7 @@ class AdministrativeHubScreen extends StatelessWidget {
                         SizedBox(height: 4),
                         Text(
                           'إدارة ملفات الطلاب وإصدار البطاقات والاستمارات',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: Color(0xFFD9DFEF),
                             fontSize: 11.5,
                           ),

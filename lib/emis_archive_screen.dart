@@ -816,8 +816,8 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
           Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off, color: selected ? _blue : Colors.grey),
           const SizedBox(width: 9),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: dark ? Colors.white : const Color(0xFF172033))),
-            Text(subtitle, style: TextStyle(fontSize: 12, color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569))),
+            Text(title, style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, color: dark ? Colors.white : const Color(0xFF172033))),
+            Text(subtitle, style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569))),
           ])),
         ]),
       ),
@@ -852,9 +852,9 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
                 const Icon(Icons.archive_rounded, color: Colors.white, size: 38),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('أرشفة استمارات EMIS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
+                  const Text('أرشفة استمارات EMIS', style: TextStyle(fontFamily: 'Cairo', color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
                   const SizedBox(height: 4),
-                  Text('$_schoolName • ${_selectedRecords.length} سجل', style: const TextStyle(color: Color(0xFFD9DFEF), fontSize: 12)),
+                  Text('$_schoolName • ${_selectedRecords.length} سجل', style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFD9DFEF), fontSize: 12)),
                 ])),
               ]),
             ),
@@ -881,20 +881,20 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
               ],
             ]) else _panel(dark, 'نطاق الأرشفة', Icons.people_alt_outlined, [
               Text('سيتم استيراد التفاصيل الكاملة وإنشاء استمارة مستقلة لكل سجل من سجلات $_entityLabel المحملة للمدرسة.',
-                style: TextStyle(color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569), fontSize: 12)),
+                style: TextStyle(fontFamily: 'Cairo', color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569), fontSize: 12)),
             ]),
             _panel(dark, 'ملخص الأرشفة', Icons.fact_check_outlined, [
-              Text('المدرسة: $_schoolName', style: TextStyle(color: dark ? Colors.white : const Color(0xFF172033), fontWeight: FontWeight.w700)),
+              Text('المدرسة: $_schoolName', style: TextStyle(fontFamily: 'Cairo', color: dark ? Colors.white : const Color(0xFF172033), fontWeight: FontWeight.w700)),
               const SizedBox(height: 5),
-              Text('عدد الاستمارات: ${_selectedRecords.length}', style: TextStyle(color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569))),
+              Text('عدد الاستمارات: ${_selectedRecords.length}', style: TextStyle(fontFamily: 'Cairo', color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569))),
               const SizedBox(height: 5),
               Text('المخرجات: ملف PDF واحد متعدد الصفحات، استمارة مستقلة لكل شخص، بحجم A4 واتجاه عربي.',
-                style: TextStyle(color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569), fontSize: 12)),
+                style: TextStyle(fontFamily: 'Cairo', color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569), fontSize: 12)),
             ]),
             if (_working) ...[
               LinearProgressIndicator(value: _progress, minHeight: 7, borderRadius: BorderRadius.circular(10)),
               const SizedBox(height: 8),
-              Text(_status, textAlign: TextAlign.center, style: TextStyle(color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569), fontSize: 12, fontWeight: FontWeight.w700)),
+              Text(_status, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Cairo', color: dark ? Color(0xFFD9DFEF) : const Color(0xFF475569), fontSize: 12, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
             ],
             SizedBox(

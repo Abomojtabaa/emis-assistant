@@ -897,7 +897,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         decoration: InputDecoration(
           labelText: _label(key),
           suffixIcon: _teacherVoiceMic(key, owner),
-          labelStyle: TextStyle(
+          labelStyle: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.bold,
             fontSize: 12.5,
             color: mutedColor,
@@ -929,7 +929,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
             borderSide: const BorderSide(color: blueNeon, width: 1.8),
           ),
         ),
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.w800,
           color: isDark ? Colors.white : const Color(0xFF0F172A),
           fontSize: 13.5,
@@ -941,7 +941,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
               _optionText(item),
               maxLines: key == 'employmentType' ? 3 : 1,
               overflow: key == 'employmentType' ? TextOverflow.visible : TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 color: isDark ? Colors.white : const Color(0xFF0F172A),
                 fontSize: 13.5,
@@ -1054,14 +1054,14 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
             _focusLive(key);
           },
           onTap: () => _focusLive(key),
-          style: TextStyle(
+          style: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.w800,
             color: isDark ? Colors.white : const Color(0xFF0F172A),
             fontSize: 13.5,
           ),
           decoration: InputDecoration(
             labelText: _label(key),
-            labelStyle: TextStyle(
+            labelStyle: TextStyle(fontFamily: 'Cairo', 
               fontWeight: FontWeight.bold,
               fontSize: 12.5,
               color: mutedColor,
@@ -1204,7 +1204,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
           children: [
             Text(
               title,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontSize: 17,
                 fontWeight: FontWeight.w900,
                 color: isDark ? const Color(0xFF6EE7B7) : purpleNeon,
@@ -1295,7 +1295,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
         iconEnabledColor: purpleNeon,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: TextStyle(
+          labelStyle: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.bold,
             fontSize: 12.5,
             color: mutedColor,
@@ -1327,7 +1327,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
             borderSide: const BorderSide(color: purpleNeon, width: 1.8),
           ),
         ),
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.w800,
           color: isDark ? Colors.white : const Color(0xFF0F172A),
           fontSize: 13.5,
@@ -1338,7 +1338,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                 value: _optionValue(item)?.toString(),
                 child: Text(
                   _optionText(item),
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w800,
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                     fontSize: 13.5,
@@ -1815,7 +1815,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
               title: const Text(
                 'معاينة صورة المعلم',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
               content: SingleChildScrollView(
                 child: Column(
@@ -1844,7 +1844,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                     const Text(
                       'يمكنك تقريب الصورة لمراجعتها قبل اعتمادها',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.bold,
                         color: Colors.grey,
                         fontSize: 12,
@@ -1904,7 +1904,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                           ),
                           label: const Text(
                             'حذف الخلفية',
-                            style: TextStyle(
+                            style: TextStyle(fontFamily: 'Cairo', 
                               color: Colors.black87,
                               fontWeight: FontWeight.bold,
                             ),
@@ -1949,7 +1949,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                   ),
                   child: const Text(
                     'اعتماد',
-                    style: TextStyle(
+                    style: TextStyle(fontFamily: 'Cairo', 
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
@@ -2465,7 +2465,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                   children: [
                     Text(
                       'نظام إدارة المعلمين',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -2474,7 +2474,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                     const SizedBox(height: 2),
                     Text(
                       'تعديل بيانات المعلم',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -2483,7 +2483,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                     const SizedBox(height: 4),
                     Text(
                       'تحديث السجلات والبيانات الشخصية والوظيفية في EMIS',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -2604,7 +2604,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                             children: [
                               const Text(
                                 'فشل جلب البيانات',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   fontSize: 16,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -2621,7 +2621,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                                 icon: const Icon(Icons.refresh_rounded),
                                 label: const Text(
                                   'إعادة المحاولة',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
+                                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -2747,7 +2747,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                                         ),
                                         label: const Text(
                                           'حذف الصورة الحالية',
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             color: Color(0xFFEF4444),
                                             fontWeight: FontWeight.w900,
                                           ),
@@ -2796,7 +2796,7 @@ class _EditTeacherScreenState extends State<EditTeacherScreen>
                                         )
                                       : const Text(
                                           'حفظ التعديلات',
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             fontSize: 17,
                                             color: Colors.white,
                                             fontWeight: FontWeight.w900,
@@ -2906,14 +2906,14 @@ class _PlainTextFieldState extends State<PlainTextField> {
         onChanged: widget.onChanged,
         onTap: widget.onTap,
         validator: null,
-        style: TextStyle(
+        style: TextStyle(fontFamily: 'Cairo', 
           fontWeight: FontWeight.w800,
           color: widget.isDark ? Colors.white : const Color(0xFF0F172A),
           fontSize: 13.5,
         ),
         decoration: InputDecoration(
           labelText: widget.label,
-          labelStyle: TextStyle(
+          labelStyle: TextStyle(fontFamily: 'Cairo', 
             fontWeight: FontWeight.bold,
             fontSize: 12.5,
             color: mutedColor,

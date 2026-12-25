@@ -370,7 +370,7 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                           border: Border.all(color: Colors.red.withOpacity(.3)),
                         ),
                         child: Text(_error!,
-                            style: const TextStyle(color: Colors.red)),
+                            style: const TextStyle(fontFamily: 'Cairo', color: Colors.red)),
                       ),
                     if (_loadingSubjects)
                       const Padding(
@@ -386,7 +386,7 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                                 size: 42, color: muted),
                             const SizedBox(height: 10),
                             Text('لا توجد مواد دراسية مرتبطة بهذا الصف في EMIS',
-                                style: TextStyle(color: muted)),
+                                style: TextStyle(fontFamily: 'Cairo', color: muted)),
                           ],
                         ),
                       )
@@ -403,7 +403,7 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                                 border: Border.all(color: _activeTab == 0 ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant),
                                 borderRadius: BorderRadius.circular(12)),
                               child: Center(child: Text('المواد المفعّلة (${_enabledSubjects.length})',
-                                style: TextStyle(fontWeight: FontWeight.w700, color: _activeTab == 0 ? Theme.of(context).colorScheme.primary : foreground))),
+                                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, color: _activeTab == 0 ? Theme.of(context).colorScheme.primary : foreground))),
                             ),
                           )),
                           const SizedBox(width: 8),
@@ -417,7 +417,7 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                                 border: Border.all(color: _activeTab == 1 ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant),
                                 borderRadius: BorderRadius.circular(12)),
                               child: Center(child: Text('المواد الملغى تفعيلها (${_disabledSubjects.length})',
-                                style: TextStyle(fontWeight: FontWeight.w700, color: _activeTab == 1 ? Theme.of(context).colorScheme.primary : foreground))),
+                                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, color: _activeTab == 1 ? Theme.of(context).colorScheme.primary : foreground))),
                             ),
                           )),
                         ],
@@ -431,7 +431,7 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                         ),
                         child: Text(
                           _activeTab == 0 ? 'عدد المواد المفعّلة: $selectedCount' : 'المواد المستبعدة من المواد الاختيارية، ويمكنك إعادة تفعيلها من هنا.',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                               color: foreground, fontSize: 12, height: 1.6),
                         ),
                       ),
@@ -455,7 +455,7 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                           padding: const EdgeInsets.all(24),
                           child: Center(child: Text(
                             _activeTab == 0 ? 'لا توجد مواد مفعّلة حالياً' : 'لا توجد مواد ملغى تفعيلها لهذا الصف',
-                            style: TextStyle(color: muted))),
+                            style: TextStyle(fontFamily: 'Cairo', color: muted))),
                         ),
                       ..._visibleSubjects.map((subject) {
                         final id = _subjectValue(subject)!;
@@ -486,14 +486,14 @@ class _OptionalSubjectsScreenState extends State<OptionalSubjectsScreen> {
                             activeColor: Theme.of(context).colorScheme.primary,
                             title: Text(
                               _subjectLabel(subject),
-                              style: TextStyle(
+                              style: TextStyle(fontFamily: 'Cairo', 
                                   color: foreground,
                                   fontWeight: FontWeight.w700),
                             ),
                             subtitle: subtitle.isEmpty
                                 ? null
                                 : Text(subtitle,
-                                    style: TextStyle(
+                                    style: TextStyle(fontFamily: 'Cairo', 
                                         color: muted, fontSize: 11)),
                             secondary: Icon(
                               selected

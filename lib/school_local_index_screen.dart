@@ -30,7 +30,7 @@ class _SchoolLocalIndexScreenState extends State<SchoolLocalIndexScreen> {
           Text('الطلاب: ${entries.where((e) => e.kind == 'طالب').length} | '
               'المعلمون: ${entries.where((e) => e.kind == 'معلم').length} | '
               'الموظفون: ${entries.where((e) => e.kind == 'موظف').length}',
-            style: const TextStyle(fontWeight: FontWeight.bold)),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
           Text('سجلات بلا اسم ظاهر: $missing | سجلات مشتبه بتكرارها: ${_duplicateRows.length}'),
           TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search),
             labelText: 'ابحث بالاسم أو الصف أو الشعبة'),

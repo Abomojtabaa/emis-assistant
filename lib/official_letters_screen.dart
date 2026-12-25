@@ -1175,7 +1175,7 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
       DropdownButtonFormField<String>(value:sections.contains(_section)?_section:null,isExpanded:true,decoration:const InputDecoration(labelText:'الشعبة',border:OutlineInputBorder(),prefixIcon:Icon(Icons.groups_outlined)),items:sections.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(() { _section=v; _syncStudent(); })),
       const SizedBox(height:10),
       DropdownButtonFormField<String>(value:_sectionStudents.any((p)=>p.id==_studentId)?_studentId:null,isExpanded:true,decoration:const InputDecoration(labelText:'اسم الطالب',border:OutlineInputBorder(),prefixIcon:Icon(Icons.person_outline)),items:_sectionStudents.map((p)=>DropdownMenuItem(value:p.id,child:Text(p.name,overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setState(() { _studentId=v; _syncStudent(); })),
-      if(_student!=null)Text('الاسم الرباعي من EMIS: '+_student!.name,style:const TextStyle(fontWeight:FontWeight.w700)),
+      if(_student!=null)Text('الاسم الرباعي من EMIS: '+_student!.name,style:const TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.w700)),
     ]);
   }
 
@@ -1183,7 +1183,7 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
     if(_loadingEmployees)const LinearProgressIndicator(),
     DropdownButtonFormField<String>(value:_employees.any((p)=>p.id==_employeeId)?_employeeId:null,isExpanded:true,decoration:InputDecoration(labelText:_teacher?'اسم المعلم':'اسم الموظف',border:const OutlineInputBorder(),prefixIcon:const Icon(Icons.badge_outlined)),items:_employees.map((p)=>DropdownMenuItem(value:p.id,child:Text(p.name,overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setState(()=>_employeeId=v)),
     TextButton.icon(onPressed:_loadingEmployees?null:_loadEmployees,icon:const Icon(Icons.refresh),label:const Text('إعادة تحميل الأسماء من EMIS')),
-    if(_staff!=null)Text('الاسم الثلاثي من EMIS: '+_staff!.name,style:const TextStyle(fontWeight:FontWeight.w700)),
+    if(_staff!=null)Text('الاسم الثلاثي من EMIS: '+_staff!.name,style:const TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.w700)),
   ]);
 
   @override
@@ -1241,7 +1241,7 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
           DropdownMenuItem(value:8,child:Text('إطار رسمي مزدوج')),
         ],onChanged:(v){if(v!=null)setState(()=>_frameStyle=v);}),
         const SizedBox(height:6),
-        const Text('يظهر الإطار داخل حدود آمنة بعيداً عن الشعار ومحتوى الكتاب.',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700)),
+        const Text('يظهر الإطار داخل حدود آمنة بعيداً عن الشعار ومحتوى الكتاب.',style:TextStyle(fontFamily: 'Cairo', fontSize:12,fontWeight:FontWeight.w700)),
       ]),
       _card('شعار المدرسة',[
         Row(children:[
@@ -1254,7 +1254,7 @@ class _OfficialLettersScreenState extends State<OfficialLettersScreen> {
       _card('البيانات الرسمية من EMIS',[
         ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.school_outlined),title:const Text('اسم المدرسة — يمين PDF'),subtitle:Text(_schoolName.isEmpty?'غير متوفر':_schoolName)),
         ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.person_pin_outlined),title:const Text('اسم المدير — أسفل يسار PDF'),subtitle:Text(_principalName.isEmpty?'جارٍ التحميل أو غير متوفر':_principalName)),
-        if(!_loading&&_principalName.isEmpty)Text('لن يمكن إنشاء الكتاب حتى تتوفر بيانات المدير في EMIS.',style:TextStyle(color:Colors.red.shade700,fontSize:11)),
+        if(!_loading&&_principalName.isEmpty)Text('لن يمكن إنشاء الكتاب حتى تتوفر بيانات المدير في EMIS.',style:TextStyle(fontFamily: 'Cairo', color:Colors.red.shade700,fontSize:11)),
       ]),
       const SizedBox(height:8),
 

@@ -392,7 +392,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                 ),
               ),
               const SizedBox(height: 8),
-              const Text('قرّب الصورة وحركها لمراجعتها قبل الحفظ', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 12), textAlign: TextAlign.center),
+              const Text('قرّب الصورة وحركها لمراجعتها قبل الحفظ', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, color: Colors.grey, fontSize: 12), textAlign: TextAlign.center),
               const SizedBox(height: 12),
               if (!Platform.isWindows)
                 SizedBox(
@@ -430,7 +430,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                       Navigator.pop(dialogContext);
                     },
               style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-              child: const Text('اعتماد', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+              child: const Text('اعتماد', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold, color: Colors.white)),
             ),
           ],
         ),
@@ -781,7 +781,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
           ),
           title: Text(
             'تقرير جلسة تصوير المعلمين',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
@@ -797,12 +797,12 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                   _reportRow('لم يُصوّر بعد', pending.length, const Color(0xFFEF4444)),
                   const Divider(),
                   if (skipped.isNotEmpty) ...[
-                    const Text('المتجاهلون', style: TextStyle(fontWeight: FontWeight.w900)),
-                    ...skipped.map((t) => ListTile(dense: true, title: Text(_teacherName(t), style: TextStyle(fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569))))),
+                    const Text('المتجاهلون', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
+                    ...skipped.map((t) => ListTile(dense: true, title: Text(_teacherName(t), style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569))))),
                   ],
                   if (pending.isNotEmpty) ...[
-                    const Text('المتبقون', style: TextStyle(fontWeight: FontWeight.w900)),
-                    ...pending.map((t) => ListTile(dense: true, title: Text(_teacherName(t), style: TextStyle(fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569))))),
+                    const Text('المتبقون', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
+                    ...pending.map((t) => ListTile(dense: true, title: Text(_teacherName(t), style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569))))),
                   ],
                 ],
               ),
@@ -813,7 +813,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
               onPressed: () => Navigator.pop(dialogContext),
               child: Text(
                 'إغلاق',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                   fontWeight: FontWeight.bold,
                 ),
@@ -828,17 +828,17 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
   Widget _reportRow(String title, int count, Color color) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(backgroundColor: color.withOpacity(0.12), child: Text('$count', style: TextStyle(color: color, fontWeight: FontWeight.w900))),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+      leading: CircleAvatar(backgroundColor: color.withOpacity(0.12), child: Text('$count', style: TextStyle(fontFamily: 'Cairo', color: color, fontWeight: FontWeight.w900))),
+      title: Text(title, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800)),
     );
   }
 
   Widget _counter(String title, String value, Color color) {
     return Column(
       children: [
-        Text(value, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: color)),
+        Text(value, style: TextStyle(fontFamily: 'Cairo', fontSize: 21, fontWeight: FontWeight.w900, color: color)),
         const SizedBox(height: 3),
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.grey, fontSize: 11.5)),
+        Text(title, style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, color: Colors.grey, fontSize: 11.5)),
       ],
     );
   }
@@ -916,7 +916,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                   children: [
                     Text(
                       'أدوات ذكية متقدمة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : purpleNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -925,7 +925,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                     const SizedBox(height: 2),
                     Text(
                       'إضافة صور المعلمين جماعيًا',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -934,7 +934,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                     const SizedBox(height: 4),
                     Text(
                       'التقاط صور الهيئة التدريسية ومعالجة الخلفية ورفعها مباشرة إلى EMIS',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -1058,7 +1058,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                     onPressed: _showReport,
                                     style: TextButton.styleFrom(foregroundColor: purpleNeon),
                                     icon: const Icon(Icons.assessment_outlined, size: 18),
-                                    label: const Text('تقرير التصوير', style: TextStyle(fontWeight: FontWeight.w900)),
+                                    label: const Text('تقرير التصوير', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
                                   ),
                                 ),
                               ),
@@ -1068,7 +1068,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                       if (_scanBusy)
                         Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
                           child:Column(children:[
-                            Text('فحص الصور: $_scanDone / ${_allTeachersRaw.length}',style:const TextStyle(fontWeight:FontWeight.w900)),
+                            Text('فحص الصور: $_scanDone / ${_allTeachersRaw.length}',style:const TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.w900)),
                             LinearProgressIndicator(value:_allTeachersRaw.isEmpty?null:_scanDone/_allTeachersRaw.length),
                           ])),
                       if (_restoringSession)
@@ -1106,7 +1106,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                   padding: const EdgeInsets.all(24),
                                   child: Text(
                                     _scanBusy ? 'جارٍ التحقق من الصور...' : !_scanReady ? 'ابدأ فحص الصور واختر طريقة المتابعة.' : _teachers.isEmpty ? 'لا توجد سجلات ضمن النطاق المختار' : 'اكتملت جلسة التصوير',
-                                    style: TextStyle(color: text, fontSize: 17, fontWeight: FontWeight.w900),
+                                    style: TextStyle(fontFamily: 'Cairo', color: text, fontSize: 17, fontWeight: FontWeight.w900),
                                   ),
                                 ),
                               )
@@ -1144,7 +1144,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                       children: [
                                         Text(
                                           'المعلم ${_currentIndex + 1} من ${_teachers.length}',
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                                             fontWeight: FontWeight.w900,
                                             fontSize: 12.5,
@@ -1154,7 +1154,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                         Text(
                                           _teacherName(teacher),
                                           textAlign: TextAlign.center,
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             color: text,
                                             fontSize: 20,
                                             fontWeight: FontWeight.w900,
@@ -1194,7 +1194,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                                 icon: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 20),
                                                 label: const Text(
                                                   'التقاط الصورة',
-                                                  style: TextStyle(
+                                                  style: TextStyle(fontFamily: 'Cairo', 
                                                     color: Colors.white,
                                                     fontSize: 15,
                                                     fontWeight: FontWeight.w900,
@@ -1217,7 +1217,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                                 icon: const Icon(Icons.photo_library_outlined, size: 20),
                                                 label: const Text(
                                                   'من الجهاز',
-                                                  style: TextStyle(
+                                                  style: TextStyle(fontFamily: 'Cairo', 
                                                     fontSize: 15,
                                                     fontWeight: FontWeight.w900,
                                                   ),
@@ -1247,7 +1247,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                                     : const Icon(Icons.auto_fix_high_rounded, color: Colors.white, size: 20),
                                                 label: Text(
                                                   _processing ? 'جاري إزالة الخلفية...' : (_backgroundRemovedForCurrentImage ? 'تمت إزالة الخلفية' : 'إزالة الخلفية'),
-                                                  style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 15),
+                                                  style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: Colors.white, fontSize: 15),
                                                 ),
                                                 style: FilledButton.styleFrom(
                                                   backgroundColor: purpleNeon,
@@ -1260,7 +1260,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                           OutlinedButton.icon(
                                             onPressed: _showPreview,
                                             icon: const Icon(Icons.zoom_in_rounded, size: 18),
-                                            label: const Text('معاينة الصورة', style: TextStyle(fontWeight: FontWeight.w900)),
+                                            label: const Text('معاينة الصورة', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900)),
                                             style: OutlinedButton.styleFrom(
                                               foregroundColor: text,
                                               minimumSize: const Size.fromHeight(46),
@@ -1275,7 +1275,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                           icon: const Icon(Icons.skip_next_rounded, color: Color(0xFFEF4444), size: 20),
                                           label: const Text(
                                             'تجاهل المعلم (غائب)',
-                                            style: TextStyle(color: Color(0xFFEF4444), fontSize: 15, fontWeight: FontWeight.w900),
+                                            style: TextStyle(fontFamily: 'Cairo', color: Color(0xFFEF4444), fontSize: 15, fontWeight: FontWeight.w900),
                                           ),
                                           style: OutlinedButton.styleFrom(
                                             minimumSize: const Size.fromHeight(48),
@@ -1287,7 +1287,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                         OutlinedButton.icon(
                                           onPressed: _currentIndex <= 0 || _saving ? null : _previousTeacher,
                                           icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                                          label: const Text('الرجوع إلى المعلم السابق', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900)),
+                                          label: const Text('الرجوع إلى المعلم السابق', style: TextStyle(fontFamily: 'Cairo', fontSize: 14.5, fontWeight: FontWeight.w900)),
                                           style: OutlinedButton.styleFrom(
                                             foregroundColor: text,
                                             minimumSize: const Size.fromHeight(48),
@@ -1305,7 +1305,7 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
                                               icon: _saving ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
                                               label: Text(
                                                 _saving ? 'جارٍ الحفظ...' : (_currentIndex == _teachers.length - 1 ? 'حفظ المعلم وإنهاء' : 'حفظ المعلم والانتقال للتالي'),
-                                                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900),
+                                                style: const TextStyle(fontFamily: 'Cairo', color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900),
                                               ),
                                               style: FilledButton.styleFrom(
                                                 backgroundColor: emeraldNeon,

@@ -538,7 +538,7 @@ class _GuestGroupPhotosScreenState extends State<GuestGroupPhotosScreen> {
           const SizedBox(height: 10),
           const Text(
             'حدد شخصاً واحداً أو مجموعة أشخاص لالتقاط صورة واحدة وإسنادها إليهم، أو استيراد صور متعددة بالترتيب نفسه.',
-            style: TextStyle(fontWeight: FontWeight.w700),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           _personList(),
@@ -558,7 +558,7 @@ class _GuestGroupPhotosScreenState extends State<GuestGroupPhotosScreen> {
             ),
             const Text(
               'المعالجة تقديرية وتعتمد على ألوان حواف الصورة؛ افحص النتيجة لأن الخلفيات المتشابهة مع الملابس قد تتأثر.',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 11, fontWeight: FontWeight.w700),
             ),
           ],
           const SizedBox(height: 12),

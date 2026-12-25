@@ -499,7 +499,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                     children: [
                       Text(
                         'التنقل الصوتي بين الحقول',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           fontWeight: FontWeight.w900,
                           fontSize: 15,
                           color: textColor,
@@ -510,7 +510,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                         _employeeVoiceField != null
                             ? 'الحقل النشط: ${labels[_employeeVoiceField!] ?? _employeeVoiceField!}'
                             : 'عند التفعيل تظهر أسهم التنقل الصوتي بجوار الحقول.',
-                        style: TextStyle(
+                        style: TextStyle(fontFamily: 'Cairo', 
                           color: _employeeVoiceField != null
                               ? emeraldNeon
                               : mutedColor,
@@ -1258,7 +1258,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
           SnackBar(
             content: Text(
               'تعذر اختيار الصورة: $e',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             backgroundColor: const Color(0xFFEF4444),
             behavior: SnackBarBehavior.floating,
@@ -1297,7 +1297,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                 title: Text(
                   'معاينة صورة الموظف',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontWeight: FontWeight.w900,
                     color: isDark ? Colors.white : const Color(0xFF0F172A),
                   ),
@@ -1368,7 +1368,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                             ),
                             label: const Text(
                               'حذف الخلفية بالذكاء الاصطناعي',
-                              style: TextStyle(
+                              style: TextStyle(fontFamily: 'Cairo', 
                                 color: Colors.black87,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -1398,7 +1398,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                           },
                     child: Text(
                       'إلغاء',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -1433,7 +1433,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                     ),
                     child: const Text(
                       'اعتماد الصورة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
@@ -1516,11 +1516,11 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      hintStyle: TextStyle(
+      hintStyle: TextStyle(fontFamily: 'Cairo', 
         color: isDark ? Colors.white38 : Colors.black38,
         fontSize: 12,
       ),
-      labelStyle: TextStyle(
+      labelStyle: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.bold,
         fontSize: 12.5,
         color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
@@ -1590,7 +1590,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
             ? ExcludeFocus(child: _employeeVoiceMic(fieldId, accentColor))
             : null,
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -1600,7 +1600,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -1615,7 +1615,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
               child: Text(
                 _text(x),
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -1743,7 +1743,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
           ),
         ),
       ),
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -1823,7 +1823,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
       isExpanded: true,
       dropdownColor: isDark ? const Color(0xFF181D32) : Colors.white,
       iconEnabledColor: accentColor,
-      style: TextStyle(
+      style: TextStyle(fontFamily: 'Cairo', 
         fontWeight: FontWeight.w800,
         fontSize: 13.5,
         color: textColor,
@@ -1838,7 +1838,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
             (x) => Text(
               _text(x),
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: textColor,
@@ -1854,7 +1854,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                 _text(x),
                 maxLines: key == 'employmentType' ? 3 : 1,
                 overflow: key == 'employmentType' ? TextOverflow.visible : TextOverflow.ellipsis,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
                   color: textColor,
@@ -1986,7 +1986,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                 child: Text(
                   title,
                   textAlign: TextAlign.right,
-                  style: TextStyle(
+                  style: TextStyle(fontFamily: 'Cairo', 
                     fontSize: 16.5,
                     fontWeight: FontWeight.w900,
                     color: textColor,
@@ -2186,7 +2186,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
         SnackBar(
           content: const Text(
             'يرجى إكمال جميع الحقول المطلوبة المعلّمة بـ (*)',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: const Color(0xFFF97316),
           behavior: SnackBarBehavior.floating,
@@ -2401,7 +2401,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
         SnackBar(
           content: const Text(
             'تمت إضافة الموظف بنجاح!',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: const Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
@@ -2441,7 +2441,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
               '$e',
               maxLines: 5,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.bold),
+              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
             ),
             backgroundColor: const Color(0xFFEF4444),
             behavior: SnackBarBehavior.floating,
@@ -2664,7 +2664,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                                 _liveStatus,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: isDark
                                       ? const Color(0xFF6EE7B7)
                                       : const Color(0xFF047857),
@@ -2678,7 +2678,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                         const SizedBox(height: 3),
                         Text(
                           'إضافة موظف / مدرس جديد',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color:
                                 isDark ? Colors.white : const Color(0xFF0F172A),
                             fontSize: 18.5,
@@ -2688,7 +2688,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                         const SizedBox(height: 3),
                         Text(
                           'جميع الحقول والقوائم مطابقة لنظام EMIS الرسمي',
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             color: isDark
                                 ? const Color(0xFF94A3B8)
                                 : const Color(0xFF64748B),
@@ -2964,7 +2964,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
               (_pickedImage != null || _nfcPortrait != null)
                   ? 'تم تجهيز صورة الموظف بنجاح'
                   : 'الصورة الرسمية للموظف (اختياري)',
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: textColor,
                 fontWeight: FontWeight.w900,
                 fontSize: 14.5,
@@ -2974,7 +2974,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
             Text(
               'التقط صورة بالكاميرا أو اختر من المعرض مع دعم إزالة الخلفية الذكية',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: TextStyle(fontFamily: 'Cairo', 
                 color: mutedColor,
                 fontWeight: FontWeight.w600,
                 fontSize: 11.5,
@@ -3060,7 +3060,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
               const SizedBox(width: 10),
               Text(
                 saving ? 'جاري حفظ بيانات الموظف...' : 'حفظ الموظف في EMIS',
-                style: const TextStyle(
+                style: const TextStyle(fontFamily: 'Cairo', 
                   color: Colors.white,
                   fontWeight: FontWeight.w900,
                   fontSize: 17,
@@ -3087,7 +3087,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+          textStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 15),
         ),
       ),
     );
@@ -3184,7 +3184,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                               const SizedBox(height: 16),
                               Text(
                                 'جاري تحميل بيانات وخيارات الكادر...',
-                                style: TextStyle(
+                                style: TextStyle(fontFamily: 'Cairo', 
                                   color: textColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 15,
@@ -3470,7 +3470,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
                                             const SizedBox(width: 8),
                                             Text(
                                               'الحالة الوظيفية',
-                                              style: TextStyle(
+                                              style: TextStyle(fontFamily: 'Cairo', 
                                                 color: textColor,
                                                 fontWeight: FontWeight.w900,
                                                 fontSize: 14.5,
@@ -3828,7 +3828,7 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen>
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFFB91C1C),
                 ),

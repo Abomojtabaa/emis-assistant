@@ -125,14 +125,14 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
           ),
           title: Text(
             'تفعيل الطالب',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? Colors.white : const Color(0xFF0F172A),
               fontWeight: FontWeight.w900,
             ),
           ),
           content: Text(
             'هل تريد تفعيل الطالب ${name(student)}؟',
-            style: TextStyle(
+            style: TextStyle(fontFamily: 'Cairo', 
               color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
               height: 1.45,
             ),
@@ -142,7 +142,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(
                 'إلغاء',
-                style: TextStyle(
+                style: TextStyle(fontFamily: 'Cairo', 
                   color: isDark
                       ? const Color(0xFF94A3B8)
                       : const Color(0xFF64748B),
@@ -160,7 +160,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
                 'تفعيل',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -187,7 +187,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
         const SnackBar(
           content: Text(
             'تم تفعيل الطالب بنجاح',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
@@ -199,7 +199,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
         SnackBar(
           content: Text(
             'فشل تفعيل الطالب: $e',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
           ),
           backgroundColor: const Color(0xFFEF4444),
           behavior: SnackBarBehavior.floating,
@@ -317,7 +317,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                   children: [
                     Text(
                       'إدارة شؤون الطلاب',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? goldNeon : redNeon,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -326,7 +326,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                     const SizedBox(height: 2),
                     Text(
                       'الطلبة غير المفعلين',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark ? Colors.white : const Color(0xFF0F172A),
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
@@ -335,7 +335,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                     const SizedBox(height: 4),
                     Text(
                       'عرض وتفعيل الحسابات المتوقفة للطلاب في المدرسة',
-                      style: TextStyle(
+                      style: TextStyle(fontFamily: 'Cairo', 
                         color: isDark
                             ? const Color(0xFF94A3B8)
                             : const Color(0xFF64748B),
@@ -460,14 +460,14 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                         // حقل البحث المتوهج
                         TextField(
                           onChanged: (v) => setState(() => q = v),
-                          style: TextStyle(
+                          style: TextStyle(fontFamily: 'Cairo', 
                             fontWeight: FontWeight.w800,
                             color: textColor,
                             fontSize: 13.5,
                           ),
                           decoration: InputDecoration(
                             labelText: 'بحث باسم الطالب أو الرقم',
-                            labelStyle: TextStyle(
+                            labelStyle: TextStyle(fontFamily: 'Cairo', 
                               fontWeight: FontWeight.bold,
                               fontSize: 12.5,
                               color: isDark
@@ -532,7 +532,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                             ),
                             child: Text(
                               error!,
-                              style: const TextStyle(
+                              style: const TextStyle(fontFamily: 'Cairo', 
                                 color: redNeon,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -553,7 +553,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                                     ? Center(
                                         child: Text(
                                           'لا يوجد طلبة غير مفعلين',
-                                          style: TextStyle(
+                                          style: TextStyle(fontFamily: 'Cairo', 
                                             fontWeight: FontWeight.w900,
                                             color: mutedColor,
                                             fontSize: 16,
@@ -698,7 +698,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                                               ),
                                               title: Text(
                                                 name(student),
-                                                style: TextStyle(
+                                                style: TextStyle(fontFamily: 'Cairo', 
                                                   color: textColor,
                                                   fontWeight: FontWeight.w900,
                                                   fontSize: 15,
@@ -706,7 +706,7 @@ class _DeactivatedStudentsScreenState extends State<DeactivatedStudentsScreen>
                                               ),
                                               subtitle: Text(
                                                 'رقم الطالب: ${student['id'] ?? ''}',
-                                                style: TextStyle(
+                                                style: TextStyle(fontFamily: 'Cairo', 
                                                   color: mutedColor,
                                                   fontWeight: FontWeight.w700,
                                                   fontSize: 12,
