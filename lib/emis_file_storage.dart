@@ -5,8 +5,6 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
-import 'emis_http.dart' as http;
 
 /// Stores generated EMIS documents in persistent, app-owned device storage.
 /// On Android this uses the app-specific external files directory, so no
@@ -58,7 +56,7 @@ class EmisFileStorage {
         (bytes[0] == 0x74 && bytes[1] == 0x72 && bytes[2] == 0x75 && bytes[3] == 0x65);
   }
 
-  /// One public font request/cache for PDF generators, with no EMIS token.
+  /// Bundled Cairo font for offline PDF generation.
   static Future<Uint8List> arabicPdfFontBytes() async {
     final active = _fontLoad;
     if (active != null) return active;
@@ -69,23 +67,10 @@ class EmisFileStorage {
   }
 
   static Future<Uint8List> _loadArabicPdfFont() async {
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/Cairo-EMIS.ttf');
-    if (await file.exists()) {
-      final cached = await file.readAsBytes();
-      if (validArabicFontBytes(cached)) return cached;
-    }
-    final client = http.sessionClient(timeout: const Duration(seconds: 30));
-    try {
-      final response = await client.get(Uri.parse(
-        'https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf',
-      ));
-      if (response.statusCode != 200 || !validArabicFontBytes(response.bodyBytes)) {
-        throw StateError('تعذر تحميل خط العربية اللازم لإنشاء PDF.');
-      }
-      await writeGeneratedFile(file, response.bodyBytes);
-      return response.bodyBytes;
-    } finally { client.close(); }
+    final data = await rootBundle.load('assets/fonts/Cairo-700.ttf');
+    final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    if (!validArabicFontBytes(bytes)) throw StateError('Invalid bundled Cairo font');
+    return bytes;
   }
 
   /// Keep the duplicate suffix before the extension, including names already

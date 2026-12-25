@@ -53,6 +53,7 @@ void main() {
   test('interior typography is bold with readable secondary contrast', () {
     for (final brightness in Brightness.values) {
       final theme = EmisDesign.theme(brightness);
+      expect(theme.textTheme.bodyMedium?.fontFamily, 'Cairo');
       expect(theme.textTheme.bodyMedium?.fontWeight, FontWeight.w700);
       expect(theme.textTheme.titleMedium?.fontWeight, FontWeight.w800);
       expect(theme.textTheme.bodySmall?.fontWeight, FontWeight.w700);

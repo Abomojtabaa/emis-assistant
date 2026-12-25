@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// القالب الثاني لشهادة الشكر والتقدير (كحلي وذهبي).
 class AppreciationCertificateCard extends StatelessWidget {
@@ -30,7 +29,7 @@ class AppreciationCertificateCard extends StatelessWidget {
   static const bgSoftWhite = Color(0xFFF8FBFF);
 
   TextStyle _style({Color color = Colors.black87, double size = 13, FontWeight weight = FontWeight.w600}) =>
-      GoogleFonts.cairo(color: color, fontSize: size, fontWeight: weight);
+      TextStyle(fontFamily: 'Cairo', color: color, fontSize: size, fontWeight: weight);
 
   @override
   Widget build(BuildContext context) {

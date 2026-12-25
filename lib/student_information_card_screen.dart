@@ -557,8 +557,8 @@ class _StudentInformationCardScreenState
   Future<Uint8List> _buildPdf(List<Map<String, dynamic>> students) async {
     await _enrichStudents(students);
     // Cairo has a heavier, modern Arabic sans-serif appearance closer to the supplied design.
-    final regular = await PdfGoogleFonts.cairoRegular();
-    final bold = await PdfGoogleFonts.cairoBold();
+    final regular = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-400.ttf'));
+    final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-700.ttf'));
     final photos = <String, Uint8List?>{};
 
     if (_fields['photo'] == true) {

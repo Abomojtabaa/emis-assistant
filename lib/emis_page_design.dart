@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'app_core.dart';
 
@@ -47,11 +46,11 @@ class EmisDesign {
     final base = ThemeData(brightness: brightness, useMaterial3: true).textTheme;
     TextStyle bold(TextStyle? style, double size, FontWeight weight, {bool secondary = false}) =>
         (style ?? const TextStyle()).copyWith(
-          fontSize: size, fontWeight: weight,
+          fontFamily: 'Cairo', fontSize: size, fontWeight: weight,
           color: secondary ? muted(dark) : foreground(dark),
           letterSpacing: 0, height: 1.35,
         );
-    return GoogleFonts.cairoTextTheme(base.copyWith(
+    return base.copyWith(
       displayLarge: bold(base.displayLarge, 48, FontWeight.w900),
       displayMedium: bold(base.displayMedium, 40, FontWeight.w900),
       displaySmall: bold(base.displaySmall, 32, FontWeight.w900),
@@ -67,7 +66,7 @@ class EmisDesign {
       labelLarge: bold(base.labelLarge, 14, FontWeight.w800),
       labelMedium: bold(base.labelMedium, 13, FontWeight.w700),
       labelSmall: bold(base.labelSmall, 12, FontWeight.w700, secondary: true),
-    ));
+    );
   }
 
   static LinearGradient headerGradient(bool dark) => LinearGradient(
@@ -102,6 +101,7 @@ class EmisDesign {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Cairo',
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: background(dark),
@@ -139,7 +139,7 @@ class EmisDesign {
         style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           minimumSize: const Size(0, 46),
-          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: TextStyle(fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w800),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -147,7 +147,7 @@ class EmisDesign {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           side: BorderSide(color: border),
           minimumSize: const Size(0, 44),
-          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: TextStyle(fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w800),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -173,7 +173,7 @@ class EmisDesign {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.w800, fontSize: 14),
+          textStyle: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 14),
         ),
       ),
       chipTheme: ChipThemeData(

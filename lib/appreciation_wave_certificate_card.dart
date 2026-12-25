@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// القالب الثالث: تصميم الموجات الزرقاء والأبيض، مع شعار المدرسة بدلاً من الشارة.
 class AppreciationWaveCertificateCard extends StatelessWidget {
@@ -27,7 +26,7 @@ class AppreciationWaveCertificateCard extends StatelessWidget {
   static const Color ink = Color(0xFF111111);
 
   TextStyle _arabic(double size, {FontWeight weight = FontWeight.w600, Color color = ink}) =>
-      GoogleFonts.cairo(fontSize: size, fontWeight: weight, color: color);
+      TextStyle(fontFamily: 'Cairo', fontSize: size, fontWeight: weight, color: color);
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +82,7 @@ class AppreciationWaveCertificateCard extends StatelessWidget {
                       const SizedBox(height: 1),
                       Text('Certification of Appreciation', textAlign: TextAlign.center,
                         textDirection: TextDirection.ltr,
-                        style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w500, color: ink)),
+                        style: TextStyle(fontFamily: 'Cairo', fontSize: 16, fontWeight: FontWeight.w500, color: ink)),
                       const SizedBox(height: 12),
                       SizedBox(
                         height: 22,
@@ -141,7 +140,7 @@ class AppreciationWaveCertificateCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(date, style: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF27364D))),
+                      Text(date, style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF27364D))),
                       SizedBox(
                         height: 54,
                         child: signature == null

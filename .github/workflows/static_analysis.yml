@@ -48,7 +48,9 @@ jobs:
           dart --version
 
       - name: Resolve dependencies using committed lockfile
-        run: flutter pub get --enforce-lockfile
+        run: |
+          if [ -f scripts/prepare_cairo_fonts.py ]; then python3 scripts/prepare_cairo_fonts.py; fi
+          flutter pub get --enforce-lockfile
 
       - name: Format Dart source before analysis
         run: dart format lib test
