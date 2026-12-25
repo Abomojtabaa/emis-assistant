@@ -9,7 +9,22 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "fonts"
 OUT.mkdir(parents=True, exist_ok=True)
 BASE = "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/cairo/"
-subprocess.check_call([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "fonttools==4.55.3"])
+# Install into an isolated directory and explicitly expose it to this process.
+# pip's user site may not be on sys.path until the next interpreter startup.
+import importlib
+if "--prepared" not in sys.argv:
+  with tempfile.TemporaryDirectory(prefix="emis-fonttools-") as deps:
+    subprocess.check_call([sys.executable, "-m", "pip", "install",
+                           "--disable-pip-version-check", "--target", deps,
+                           "fonttools==4.55.3"])
+    sys.path.insert(0, deps)
+    importlib.invalidate_caches()
+    # Keep the dependency directory alive for all lazy imports in fontTools.
+    subprocess.check_call([sys.executable, __file__, "--prepared"], env={
+        **__import__("os").environ,
+        "PYTHONPATH": deps + __import__("os").pathsep + __import__("os").environ.get("PYTHONPATH", ""),
+    })
+    sys.exit(0)
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
