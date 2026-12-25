@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Stores generated EMIS documents in persistent, app-owned device storage.
 /// On Android this uses the app-specific external files directory, so no
