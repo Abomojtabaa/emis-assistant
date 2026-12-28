@@ -49,9 +49,9 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
   );
   Widget heading(String title) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Text(title,style: const TextStyle(fontWeight:FontWeight.w800,fontSize:16)));
+    child: Text(title,style: const TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.w800,fontSize:16)));
   @override
-  Widget didUpdateWidget(covariant NotebookNativePanel oldWidget) {
+  void didUpdateWidget(covariant NotebookNativePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.data['scope'] != data['scope']) { limit = 40; query = ''; }
   }
@@ -62,7 +62,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
     return panel([
       heading(busy ? 'العملية جارية' : batch ? 'دفعة قابلة للاستئناف' : 'آخر نتيجة'),
       if (text(data['current']).isNotEmpty)
-        Text(text(data['current']),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
+        Text(text(data['current']),style:const TextStyle(fontFamily: 'Cairo', fontSize:18,fontWeight:FontWeight.w800)),
       const SizedBox(height:8),
       LinearProgressIndicator(value: max > 0 ? (done/max).clamp(0.0,1.0).toDouble() : null),
       const SizedBox(height:6),
@@ -149,7 +149,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
         child: Column(children:[
           CheckboxListTile(
             value:r['selected']==true,
-            title:Text(text(r['name']),style:const TextStyle(fontWeight:FontWeight.w700)),
+            title:Text(text(r['name']),style:const TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.w700)),
             subtitle:Text('التولد: '+text(r['year'])+' | شعبة المصدر: '+text(r['section'])+' | المطلوبة: '+text(r['target'])+'\n'+text(r['status'])),
             onChanged:!ready||locked||r['resolved']==true?null:(v)=>widget.onCommand({'action':'row','id':r['id'],'field':'selected','value':v??false}),
           ),
@@ -181,7 +181,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
           Row(children:[
             const Icon(Icons.verified_user_outlined),
             const SizedBox(width:8),
-            Expanded(child:Text(widget.school,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16))),
+            Expanded(child:Text(widget.school,style:const TextStyle(fontFamily: 'Cairo', fontWeight:FontWeight.w800,fontSize:16))),
           ]),
           const Text('جلسة الدفتر متصلة — واجهة التطبيق'),
           Text(widget.schoolConfirmed?'تم تأكيد الحساب بواسطة المستخدم.':'اسم المدرسة من EMIS. قبل الحفظ افتح الموقع الرسمي وتحقق من الحساب، ثم اضغط رمز تأكيد المدرسة في شريط العنوان.'),
