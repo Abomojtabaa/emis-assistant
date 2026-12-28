@@ -675,7 +675,11 @@ class _DashboardScreenState extends State<DashboardScreen>
                                         effectType: _IconEffectType.orbitalSwirl,
                                         onTap: () => Navigator.push(context,
                                           MaterialPageRoute<void>(
-                                            builder: (_) => const NotebookScreen(),
+                                            builder: (_) => NotebookScreen(
+                                              token: widget.token,
+                                              schoolId: widget.schoolId,
+                                              schoolName: widget.schoolName,
+                                            ),
                                           ),
                                         ),
                                       ),

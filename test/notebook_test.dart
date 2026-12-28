@@ -16,4 +16,20 @@ void main() {
       expect(NotebookPage.allows(url), isFalse);
     }
   });
+  test('Only supported notebook stages match the live catalog', () {
+    expect(NotebookScreen.gradeOf('الصف الثالث المتوسط'), 3);
+    expect(NotebookScreen.gradeOf('السادس الإعدادي العلمي'), 6);
+    expect(NotebookScreen.gradeOf('السادس الابتدائي'), 0);
+    expect(NotebookScreen.gradeOf('السادس الأدبي'), 0);
+    expect(NotebookScreen.gradeOf('الثاني متوسط'), 0);
+  });
+
+  test('Only registration fields leave the app, with birth year only', () {
+    expect(NotebookScreen.studentRow({
+      'name': ' أ ', 'fatherName': 'ب', 'grandFatherName': 'ج',
+      'fathersGrandFatherName': 'د', 'motherName': 'هـ',
+      'mothersFatherName': 'و', 'dateOfBirth': '2010-01-02',
+      '_classRoomName': 'ز', 'id': 123, 'address': 'private',
+    }, 3), ['أ', 'ب', 'ج', 'د', 'هـ', 'و', '2010', 'الثالث متوسط', 'ز']);
+  });
 }

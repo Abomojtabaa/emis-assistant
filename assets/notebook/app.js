@@ -1,10 +1,7 @@
 (()=>{'use strict';
-const EMIS=location.hostname==='emis.moedu.gov.iq', NOTE=location.hostname==='edustd.ur.gov.iq';
-if(!EMIS&&!NOTE)return;if(NOTE&&!/^\/studentssch\/?$/i.test(location.pathname))return;
+if(location.origin!=='https://edustd.ur.gov.iq'||!/^\/studentssch\/?$/.test(location.pathname))return;
 const previous=document.getElementById('emis-bridge-host');
 if(previous){previous.shadowRoot.getElementById('launch').click();return;}
-const H=['اسم الطالب','اسم الأب','اسم الجد','اسم جد الأب','اسم الأم','اسم أب الأم','سنة التولد','الصف','الشعبة'];
-const F=['name','fatherName','grandFatherName','fathersGrandFatherName','motherName','mothersFatherName'];
 const S={sex:'SexId',branch:'AccId',year:'Birth',nation:'NationalityId',eligible:'CancelReasonId',religion:'ReligionId',lang:'StdLangId',vision:'BlindId',fail:'FailerId',section:'SectionId'};
 const str=v=>String(v??'').trim(), digits=s=>str(s).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
 const norm=s=>digits(s).normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670\u200e\u200f]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
@@ -12,31 +9,19 @@ const stage=s=>{let n=norm(s);return /^(الثالث|3)(\s|$)/.test(n)&&!n.inclu
 const section=s=>norm(s).replace(/^شعب[ةه]\s*/,'').replace(/^\s*[(:-]\s*|\s*[)]\s*$/g,'').replace(/ه‍/g,'ه').trim();
 const isAffiliated=r=>affiliated.has(key(r));
 const notebookSection=r=>isAffiliated(r)?'ض':r[8];
-const year=s=>{let m=digits(s).match(/^([12]\d{3})(?:$|[-/T])/);return m?m[1]:'';};
 const cmp=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
 const full=r=>r.slice(0,4).join(' '), mother=r=>r.slice(4,6).join(' '), key=r=>[norm(full(r)),norm(mother(r)),r[6],stage(r[7])].join('|');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null;
 function validate(r,allowMissingSection=false){if(r.length<9||r.slice(0,6).some(v=>!str(v)))return 'اسم ناقص';if(!/^\d{4}$/.test(r[6]))return 'سنة تولد غير صالحة';if(!stage(r[7]))return 'صف غير مدعوم';if(!allowMissingSection&&!section(r[8]))return 'شعبة مفقودة';return '';}
 const host=document.createElement('div');host.id='emis-bridge-host';host.style.cssText='position:fixed;z-index:2147483647;bottom:18px;left:18px;direction:rtl;';document.documentElement.append(host);const root=host.attachShadow({mode:'open'});
-root.innerHTML=`<style>:host{font-family:Arial,sans-serif;color:#183744}*{box-sizing:border-box}button,input{font:inherit}button{border:0;border-radius:8px;padding:10px 14px;background:#176c69;color:white;cursor:pointer;font-weight:bold}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{background:#e8eff1;color:#173b4b}button.stop{background:#a63e35}#panel{background:#fff;border:1px solid #b8cbd0;border-radius:14px;box-shadow:0 10px 40px #0003;width:min(760px,calc(100vw - 36px));max-height:86vh;overflow:auto;padding:16px;font-size:14px}#panel[hidden]{display:none}header{display:flex;justify-content:space-between;align-items:center;gap:8px}h2{margin:0;font-size:19px}p{line-height:1.6;margin:10px 0}.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.log{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f6f7;border-radius:8px;padding:10px;max-height:125px;overflow:auto;line-height:1.6}.table{max-height:270px;overflow:auto;border:1px solid #dbe5e7;border-radius:7px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px;border-bottom:1px solid #e5ecee;text-align:right}th{background:#e7f0f1;position:sticky;top:0}input[type=search]{padding:8px;border:1px solid #bacbd0;border-radius:7px}input[type=number]{padding:8px;width:110px}#launch{box-shadow:0 3px 12px #0003}progress{width:100%;height:12px}small{color:#526a72}.warn{color:#9c322b;font-weight:bold}</style><button id="launch">${EMIS?'تصدير طلاب EMIS':'استيراد طلاب Excel'}</button><section id="panel" hidden><header><h2>${EMIS?'جسر EMIS | تصدير الطلاب — 1.4.0':'جسر الدفتر الإلكتروني | تسجيل الطلاب'}</h2><button id="hide" class="secondary">طي</button></header><p>تعمل الإضافة محلياً ضمن جلسة حسابك. لا تُرسل الملفات إلى خدمات خارجية.</p>${EMIS?`<div class="bar"><label>معرف المدرسة <input id="school" type="number" min="1"></label><button id="export">استيراد الثالث والسادس وتصدير Excel</button></div><small>يفحص الصفوف والشعب من تفاصيل الطلاب، ولا يعدّل أي سجل في EMIS.</small>`:`<div class="bar"><span>اختر ملف Excel من الشريط العلوي</span><input id="file" type="file" hidden><input id="search" type="search" placeholder="البحث بالاسم أو الشعبة"></div><p id="info">اختر ملفاً واحداً للثالث أو السادس.</p><div class="bar"><button id="all" class="secondary">تحديد الكل</button><button id="none" class="secondary">إلغاء التحديد</button><button id="affAll" class="secondary">الكل انتساب</button><button id="affNone" class="secondary">الكل غير منتسب</button><button id="scan" class="secondary" disabled>فحص المسجلين سابقاً</button><button id="run" disabled>إضافة الطلاب المختارين</button><button id="resetBatch" class="secondary" hidden>إنهاء الدفعة الحالية</button></div><div class="table"><table><thead><tr><th>اختيار</th><th>اسم الطالب</th><th>التولد</th><th>شعبة EMIS</th><th>انتساب</th><th>شعبة الدفتر</th><th>الحالة</th></tr></thead><tbody id="rows"></tbody></table></div><p class="warn">الانتساب اختياري للصفين. المنتسب: الشعبة النهائية «ض». غير المنتسب: شعبة Excel الأصلية. افتراضياً جميع الطلاب غير منتسبين؛ حدد الانتساب قبل البدء. عند غياب الشعبة يمكن تسجيل الطالب منتسباً فقط؛ اختر الانتساب ثم تحديد الكل.</p>`}<div class="bar"><button id="stop" class="stop" disabled>إيقاف مؤقت</button></div><progress id="progress" value="0" max="1"></progress><div id="log" class="log" role="status">جاهز.</div></section>`;
+root.innerHTML=`<style>:host{font-family:Arial,sans-serif;color:#183744}*{box-sizing:border-box}button,input{font:inherit}button{border:0;border-radius:8px;padding:10px 14px;background:#176c69;color:white;cursor:pointer;font-weight:bold}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{background:#e8eff1;color:#173b4b}button.stop{background:#a63e35}#panel{background:#fff;border:1px solid #b8cbd0;border-radius:14px;box-shadow:0 10px 40px #0003;width:min(760px,calc(100vw - 36px));max-height:86vh;overflow:auto;padding:16px;font-size:14px}#panel[hidden]{display:none}header{display:flex;justify-content:space-between;align-items:center;gap:8px}h2{margin:0;font-size:19px}p{line-height:1.6;margin:10px 0}.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.log{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f6f7;border-radius:8px;padding:10px;max-height:125px;overflow:auto;line-height:1.6}.table{max-height:270px;overflow:auto;border:1px solid #dbe5e7;border-radius:7px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px;border-bottom:1px solid #e5ecee;text-align:right}th{background:#e7f0f1;position:sticky;top:0}input[type=search]{padding:8px;border:1px solid #bacbd0;border-radius:7px}input[type=number]{padding:8px;width:110px}#launch{box-shadow:0 3px 12px #0003}progress{width:100%;height:12px}small{color:#526a72}.warn{color:#9c322b;font-weight:bold}</style><button id="launch">طلاب EMIS</button><section id="panel" hidden><header><h2>جسر الدفتر الإلكتروني | تسجيل الطلاب</h2><button id="hide" class="secondary">طي</button></header><p>راجع المدرسة والأسماء قبل الإضافة.</p><div class="bar"><input id="search" type="search" placeholder="البحث بالاسم أو الشعبة"></div><p id="info">اختر الصف من الشريط العلوي.</p><div class="bar"><button id="all" class="secondary">تحديد الكل</button><button id="none" class="secondary">إلغاء التحديد</button><button id="affAll" class="secondary">الكل انتساب</button><button id="affNone" class="secondary">الكل غير منتسب</button><button id="scan" class="secondary" disabled>فحص المسجلين سابقاً</button><button id="run" disabled>إضافة الطلاب المختارين</button><button id="resetBatch" class="secondary" hidden>إنهاء الدفعة الحالية</button></div><div class="table"><table><thead><tr><th>اختيار</th><th>اسم الطالب</th><th>التولد</th><th>شعبة EMIS</th><th>انتساب</th><th>شعبة الدفتر</th><th>الحالة</th></tr></thead><tbody id="rows"></tbody></table></div><p class="warn">الانتساب اختياري للصفين. المنتسب: الشعبة النهائية «ض». غير المنتسب: شعبة EMIS الأصلية. افتراضياً جميع الطلاب غير منتسبين؛ حدد الانتساب قبل البدء. عند غياب الشعبة يمكن تسجيل الطالب منتسباً فقط؛ اختر الانتساب ثم تحديد الكل.</p><div class="bar"><button id="stop" class="stop" disabled>إيقاف مؤقت</button></div><progress id="progress" value="0" max="1"></progress><div id="log" class="log" role="status">جاهز.</div></section>`;
 const $=id=>root.getElementById(id), log=t=>{$('log').textContent=t;}, tick=(n,m)=>{$('progress').max=Math.max(1,m);$('progress').value=n;};
 $('launch').onclick=()=>{$('panel').hidden=false;$('launch').hidden=true;};$('hide').onclick=()=>{$('panel').hidden=true;$('launch').hidden=false;};$('stop').onclick=()=>{cancelled=true;log('طُلب الإيقاف. إن أُرسل الحفظ ننتظر التحقق منه، وإلا نتوقف قبل الحفظ.');$('stop').disabled=true;};
 $('launch').click();
 window.emisNotebookBusy=()=>busy || !!batch;
-function running(v){busy=v;$('stop').disabled=!v;for(const id of ['export','school','file','all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(!v&&NOTE)render();}
+function running(v){busy=v;$('stop').disabled=!v;for(const id of ['all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(!v)render();}
 function abort(){if(cancelled){let e=Error('تم الإيقاف بطلب المستخدم');e.paused=true;throw e;}}
-// Native save dialogs are opened only by the toolbar action.
-const exports = window.emisNotebookFiles = [];
-async function saveFile(blob,name){
-  const data = await new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onerror=()=>reject(Error('تعذر تجهيز الملف'));
-    reader.onload=()=>resolve(reader.result.split(',')[1]);
-    reader.readAsDataURL(blob);
-  });
-  exports.push({name,data});
-}
 function ask(message){
   return new Promise(resolve=>{
     const dialog=document.createElement('dialog');
@@ -56,51 +41,6 @@ function ask(message){
     dialog.showModal();
   });
 }
-// EMIS runs in the site's MAIN world. Do not read, copy or store session tokens.
-function siteClient(){
-  const roots=[document.querySelector('#q-app'),document.querySelector('#app'),...document.querySelectorAll('[data-v-app]')].filter(Boolean);
-  for(const el of new Set(roots)){
-    const props=el.__vue_app__?.config?.globalProperties;
-    for(const k of ['$api','$axios']){
-      const c=props?.[k];if(!c||typeof c.get!=='function'||!c.defaults||!c.interceptors)continue;
-      try{if(c.defaults.baseURL&&new URL(c.defaults.baseURL,location.origin).origin!==location.origin)continue;}catch{continue;}
-      return c;
-    }
-  }
-  return null;
-}
-function pageXHR(u){return new Promise((resolve,reject)=>{
-  const x=new XMLHttpRequest();x.open('GET',u.href,true);x.withCredentials=true;x.timeout=25000;
-  x.setRequestHeader('Accept','application/json, text/plain, */*');
-  x.onload=()=>{if(x.status<200||x.status>=300)return reject({status:x.status});
-    if(!/json/i.test(x.getResponseHeader('Content-Type')||''))return reject({kind:'json'});
-    try{resolve(JSON.parse(x.responseText));}catch{reject({kind:'json'});}};
-  x.onerror=()=>reject({kind:'network'});x.ontimeout=()=>reject({kind:'timeout'});x.onabort=()=>reject({kind:'network'});x.send();
-});}
-async function api(path,query={}){
-  abort();const u=new URL(path,location.origin);
-  if(u.origin!==location.origin||!/^\/api\/(?:student\/(?:getstudents|getstudent\/\d+)|selectoption\/getAvailableStagesForStudent)$/.test(u.pathname))throw Error('مسار غير مسموح');
-  for(const [k,v] of Object.entries(query))u.searchParams.set(k,String(v));
-  const client=siteClient(),method=client?'Axios الموقع':'XHR داخل الموقع';
-  const task=path.includes('getAvailableStages')?'استيراد الصفوف':path.endsWith('getstudents')?'قائمة الطلاب':'تفاصيل الطالب';
-  try{
-    let data;
-    if(client){const r=await client.get(u.href,{withCredentials:true,timeout:25000,headers:{Accept:'application/json, text/plain, */*'}});data=r?.data;if(typeof r?.status!=='number'||r.status<200||r.status>=300)throw {status:r?.status,kind:'json'};}
-    else data=await pageXHR(u);
-    if(!data||typeof data!=='object')throw {kind:'json'};
-    return data;
-  }catch(e){const status=e?.response?.status||e?.status;
-    const prefix=task+' | '+method+' | '+path.replace(/getstudent\/\d+$/,'getstudent/{id}')+' — ';
-    if(status===401)throw Error(prefix+'HTTP 401: لم يقبل الخادم الجلسة. حدّث صفحة الطلاب، وتأكد من أن الموقع نفسه يعرض القائمة، ثم أعد المحاولة.');
-    if(status===403)throw Error(prefix+'HTTP 403: لا توجد صلاحية لهذا الطلب؛ تحقق من صلاحيات الحساب.');
-    if(status)throw Error(prefix+'HTTP '+status);
-    if(e?.kind==='json')throw Error(prefix+'لم تصل استجابة JSON متوقعة.');
-    throw Error(prefix+(e?.kind==='timeout'||e?.code==='ECONNABORTED'?'انتهت مهلة الاتصال.':'تعذر الاتصال بالموقع.'));
-  }
-}
-async function listStage(school,n){let name=n===3?'الثالث':'السادس',out=[],seen=new Set(),total=null;for(let p=1;p<=500;p++){let x=await api('/api/student/getstudents',{page:p,rowsPerPage:20,sortBy:'id',sortOrder:'desc','columnFilter[studentStage]':name,entityId:school});if(!Array.isArray(x.data)||!Number.isInteger(Number(x.meta?.totalCount)))throw Error('بنية قائمة EMIS غير متوقعة');let t=Number(x.meta.totalCount);if(total===null)total=t;else if(t!==total)throw Error('تغير عدد السجلات أثناء الفحص؛ أعد التصدير');for(const r of x.data){if(r.id==null||seen.has(String(r.id)))throw Error('معرف مفقود أو متكرر أثناء التصفح');seen.add(String(r.id));if(String(r.schoolId)!==String(school)||stage(r.studentStage)!==n)throw Error('النتائج لا تطابق المدرسة والصف المحددين');out.push(r);}log(`الصف ${name}: قائمة ${out.length} من ${total}`);if(out.length===total)return out;if(!x.data.length||out.length>total)throw Error('قائمة غير مكتملة');}throw Error('تجاوز حد الصفحات');}
-async function exportAll(){if(busy)return;exports.length=0;const school=digits($('school').value);if(!/^\d+$/.test(school)||!Number(school)){log('حدد معرف المدرسة من رابط صفحة الطلاب.');return;}cancelled=false;running(true);tick(0,1);try{let stages=await api('/api/selectoption/getAvailableStagesForStudent',{schoolId:school});if(!Array.isArray(stages)||![3,6].every(n=>stages.some(s=>stage(s.displayName)===n)))throw Error('لم يثبت وجود الثالث والسادس في المدرسة المحددة');let groups=[];for(const n of [3,6])groups.push({n,list:await listStage(school,n),rows:[]});let total=groups.reduce((a,g)=>a+g.list.length,0),done=0,problems=0;for(const g of groups){for(const row of g.list){abort();let d=await api('/api/student/getstudent/'+encodeURIComponent(row.id));if(String(d.id)!==String(row.id)||String(d.schoolId)!==String(school)||stage(d.stageName)!==g.n||!stages.some(s=>String(s.value)===String(d.stageId)&&stage(s.displayName)===g.n))throw Error('تفاصيل الطالب لا تطابق الصف والمدرسة؛ توقف التصدير');let r=[...F.map(k=>str(d[k])),year(d.dateOfBirth),str(d.stageName),str(d.classRoomName)];if(validate(r))problems++;g.rows.push(r);tick(++done,total);log(`استيراد التفاصيل ${done} / ${total} — سجلات تحتاج مراجعة: ${problems}`);await delay(70);}}abort();for(const g of groups){let map=new Map();for(const r of g.rows){let k=r[8]||'بلا شعبة';if(!map.has(k))map.set(k,[]);map.get(k).push(r);}if(!map.size)map.set('لا توجد سجلات',[]);let used=new Set(),sheets=[...map.entries()].sort((a,b)=>cmp.compare(a[0],b[0])).map(([k,rs])=>{let name=('شعبة '+k).replace(/[\\/?*\[\]:]/g,'-').slice(0,31),base=name,i=1;while(used.has(name.toLowerCase()))name=base.slice(0,26)+' '+(++i);used.add(name.toLowerCase());return{name,rows:[H,...rs.sort((a,b)=>cmp.compare(full(a),full(b))||cmp.compare(mother(a),mother(b)))]};});await saveFile(LocalXlsx.write(sheets),`طلاب_${g.n===3?'الثالث':'السادس'}_${school}.xlsx`);await delay(350);}log(`اكتمل التصدير: الثالث ${groups[0].rows.length}، السادس ${groups[1].rows.length}. سجلات ناقصة: ${problems}. اضغط حفظ الملفات في الشريط العلوي قبل مغادرة الصفحة.`);}catch(e){log('توقف التصدير: '+e.message);}finally{running(false);}}
-if(EMIS){let m=location.pathname.match(/\/schools\/(\d+)/);$('school').value=m?.[1]||'';$('export').onclick=exportAll;return;}
 let status=new Map();
 const canAff=i=>{let r=students[i],k=key(r);return !validate(r,true)&&!finished.has(k)&&!uncertain.has(k)&&!blocked.has(k);};
 const eligible=i=>canAff(i)&&!validate(students[i],isAffiliated(students[i]));
@@ -118,11 +58,11 @@ function render(){
     check(isAffiliated(r),locked||!canAff(i),'انتساب '+full(r),v=>setRowAff(i,v));
     cell(notebookSection(r));cell(st);body.append(tr);
   }
-  for(const id of ['file','all','none','affAll','affNone'])$(id).disabled=locked;
+  for(const id of ['all','none','affAll','affNone'])$(id).disabled=locked;
   $('scan').disabled=locked||!students.length;
   $('resetBatch').hidden=!batch;$('resetBatch').disabled=busy;
   $('run').disabled=busy||(!batch&&!selected.size);$('run').textContent=batch?'استئناف الإضافة':'إضافة الطلاب المختارين';
-  $('info').textContent=students.length?`الصف: ${stage(students[0][7])===3?'الثالث متوسط':'السادس إعدادي'} | العدد: ${students.length} | المحدد: ${selected.size} | المنتسبون المحددون: ${[...selected].filter(i=>isAffiliated(students[i])).length} | المسجلون: ${students.filter(r=>finished.has(key(r))).length} | للمراجعة: ${students.filter(r=>blocked.has(key(r))||uncertain.has(key(r))).length}`:'اختر ملفاً واحداً للثالث أو السادس.';
+  $('info').textContent=students.length?`الصف: ${stage(students[0][7])===3?'الثالث متوسط':'السادس إعدادي'} | العدد: ${students.length} | المحدد: ${selected.size} | المنتسبون المحددون: ${[...selected].filter(i=>isAffiliated(students[i])).length} | المسجلون: ${students.filter(r=>finished.has(key(r))).length} | للمراجعة: ${students.filter(r=>blocked.has(key(r))||uncertain.has(key(r))).length}`:'اختر الصف من الشريط العلوي.';
 }
 $('search').oninput=render;
 $('all').onclick=()=>{if(busy||batch)return;students.forEach((r,i)=>{if(eligible(i))selected.add(i);});render();};
@@ -130,7 +70,6 @@ $('none').onclick=()=>{if(busy||batch)return;selected.clear();render();};
 function bulkAffiliation(v){if(busy||batch)return;students.forEach((r,i)=>{if(canAff(i))setRowAff(i,v);});render();}
 $('affAll').onclick=()=>bulkAffiliation(true);$('affNone').onclick=()=>bulkAffiliation(false);
 $('resetBatch').onclick=async()=>{if(busy||!batch)return;if(!await ask('إنهاء الدفعة الحالية؟ السجلات المحفوظة تبقى في الدفتر ولن تُحذف.'))return;batch=null;tick(0,1);log('أُنهِيَت الدفعة. يمكن تعديل الاختيار والانتساب ثم بدء دفعة جديدة.');render();};
-window.emisNotebookImport=async f=>{if(busy||batch)return;if(!f)return;selected.clear();students=[];status.clear();affiliated.clear();blocked.clear();finished.clear();render();running(true);try{const sheets=await LocalXlsx.read(f),out=[];for(const sh of sheets){let rows=sh.rows.filter(r=>r.some(v=>str(v)));if(!rows.length)continue;let header=rows.shift().map(norm),indexes=H.map(h=>header.indexOf(norm(h)));if(indexes.some(i=>i<0))throw Error('عناوين الأعمدة لا تطابق ملف التصدير: '+sh.name);for(const raw of rows){let r=indexes.map(i=>str(raw[i]));r[6]=digits(r[6]);out.push(r);}}if(!out.length)throw Error('لا توجد سجلات طلاب');let kinds=new Set(out.map(r=>stage(r[7])));if(kinds.size!==1||kinds.has(0))throw Error('الملف مختلط أو يحتوي صفاً غير معروف. ارفع ملفاً خاصاً بالثالث أو السادس فقط.');let seen=new Set();for(const r of out){if(seen.has(key(r)))throw Error('الملف يتضمن سجلاً مكرراً أو طالبين لا يمكن تمييزهما بالحقول المتاحة. راجع الملف.');seen.add(key(r));}students=out.sort((a,b)=>cmp.compare(a[8],b[8])||cmp.compare(full(a),full(b)));for(let i=0;i<students.length;i++){let k=key(students[i]);if(finished.has(k))status.set(i,'مسجل في هذه الجلسة');if(uncertain.has(k))status.set(i,'حفظ غير مؤكد — راجع الموقع');}log(`تمت قراءة ${students.length} طالباً من ${sheets.length} شيت. سجلات تحتاج مراجعة: ${students.filter(validate).length}. حدد الطلاب المطلوبين.`);}catch(e){log('لم يُستورد الملف: '+e.message);}finally{running(false);render();}};
 const visible=e=>!!e&&e.isConnected&&e.getClientRects().length>0;
 const controls=(selector)=>Array.from(document.querySelectorAll(selector)).filter(visible);
 function unique(a,label){if(a.length!==1)throw Error('لم يمكن تحديد '+label+' بشكل فريد ('+a.length+')');return a[0];}
@@ -237,7 +176,7 @@ function batchProgress(){if(batch)tick(batch.ids.filter(i=>!selected.has(i)).len
 async function run(){
   if(busy||(!batch&&!selected.size))return;
   if(!batch){let ids=[...selected].sort((a,b)=>a-b),n=stage(students[ids[0]][7]),aff=ids.filter(i=>isAffiliated(students[i])).length;
-    if(!await ask(`سيُفحص جميع طلاب الملف أولاً ثم تُضاف السجلات غير الموجودة من بين ${ids.length} طالباً (${n===3?'الثالث متوسط':'السادس إعدادي'}). منتسب: ${aff} (شعبة ض)، غير منتسب: ${ids.length-aff} (شعبة Excel). تأكد من المدرسة والقيم الثابتة. هل تريد المتابعة؟`))return;
+    if(!await ask(`سيُفحص جميع طلاب الصف أولاً ثم تُضاف السجلات غير الموجودة من بين ${ids.length} طالباً (${n===3?'الثالث متوسط':'السادس إعدادي'}). منتسب: ${aff} (شعبة ض)، غير منتسب: ${ids.length-aff} (شعبة EMIS). تحقق من المدرسة ومن انطباق القيم الثابتة على كل طالب: ذكر، العراق، مسلم، اللغة الفرنسية، سليم، لا يوجد رسوب، يحق له الاشتراك. الفرع: ${n===3?"متوسط":"علمي"}. هل تريد المتابعة؟`))return;
     batch={ids};
   }else if(!await ask('استئناف الدفعة في الحساب والمدرسة نفسيهما؟ سيُعاد فحص المسجلين قبل أي حفظ.'))return;
   cancelled=false;running(true);render();batchProgress();let active=-1,saveClicked=false;
@@ -263,5 +202,26 @@ async function run(){
     batchProgress();log(`${cancelled?'إيقاف مؤقت':'توقف'}: ${e.message} | متبقٍ ${selected.size}. اضغط استئناف الإضافة لإعادة الفحص ومتابعة الدفعة.${saveClicked?' الحفظ غير المؤكد لن يُعاد تلقائياً.':''}`);
   }finally{running(false);render();}
 }
+window.emisNotebookImport = rows => {
+  if (busy || batch) return 'busy';
+  const seen = new Set();
+  for (const row of rows) {
+    if (seen.has(key(row))) return 'duplicate';
+    seen.add(key(row));
+  }
+  selected.clear();
+  affiliated.clear();
+  blocked.clear();
+  status.clear();
+  students = rows.sort((a,b)=>cmp.compare(a[8],b[8])||cmp.compare(full(a),full(b)));
+  students.forEach((row,i)=>{
+    if (finished.has(key(row))) status.set(i,'مسجل في هذه الجلسة');
+    if (uncertain.has(key(row))) status.set(i,'حفظ غير مؤكد — راجع الموقع');
+  });
+  tick(0,1);
+  log(`تم جلب ${students.length} طالباً من EMIS. سجلات تحتاج مراجعة: ${students.filter(r=>validate(r)).length}. حدد الطلاب المطلوبين.`);
+  render();
+  return 'ok';
+};
 $('run').onclick=run;render();
 })();

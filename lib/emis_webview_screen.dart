@@ -1,5 +1,5 @@
-import 'package:file_picker/file_picker.dart';
-import 'emis_file_storage.dart';
+import 'emis_student_scan.dart';
+import 'emis_options.dart';
 import 'emis_page_design.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -602,8 +602,7 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
 enum NotebookPage {
   login('تسجيل الدخول', 'https://edustd.ur.gov.iq/login'),
   students('الطلاب', 'https://edustd.ur.gov.iq/studentssch'),
-  staff('كادر المدرسة', 'https://edustd.ur.gov.iq/teachers'),
-  exportStudents('تصدير من EMIS', 'https://emis.moedu.gov.iq/');
+  staff('كادر المدرسة', 'https://edustd.ur.gov.iq/teachers');
 
   const NotebookPage(this.label, this.url);
   final String label;
@@ -618,7 +617,32 @@ enum NotebookPage {
 }
 
 class NotebookScreen extends StatefulWidget {
-  const NotebookScreen({super.key});
+  const NotebookScreen({
+    super.key, required this.token, required this.schoolId, required this.schoolName,
+  });
+  final String token, schoolId, schoolName;
+
+  static int gradeOf(String label) {
+    final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^الصف\s+'), '');
+    if (name.contains('ابتدائي')) return 0;
+    if (RegExp(r'^(الثالث|3|٣)(\s|$)').hasMatch(name) &&
+        !name.contains('اعدادي')) return 3;
+    if (RegExp(r'^(السادس|6|٦)(\s|$)').hasMatch(name) &&
+        !name.contains('متوسط') && !name.contains('ادبي')) return 6;
+    return 0;
+  }
+
+  static List<String> studentRow(Map<String, dynamic> detail, int grade) {
+    final date = (detail['dateOfBirth'] ?? '').toString().trim();
+    return [
+      for (final key in const ['name', 'fatherName', 'grandFatherName',
+          'fathersGrandFatherName', 'motherName', 'mothersFatherName'])
+        (detail[key] ?? '').toString().trim(),
+      RegExp(r'^[12]\d{3}(?=$|[-/T])').stringMatch(date) ?? '',
+      grade == 3 ? 'الثالث متوسط' : 'السادس إعدادي',
+      (detail['_classRoomName'] ?? detail['classRoomName'] ?? '').toString().trim(),
+    ];
+  }
 
   @override
   State<NotebookScreen> createState() => _NotebookScreenState();
@@ -632,7 +656,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   bool _failed = false;
   static const _students = "location.origin==='https://edustd.ur.gov.iq' && "
       "['/studentssch','/studentssch/'].includes(location.pathname)";
-  static const _emis = "location.origin==='https://emis.moedu.gov.iq'";
+  String _progress = '';
 
   @override
   void initState() {
@@ -701,63 +725,72 @@ class _NotebookScreenState extends State<NotebookScreen> {
     if (mounted) await _open(page);
   }
 
-  Future<void> _panel() async {
-    final xlsx = await rootBundle.loadString('assets/notebook/xlsx-local.js');
+  Future<void> _loadGrade(int grade) async {
+    const check = "($_students) ? (window.emisNotebookBusy?.() ? 'busy' : 'ok') : 'wrong'";
+    final state = await _evaluate(check);
+    if (state != 'ok') {
+      _message(state == 'busy' ? 'أنه الدفعة الحالية أولاً.' : 'سجّل الدخول وافتح صفحة الطلاب أولاً.');
+      return;
+    }
+    final scanner = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
+    final stages = await scanner.academicStages();
+    if (!mounted) return;
+    final options = stages.where((stage) =>
+        NotebookScreen.gradeOf(geoOptionLabel(stage)) == grade).toList();
+    if (options.isEmpty) {
+      _message('الصف المطلوب غير متاح في هذه المدرسة.');
+      return;
+    }
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('جلب طلاب من ${widget.schoolName}'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text('تأكد من تطابق المدرسة في الدفتر. سيستبدل الجلب قائمة المراجعة دون تسجيل الطلاب.'),
+          ),
+          for (final option in options)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, geoOptionId(option)),
+              child: Text(geoOptionLabel(option)),
+            ),
+          SimpleDialogOption(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+        ],
+      ),
+    );
+    if (!mounted || id == null) return;
+    final records = await scanner.scan(
+      scope: StudentScanScope.fromCatalogs(
+        stageId: id, roomId: '', stages: stages, rooms: const [],
+      ),
+      cancelled: () => !mounted,
+      onProgress: (done, total) {
+        if (mounted) setState(() => _progress = 'جلب بيانات الطلاب $done / $total');
+      },
+    );
+    if (!mounted) return;
+    if (records.isEmpty) {
+      _message('لا يوجد طلاب في الصف المحدد.');
+      return;
+    }
+    if (records.any((row) => row['schoolId']?.toString() != widget.schoolId ||
+        NotebookScreen.gradeOf(row['_stageName'].toString()) != grade)) {
+      _message('تعذّر التحقق من مدرسة أو صف أحد الطلاب. لم تُنقل البيانات.');
+      return;
+    }
+    final rows = records.map((row) => NotebookScreen.studentRow(row, grade)).toList();
     final app = await rootBundle.loadString('assets/notebook/app.js');
+    if (!mounted) return;
     final result = await _evaluate('''(() => {
-      if (!(($_students) || ($_emis))) return 'wrong';
-      $xlsx
+      if (!($_students)) return 'wrong';
       $app
-      return 'ok';
+      return window.emisNotebookImport(${jsonEncode(rows)});
     })()''');
     if (result != 'ok') {
-      _message('افتح صفحة الطلاب في الدفتر أو إدارة الطلاب في EMIS أولاً.');
-    }
-  }
-
-  Future<void> _pick() async {
-    const allowed = "($_students) && window.emisNotebookImport && "
-        "document.getElementById('emis-bridge-host')?.shadowRoot"
-        ".getElementById('file')?.disabled === false";
-    if (await _evaluate("($allowed) ? 'yes' : 'no'") != 'yes') {
-      _message('افتح أدوات النقل في صفحة الطلاب وأنهِ أي دفعة سابقة.');
-      return;
-    }
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom, allowedExtensions: ['xlsx'], withData: true,
-    );
-    if (result == null || !mounted) return;
-    final bytes = result.files.single.bytes;
-    if (bytes == null || bytes.length > 30 * 1024 * 1024) {
-      _message('اختر ملف Excel صالحاً بحجم لا يتجاوز 30 ميغابايت.');
-      return;
-    }
-    final response = await _evaluate('''(() => {
-      if (!($allowed)) return 'wrong';
-      const bytes = Uint8Array.from(atob('${base64Encode(bytes)}'), c=>c.charCodeAt(0));
-      window.emisNotebookImport(new File([bytes], 'students.xlsx'));
-      return 'ok';
-    })()''');
-    if (response != 'ok') _message('تغيّرت الصفحة، اختر الملف مجدداً.');
-  }
-
-  Future<void> _save() async {
-    final raw = await _evaluate("($_emis) ? "
-        "JSON.stringify(window.emisNotebookFiles || []) : '[]'");
-    final files = jsonDecode(raw) as List;
-    if (files.isEmpty) {
-      _message('ابدأ التصدير من أدوات النقل في EMIS وانتظر اكتماله.');
-      return;
-    }
-    for (final file in files) {
-      if (!mounted) return;
-      final name = file['name'] as String;
-      if (!RegExp(r'^طلاب_(الثالث|السادس)_[0-9]+\.xlsx$').hasMatch(name)) {
-        throw const FormatException();
-      }
-      await EmisFileStorage.saveBytes(
-        dialogTitle: 'حفظ $name', fileName: name, bytes: base64Decode(file['data']),
-      );
+      _message(result == 'duplicate'
+          ? 'توجد سجلات متطابقة. راجع بيانات الصف في EMIS قبل النقل.'
+          : 'تغيّرت الصفحة أو بدأت دفعة أخرى. لم يتم الجلب.');
     }
   }
 
@@ -771,9 +804,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
     try {
       await action();
     } catch (_) {
-      _message('تعذّر تنفيذ العملية. تحقق من الصفحة والملف وحالة تسجيل الدخول.');
+      _message('تعذّر تنفيذ العملية. تحقق من الاتصال وتسجيل الدخول في النظامين.');
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) setState(() {
+        _working = false;
+        _progress = '';
+      });
     }
   }
 
@@ -791,11 +827,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
             button(page.label, () => _switchPage(page)),
         ])),
         Wrap(children: [
-          button('أدوات النقل', _panel),
-          button('اختيار Excel', _pick),
-          button('حفظ الملفات', _save),
+          button('جلب الثالث المتوسط', () => _loadGrade(3)),
+          button('جلب السادس الإعدادي', () => _loadGrade(6)),
         ]),
-        const Text('تحقق من المدرسة والحساب قبل النقل. لا تغادر أثناء الإضافة.'),
+        Text(_progress.isEmpty ? 'مدرسة EMIS: ${widget.schoolName}' : _progress),
         if (_working) const LinearProgressIndicator(),
         Expanded(child: _failed
             ? const Center(child: Text('تعذر فتح المتصفح المدمج'))

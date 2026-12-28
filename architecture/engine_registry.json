@@ -1157,7 +1157,7 @@
       "engines": [
         "network",
         "ui",
-        "documents"
+        "student_updates"
       ],
       "tests": [
         "test/emis_api_client_test.dart",
@@ -1166,12 +1166,12 @@
       "required_modules": [
         "lib/emis_api_client.dart",
         "lib/emis_page_design.dart",
-        "lib/emis_file_storage.dart"
+        "lib/emis_student_scan.dart"
       ],
       "required_calls": [
         "session.verifyLogin",
         "EmisApiClient.resetSession",
-        "EmisFileStorage.saveBytes"
+        "StudentScanScope.fromCatalogs"
       ]
     }
   },
