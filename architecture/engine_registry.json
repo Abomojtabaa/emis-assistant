@@ -1156,18 +1156,22 @@
     "lib/emis_webview_screen.dart": {
       "engines": [
         "network",
-        "ui"
+        "ui",
+        "documents"
       ],
       "tests": [
-        "test/emis_api_client_test.dart"
+        "test/emis_api_client_test.dart",
+        "test/notebook_test.dart"
       ],
       "required_modules": [
         "lib/emis_api_client.dart",
-        "lib/emis_page_design.dart"
+        "lib/emis_page_design.dart",
+        "lib/emis_file_storage.dart"
       ],
       "required_calls": [
         "session.verifyLogin",
-        "EmisApiClient.resetSession"
+        "EmisApiClient.resetSession",
+        "EmisFileStorage.saveBytes"
       ]
     }
   },

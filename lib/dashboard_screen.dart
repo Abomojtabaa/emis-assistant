@@ -1,3 +1,4 @@
+import 'emis_webview_screen.dart';
 import 'dart:convert';
 import 'emis_roster_requests.dart';
 import 'dropdown_preparation_screen.dart';
@@ -660,6 +661,25 @@ class _DashboardScreenState extends State<DashboardScreen>
                                       }),
                                     ),
                                   ),
+                                  if (!_isTeacherAccount)
+                                    SizedBox(
+                                      width: cardWidth,
+                                      height: cardHeight,
+                                      child: _AnimatedServiceCard(
+                                        title: 'الدفتر الإلكتروني',
+                                        icon: Icons.menu_book_rounded,
+                                        accentColor: const Color(0xFF087F70),
+                                        secondaryColor: const Color(0xFF22B8A6),
+                                        isDark: isDark,
+                                        animation: _ambientController,
+                                        effectType: _IconEffectType.orbitalSwirl,
+                                        onTap: () => Navigator.push(context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => const NotebookScreen(),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   if (!_isTeacherAccount)
                                     SizedBox(
                                     width: cardWidth,

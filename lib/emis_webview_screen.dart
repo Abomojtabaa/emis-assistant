@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'emis_file_storage.dart';
 import 'emis_page_design.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -592,6 +594,215 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
         ],
       )),
       ]),
+    );
+  }
+}
+
+// Keep the notebook separate from the EMIS login token scanner.
+enum NotebookPage {
+  login('تسجيل الدخول', 'https://edustd.ur.gov.iq/login'),
+  students('الطلاب', 'https://edustd.ur.gov.iq/studentssch'),
+  staff('كادر المدرسة', 'https://edustd.ur.gov.iq/teachers'),
+  exportStudents('تصدير من EMIS', 'https://emis.moedu.gov.iq/');
+
+  const NotebookPage(this.label, this.url);
+  final String label;
+  final String url;
+
+  static bool allows(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null && uri.scheme == 'https' && uri.port == 443 &&
+        uri.userInfo.isEmpty &&
+        values.any((page) => Uri.parse(page.url).host == uri.host);
+  }
+}
+
+class NotebookScreen extends StatefulWidget {
+  const NotebookScreen({super.key});
+
+  @override
+  State<NotebookScreen> createState() => _NotebookScreenState();
+}
+
+class _NotebookScreenState extends State<NotebookScreen> {
+  final _win = win_wv.WebviewController();
+  WebViewController? _mobile;
+  bool _ready = false;
+  bool _working = false;
+  bool _failed = false;
+  static const _students = "location.origin==='https://edustd.ur.gov.iq' && "
+      "['/studentssch','/studentssch/'].includes(location.pathname)";
+  static const _emis = "location.origin==='https://emis.moedu.gov.iq'";
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      if (Platform.isWindows) {
+        await _win.initialize();
+        if (!mounted) {
+          await _win.dispose();
+          return;
+        }
+      } else {
+        final controller = WebViewController();
+        _mobile = controller;
+        await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+        await controller.setNavigationDelegate(NavigationDelegate(
+          onNavigationRequest: (request) =>
+              !request.isMainFrame || NotebookPage.allows(request.url)
+                  ? NavigationDecision.navigate : NavigationDecision.prevent,
+        ));
+      }
+      if (!mounted) return;
+      setState(() => _ready = true);
+      await _open(NotebookPage.login);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_ready && Platform.isWindows) _win.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open(NotebookPage page) async {
+    if (Platform.isWindows) {
+      await _win.loadUrl(page.url);
+    } else {
+      await _mobile!.loadRequest(Uri.parse(page.url));
+    }
+  }
+
+  Future<String> _evaluate(String expression) async {
+    final script = 'JSON.stringify({value: ($expression)})';
+    final Object? result = Platform.isWindows
+        ? await _win.executeScript(script)
+        : await _mobile!.runJavaScriptReturningResult(script);
+    dynamic decoded = jsonDecode(result.toString());
+    if (decoded is String) decoded = jsonDecode(decoded);
+    return decoded['value'] as String;
+  }
+
+  Future<void> _switchPage(NotebookPage page) async {
+    final state = await _evaluate(
+      "window.emisNotebookBusy?.() ? 'busy' : 'ready'",
+    );
+    if (state == 'busy') {
+      _message('انتظر اكتمال النقل أو أنهِ الدفعة قبل تغيير الصفحة.');
+      return;
+    }
+    if (mounted) await _open(page);
+  }
+
+  Future<void> _panel() async {
+    final xlsx = await rootBundle.loadString('assets/notebook/xlsx-local.js');
+    final app = await rootBundle.loadString('assets/notebook/app.js');
+    final result = await _evaluate('''(() => {
+      if (!(($_students) || ($_emis))) return 'wrong';
+      $xlsx
+      $app
+      return 'ok';
+    })()''');
+    if (result != 'ok') {
+      _message('افتح صفحة الطلاب في الدفتر أو إدارة الطلاب في EMIS أولاً.');
+    }
+  }
+
+  Future<void> _pick() async {
+    const allowed = "($_students) && window.emisNotebookImport && "
+        "document.getElementById('emis-bridge-host')?.shadowRoot"
+        ".getElementById('file')?.disabled === false";
+    if (await _evaluate("($allowed) ? 'yes' : 'no'") != 'yes') {
+      _message('افتح أدوات النقل في صفحة الطلاب وأنهِ أي دفعة سابقة.');
+      return;
+    }
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom, allowedExtensions: ['xlsx'], withData: true,
+    );
+    if (result == null || !mounted) return;
+    final bytes = result.files.single.bytes;
+    if (bytes == null || bytes.length > 30 * 1024 * 1024) {
+      _message('اختر ملف Excel صالحاً بحجم لا يتجاوز 30 ميغابايت.');
+      return;
+    }
+    final response = await _evaluate('''(() => {
+      if (!($allowed)) return 'wrong';
+      const bytes = Uint8Array.from(atob('${base64Encode(bytes)}'), c=>c.charCodeAt(0));
+      window.emisNotebookImport(new File([bytes], 'students.xlsx'));
+      return 'ok';
+    })()''');
+    if (response != 'ok') _message('تغيّرت الصفحة، اختر الملف مجدداً.');
+  }
+
+  Future<void> _save() async {
+    final raw = await _evaluate("($_emis) ? "
+        "JSON.stringify(window.emisNotebookFiles || []) : '[]'");
+    final files = jsonDecode(raw) as List;
+    if (files.isEmpty) {
+      _message('ابدأ التصدير من أدوات النقل في EMIS وانتظر اكتماله.');
+      return;
+    }
+    for (final file in files) {
+      if (!mounted) return;
+      final name = file['name'] as String;
+      if (!RegExp(r'^طلاب_(الثالث|السادس)_[0-9]+\.xlsx$').hasMatch(name)) {
+        throw const FormatException();
+      }
+      await EmisFileStorage.saveBytes(
+        dialogTitle: 'حفظ $name', fileName: name, bytes: base64Decode(file['data']),
+      );
+    }
+  }
+
+  void _message(String message) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_working) return;
+    setState(() => _working = true);
+    try {
+      await action();
+    } catch (_) {
+      _message('تعذّر تنفيذ العملية. تحقق من الصفحة والملف وحالة تسجيل الدخول.');
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(String label, Future<void> Function() action) => TextButton(
+      onPressed: !_ready || _working ? null : () => _run(action),
+      child: Text(label),
+    );
+    return Scaffold(
+      appBar: const EmisPageAppBar(title: Text('الدفتر الإلكتروني'), icon: Icons.menu_book_rounded),
+      body: SafeArea(child: Column(children: [
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+          for (final page in NotebookPage.values)
+            button(page.label, () => _switchPage(page)),
+        ])),
+        Wrap(children: [
+          button('أدوات النقل', _panel),
+          button('اختيار Excel', _pick),
+          button('حفظ الملفات', _save),
+        ]),
+        const Text('تحقق من المدرسة والحساب قبل النقل. لا تغادر أثناء الإضافة.'),
+        if (_working) const LinearProgressIndicator(),
+        Expanded(child: _failed
+            ? const Center(child: Text('تعذر فتح المتصفح المدمج'))
+            : !_ready ? const Center(child: CircularProgressIndicator())
+            : Platform.isWindows ? win_wv.Webview(_win)
+            : WebViewWidget(controller: _mobile!)),
+      ])),
     );
   }
 }
