@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart' as android;
 import 'package:webview_windows/webview_windows.dart' as win_wv;
 
 import 'loading_data_screen.dart';
@@ -625,6 +626,10 @@ enum NotebookPage {
     'initialize', 'page-started', 'page-finished', 'login-page',
     'authenticated', 'expired', 'forbidden', 'http-error', 'network-error',
     'timeout', 'blocked', 'bridge-error', 'retry',
+    'controller-ready', 'navigation-requested', 'progress-100',
+    'login-dom-visible', 'login-dom-hidden', 'empty-dom', 'other-dom',
+    'untrusted-document', 'texture-rendering', 'hybrid-rendering', 'render-retry',
+    'dom-timeout', 'dom-probe-failed',
   };
 
   static String decodeResult(Object? result) {
@@ -703,6 +708,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
   String _probe = '';
   String? _documentUrl;
   bool _starting = false;
+  bool _hybrid = false;
+  bool _reportedDomTimeout = false;
+  int? _finishedAt;
+  String? _displayNotice;
+  String _lastDom = '';
+  int _progressLogged = -1;
   bool _windowsInitialized = false;
   StreamSubscription<String>? _winUrlSub;
   StreamSubscription<win_wv.LoadingState>? _winLoadSub;
@@ -722,6 +733,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
         _diagnostics.isEmpty ? 'لا توجد أحداث بعد.' : _diagnostics.join('\n'),
       )),
       actions: [
+        TextButton(onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: _diagnostics.join('\n')));
+          if (context.mounted) Navigator.pop(context);
+        }, child: const Text('نسخ السجل')),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
       ],
     ));
@@ -735,6 +750,11 @@ class _NotebookScreenState extends State<NotebookScreen> {
     _timedOut = false;
     _loadProgress = 0;
     _pageFinished = false;
+    _finishedAt = null;
+    _reportedDomTimeout = false;
+    _displayNotice = null;
+    _lastDom = '';
+    _progressLogged = -1;
     _probe = '';
     _record('page-started');
     _deadline?.cancel();
@@ -788,8 +808,82 @@ class _NotebookScreenState extends State<NotebookScreen> {
   Widget _browser() {
     if (!_ready) return const SizedBox.expand();
     if (Platform.isWindows) return win_wv.Webview(_win);
-    // Use exactly the same Flutter platform widget as the main EMIS login.
+    // Default is the same widget as EMIS. The alternate Android rendering
+    // path is available without changing authentication or exporting cookies.
+    if (Platform.isAndroid && _hybrid) {
+      return WebViewWidget.fromPlatformCreationParams(
+        params: android.AndroidWebViewWidgetCreationParams(
+          controller: _mobile!.platform,
+          layoutDirection: TextDirection.rtl,
+          displayWithHybridComposition: true,
+        ),
+      );
+    }
     return WebViewWidget(controller: _mobile!);
+  }
+
+  Future<void> _changeRendering() async {
+    if (!Platform.isAndroid || _starting || _authenticated) return;
+    _record('render-retry');
+    _timer?.cancel();
+    _deadline?.cancel();
+    _generation++;
+    _checkingGeneration = null;
+    // A new view uses Android's existing native cookie store, not a transfer.
+    // Detach the previous platform view before creating the alternate one.
+    setState(() {
+      _hybrid = !_hybrid;
+      _ready = false;
+      _mobile = null;
+      _error = null;
+      _displayNotice = null;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await _start();
+  }
+
+  // Probe only structural visibility, never text, input values, HTML or URLs.
+  static const _domProbe = r'''(() => {
+    if (location.origin !== 'https://edustd.ur.gov.iq') return 'untrusted-document';
+    if (!document.body || document.readyState === 'loading') return 'waiting';
+    const visible = el => {
+      if (!el || !el.getClientRects().length) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return false;
+      for (let e = el; e; e = e.parentElement) {
+        const css = getComputedStyle(e);
+        if (css.display === 'none' || css.visibility === 'hidden' ||
+            Number(css.opacity) === 0) return false;
+      }
+      return true;
+    };
+    const inputs = Array.from(document.querySelectorAll(
+      'input:not([type="hidden"]), button[type="submit"]'));
+    if (inputs.length) return inputs.some(visible) ?
+      'login-dom-visible' : 'login-dom-hidden';
+    const elements = document.querySelectorAll('main, h1, h2, form, button, a, table, img');
+    return Array.from(elements).some(visible) ? 'other-dom' : 'empty-dom';
+  })()''';
+
+  void _reportDom(String value) {
+    if (!const {'login-dom-visible', 'login-dom-hidden', 'empty-dom',
+      'other-dom', 'untrusted-document', 'dom-probe-failed'}.contains(value)) return;
+    if (_lastDom != value) {
+      _lastDom = value;
+      _record(value);
+    }
+    if (value == 'login-dom-visible' || value == 'other-dom') {
+      if (_displayNotice != null && mounted) setState(() => _displayNotice = null);
+      return;
+    }
+    final finished = _finishedAt;
+    if (finished == null || _clock.elapsedMilliseconds - finished < 8000 ||
+        _reportedDomTimeout || !mounted) return;
+    _reportedDomTimeout = true;
+    _record('dom-timeout');
+    setState(() => _displayNotice = value == 'dom-probe-failed'
+        ? 'تعذّر فحص محتوى الصفحة. إن بقيت بيضاء، جرّب وضع العرض الآخر.'
+        : 'اكتمل التنقل لكن لم يظهر محتوى قابل للعرض. جرّب إعادة التحميل أو وضع العرض الآخر.');
   }
 
   static const _students = "location.origin==='https://edustd.ur.gov.iq' && "
@@ -859,6 +953,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   void _finishPage() {
     if (!mounted) return;
     _pageFinished = true;
+    _finishedAt = _clock.elapsedMilliseconds;
     _deadline?.cancel();
     _record('page-finished');
     if (_loadingPage) setState(() => _loadingPage = false);
@@ -872,6 +967,11 @@ class _NotebookScreenState extends State<NotebookScreen> {
     _checkingGeneration = generation;
     try {
       final mode = Theme.of(context).brightness.name;
+      if (!_authenticated && _pageFinished) {
+        final dom = await _evaluate(_domProbe).timeout(const Duration(seconds: 4));
+        if (!mounted || generation != _generation) return;
+        _reportDom(dom);
+      }
       final path = await _evaluate(_pageProbe).timeout(const Duration(seconds: 4));
       if (!mounted || generation != _generation || (_error != null && !_timedOut)) return;
       if (path != _probe && path == 'login-page') _record('login-page');
@@ -922,9 +1022,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
         })()''').timeout(const Duration(seconds: 4));
       }
     } catch (_) {
-      if (mounted && generation == _generation && _probe != 'bridge') {
-        _probe = 'bridge';
-        _record('bridge-error');
+      if (mounted && generation == _generation) {
+        if (_probe != 'bridge') {
+          _probe = 'bridge';
+          _record('bridge-error');
+        }
+        if (!_authenticated && _pageFinished) _reportDom('dom-probe-failed');
       }
     } finally {
       if (_checkingGeneration == generation) _checkingGeneration = null;
@@ -978,11 +1081,17 @@ class _NotebookScreenState extends State<NotebookScreen> {
       } else {
         final controller = WebViewController();
         _mobile = controller;
+        if (Platform.isAndroid) _record(_hybrid ? 'hybrid-rendering' : 'texture-rendering');
         await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
         await controller.setBackgroundColor(Colors.white);
         await controller.setNavigationDelegate(NavigationDelegate(
           onProgress: (progress) {
-            if (_mobile == controller && mounted && _loadingPage && _loadProgress != progress) {
+            if (_mobile != controller || !mounted) return;
+            if (progress == 100 && _progressLogged != 100) {
+              _progressLogged = 100;
+              _record('progress-100');
+            }
+            if (_loadingPage && _loadProgress != progress) {
               setState(() => _loadProgress = progress);
             }
           },
@@ -995,6 +1104,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
           },
           onPageFinished: (url) {
             if (_mobile != controller || !mounted || !NotebookPage.allows(url)) return;
+            _documentUrl = url;
             _finishPage();
           },
           onUrlChange: (change) {
@@ -1041,15 +1151,16 @@ class _NotebookScreenState extends State<NotebookScreen> {
         ));
       }
       if (!mounted) return;
+      _record('controller-ready');
+      // Match EMIS: request the page on the configured controller, then mount
+      // its ordinary platform view. Do not depend on an endOfFrame to navigate.
+      final initialLoad = _open(NotebookPage.login);
       setState(() => _ready = true);
-      // Attach the platform view before navigating on Android.
-      if (Platform.isAndroid) await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
       _timer?.cancel();
       _timer = Timer.periodic(
         const Duration(milliseconds: 650), (_) => _syncPage(),
       );
-      await _open(NotebookPage.login);
+      await initialLoad.timeout(const Duration(seconds: 15));
     } catch (_) {
       _record('bridge-error');
       _pageError('تعذرت تهيئة المتصفح المدمج. تحقق من تحديث مكوّن WebView.');
@@ -1072,6 +1183,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
     _observeUrl(page.url);
     _beginPage();
     _documentUrl = page.url;
+    _record('navigation-requested');
     if (Platform.isWindows) {
       await _win.loadUrl(page.url);
     } else {
@@ -1193,7 +1305,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final showPicker = _signedInPage && !_path.startsWith('/teachers');
-    return EmisPageScaffold(
+    // Avoid the ambient gradients and nested Stack around the platform view.
+    // This is the same plain Scaffold used by the EMIS login screen.
+    return Scaffold(
       appBar: EmisPageAppBar(
         title: const Text('الدفتر الإلكتروني'),
         icon: Icons.menu_book_rounded,
@@ -1203,6 +1317,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
             onPressed: _showDiagnostics,
             icon: const Icon(Icons.info_outline_rounded),
           ),
+          if (Platform.isAndroid && !_authenticated)
+            IconButton(
+              tooltip: _hybrid ? 'تبديل إلى العرض الافتراضي' : 'تجربة وضع عرض آخر',
+              onPressed: _working || _starting ? null : () => _run(_changeRendering),
+              icon: const Icon(Icons.layers_outlined),
+            ),
           if (_ready)
             IconButton(
               tooltip: 'إعادة تحميل الدفتر',
@@ -1278,6 +1398,11 @@ class _NotebookScreenState extends State<NotebookScreen> {
           LinearProgressIndicator(
             value: _working || _loadProgress <= 0 || _loadProgress >= 100
                 ? null : _loadProgress / 100,
+          ),
+        if (_displayNotice != null && _error == null)
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(_displayNotice!, textAlign: TextAlign.center),
           ),
         if (_error != null)
           Flexible(
