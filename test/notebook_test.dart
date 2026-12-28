@@ -1,9 +1,14 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iraq_emis/emis_webview_screen.dart';
 
 void main() {
-  test('Notebook login returns to students and upgrades only the official landing', () {
-    expect(Uri.parse(NotebookPage.login.url).queryParameters['ReturnUrl'], '/studentssch');
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Use the direct HTTPS login and upgrade only the official landing', () {
+    expect(NotebookPage.login.url, 'https://edustd.ur.gov.iq/login');
     expect(NotebookPage.secureLanding('http://edustd.ur.gov.iq/').toString(),
         'https://edustd.ur.gov.iq/');
     for (final url in [
@@ -15,6 +20,34 @@ void main() {
     ]) {
       expect(NotebookPage.secureLanding(url), isNull);
     }
+  });
+
+  test('Decode Android and WebView2 results without reading form fields', () {
+    const response = {'value': '/login'};
+    expect(NotebookPage.decodeResult(response), '/login');
+    expect(NotebookPage.decodeResult(jsonEncode(response)), '/login');
+    expect(NotebookPage.decodeResult(jsonEncode(jsonEncode(response))), '/login');
+    expect(() => NotebookPage.decodeResult('null'), throwsFormatException);
+    expect(() => NotebookPage.decodeResult(''), throwsFormatException);
+    expect(() => NotebookPage.decodeResult({'value': 1}), throwsFormatException);
+  });
+
+  test('Opening the phone browser sends no URL, student data or session tokens', () async {
+    const channel = MethodChannel('emis.notebook');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect(await NotebookPage.openBrowser(), isTrue);
+    expect(calls.single.method, 'openLogin');
+    expect(calls.single.arguments, isNull);
+    messenger.setMockMethodCallHandler(channel, (_) async => false);
+    expect(await NotebookPage.openBrowser(), isFalse);
+    messenger.setMockMethodCallHandler(channel, null);
+    expect(await NotebookPage.openBrowser(), isFalse);
   });
 
   test('Notebook permits official HTTPS navigation only', () {

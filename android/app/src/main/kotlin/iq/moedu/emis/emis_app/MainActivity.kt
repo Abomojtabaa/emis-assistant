@@ -1,8 +1,10 @@
 package iq.moedu.emis.emis_app
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +14,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.View
+import androidx.browser.customtabs.CustomTabsIntent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -64,6 +67,25 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Open only the public notebook login, without any app credentials or records.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.notebook")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openLogin") {
+                    result.notImplemented()
+                } else {
+                    val login = Uri.parse("https://edustd.ur.gov.iq/login")
+                    try {
+                        // The user's browser owns the tab and its cookies. Browsers
+                        // without Custom Tabs support handle this as a normal link.
+                        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, login)
+                        result.success(true)
+                    } catch (_: ActivityNotFoundException) {
+                        result.success(false)
+                    } catch (_: SecurityException) {
+                        result.success(false)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.document_save")
             .setMethodCallHandler { call, result -> documentSaver.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.national_id_nfc")

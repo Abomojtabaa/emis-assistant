@@ -89,6 +89,8 @@ flutter {
 
 // Read-only ICAO NFC experiment (Android only).
 dependencies {
+    // Browser-backed notebook login with a return path to the app.
+    implementation("androidx.browser:browser:1.8.0")
     // Bundled Latin OCR: works locally, without downloading a recognition model.
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Private live MRZ camera; Android-only, no new Flutter platform plugin.

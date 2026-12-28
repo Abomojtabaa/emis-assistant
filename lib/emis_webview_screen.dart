@@ -601,13 +601,35 @@ class _EmisWebviewScreenState extends State<EmisWebviewScreen> {
 
 // Keep the notebook separate from the EMIS login token scanner.
 enum NotebookPage {
-  login('تسجيل الدخول', 'https://edustd.ur.gov.iq/login?ReturnUrl=%2Fstudentssch'),
+  login('تسجيل الدخول', 'https://edustd.ur.gov.iq/login'),
   students('الطلاب', 'https://edustd.ur.gov.iq/studentssch'),
   staff('كادر المدرسة', 'https://edustd.ur.gov.iq/teachers');
 
   const NotebookPage(this.label, this.url);
   final String label;
   final String url;
+
+  static const _browser = MethodChannel('emis.notebook');
+
+  static Future<bool> openBrowser() async {
+    try {
+      return await _browser.invokeMethod<bool>('openLogin') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static String decodeResult(Object? result) {
+    // Android wraps the JS string in JSON. WebView2 may have decoded it already.
+    dynamic value = result;
+    for (var i = 0; i < 2 && value is String; i++) {
+      value = jsonDecode(value);
+    }
+    if (value is Map && value['value'] is String) return value['value'] as String;
+    throw const FormatException('Invalid notebook response');
+  }
 
   // The official login POST can return an HTTP Location for the site
   // root. Upgrade that exact redirect locally before issuing a GET.
@@ -670,6 +692,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
   String? _error;
   bool _loadingPage = true;
   bool _timedOut = false;
+  int _loadProgress = 0;
+  bool _pageFinished = false;
+  String _probe = '';
   String? _documentUrl;
   bool _plain = false;
   Timer? _deadline;
@@ -679,6 +704,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
     if (!mounted) return;
     _generation++;
     _timedOut = false;
+    _loadProgress = 0;
+    _pageFinished = false;
+    _probe = '';
     _deadline?.cancel();
     setState(() {
       _error = null;
@@ -686,7 +714,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
     });
     _deadline = Timer(const Duration(seconds: 25), () {
       _timedOut = true;
-      _pageError('لم يظهر محتوى الدفتر خلال 25 ثانية. تحقق من اتصالك بالموقع.');
+      final reason = _probe == 'bridge'
+          ? 'تعذّر فحص الصفحة داخل المتصفح المدمج.'
+          : _pageFinished
+              ? 'انتهى تحميل الموقع دون ظهور محتوى الصفحة.'
+              : 'لم يكتمل تحميل الدفتر داخل التطبيق ($_loadProgress٪).';
+      _pageError(reason);
     });
   }
 
@@ -699,24 +732,34 @@ class _NotebookScreenState extends State<NotebookScreen> {
     });
   }
 
+  Future<void> _openBrowser() async {
+    if (await NotebookPage.openBrowser() || !mounted) return;
+    _message('تعذّر فتح المتصفح. افتح ${NotebookPage.login.url}');
+  }
+
   Future<void> _retryPage() async {
     _plain = true;
-    if (!_ready) {
+    if (!_ready || Platform.isAndroid) {
+      // A stalled Android WebView may never complete even its JS calls.
+      // Retire the old controller without clearing cookies shared with EMIS.
+      _timer?.cancel();
+      _mobile = null;
+      _ready = false;
+      _path = '/login';
+      _selected = null;
       _beginPage();
       await _start();
       return;
     }
-    try {
-      await _open(NotebookPage.login);
-    } catch (_) {
-      _pageError('تعذر فتح رابط الدخول.');
-    }
+    await _open(NotebookPage.login);
   }
 
   Widget _browser() {
     if (!_ready) return const Center(child: CircularProgressIndicator());
     if (Platform.isWindows) return win_wv.Webview(_win);
-    if (Platform.isAndroid) {
+    // Start with the same widget used for the main EMIS login. If the
+    // user retries, use Android hybrid composition with a new controller.
+    if (Platform.isAndroid && _plain) {
       return WebViewWidget.fromPlatformCreationParams(
         params: android.AndroidWebViewWidgetCreationParams(
           controller: _mobile!.platform,
@@ -731,14 +774,16 @@ class _NotebookScreenState extends State<NotebookScreen> {
   static const _students = "location.origin==='https://edustd.ur.gov.iq' && "
       "['/studentssch','/studentssch/'].includes(location.pathname)";
   Timer? _timer;
-  bool _checking = false;
+  int? _checkingGeneration;
   String _path = '/login';
   String? _selected;
   String? _css;
   List<Map<String, dynamic>> _stages = [];
   bool _loadingStages = false;
   bool _catalogFailed = false;
-  bool get _signedInPage => _path != '/login' && _path != '/login/';
+  bool get _signedInPage => const {
+    '/', '/studentssch', '/studentssch/', '/teachers', '/teachers/',
+  }.contains(_path);
 
   Future<void> _refreshStages() async {
     if (_loadingStages) return;
@@ -759,38 +804,36 @@ class _NotebookScreenState extends State<NotebookScreen> {
     }
   }
 
-  Future<String> _themeCss() async {
-    final css = await rootBundle.loadString('assets/notebook/theme.css');
-    final fonts = StringBuffer();
-    for (final weight in [400, 700]) {
-      final data = await rootBundle.load('assets/fonts/Cairo-$weight.ttf');
-      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      fonts.write('@font-face{font-family:Cairo;font-weight:$weight;'
-          'src:url(data:font/ttf;base64,${base64Encode(bytes)}) format("truetype")}');
+  // Blazor can change routes without a full navigation. Never read form
+  // values or page text. Do not wait on unrelated stylesheets or images.
+  static const _pageProbe = r'''(() => {
+    if (location.origin !== 'https://edustd.ur.gov.iq') return 'waiting';
+    if (document.title.trim() === 'Access Restricted') return 'restricted';
+    if (!document.body) return 'waiting';
+    const visible = el => el && el.getClientRects().length > 0 &&
+        getComputedStyle(el).visibility !== 'hidden';
+    const login = document.querySelector('.login-container form, form[action*="/login"], form input[type="password"]');
+    if (visible(login)) return '/login';
+    const content = document.querySelector('main, article, [role="main"]') || document.body;
+    if (!visible(content) || !content.querySelector('h1,h2,form,button,a,table,input:not([type="hidden"]),[role="alert"]')) {
+      return 'empty';
     }
-    return '$fonts$css';
-  }
+    return location.pathname.toLowerCase();
+  })()''';
 
-  // Blazor can navigate without a full page load. Only inspect the path
-  // and stylesheet marker, never the official form or its credentials.
   Future<void> _syncPage() async {
-    if (!mounted || _checking || (_error != null && !_timedOut)) return;
-    _checking = true;
+    if (!mounted || !_ready || _checkingGeneration == _generation ||
+        (_error != null && !_timedOut)) return;
     final generation = _generation;
+    _checkingGeneration = generation;
     try {
       final mode = Theme.of(context).brightness.name;
-      final path = await _evaluate('''(() => {
-        if(location.origin!=='https://edustd.ur.gov.iq' || !document.body ||
-           document.readyState==='loading') return '';
-        if(document.title.trim()==='Access Restricted') return 'restricted';
-        if(location.pathname==='/login' && !document.querySelector('form input[type=password]')) return '';
-        if(!document.body.getBoundingClientRect().height) return '';
-        return location.pathname;
-      })()''');
-      if (!mounted || generation != _generation || path.isEmpty ||
-          (_error != null && !_timedOut)) return;
+      final path = await _evaluate(_pageProbe).timeout(const Duration(seconds: 4));
+      if (!mounted || generation != _generation || (_error != null && !_timedOut)) return;
+      _probe = path;
+      if (path == 'waiting' || path == 'empty') return;
       if (path == 'restricted') {
-        if (_loadingPage) _pageError('رفض الموقع الوصول (403). راجع تفاصيل الرفض أدناه أو جرّب شبكة أخرى.');
+        _pageError('رفض الموقع الوصول من المتصفح المدمج. راجع تفاصيل الرفض أدناه.');
         return;
       }
       if (_loadingPage || _error != null) {
@@ -802,7 +845,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
       }
       if (_path != path) {
         final wasLogin = !_signedInPage;
-        setState(() => _path = path);
+        setState(() {
+          _path = path;
+          if (!_signedInPage) _selected = null;
+        });
         if (wasLogin && _signedInPage) unawaited(_refreshStages());
       }
       if (_plain) return;
@@ -812,7 +858,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
         return document.getElementById('emis-theme') ? 'ok' : 'style';
       })()''');
       if (style == 'style') {
-        _css ??= await _themeCss();
+        // The site already supplies Cairo and disallows data: web fonts.
+        _css ??= await rootBundle.loadString('assets/notebook/theme.css');
         if (!mounted || generation != _generation || _plain) return;
         await _evaluate('''(() => {
           if(location.origin!=='https://edustd.ur.gov.iq') return '';
@@ -825,9 +872,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
         return;
       }
     } catch (_) {
-      // The next check runs in the new document after navigation.
+      if (mounted && generation == _generation && _loadingPage) _probe = 'bridge';
     } finally {
-      _checking = false;
+      if (_checkingGeneration == generation) _checkingGeneration = null;
     }
   }
 
@@ -852,17 +899,29 @@ class _NotebookScreenState extends State<NotebookScreen> {
         _mobile = controller;
         await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
         await controller.setNavigationDelegate(NavigationDelegate(
+          onProgress: (progress) {
+            if (_mobile == controller && mounted && _loadingPage && _loadProgress != progress) {
+              setState(() => _loadProgress = progress);
+            }
+          },
           onPageStarted: (url) {
+            if (_mobile != controller || !mounted) return;
             _documentUrl = url;
             _beginPage();
           },
-          onPageFinished: (_) => unawaited(_syncPage()),
+          onPageFinished: (url) {
+            if (_mobile != controller || !mounted || !NotebookPage.allows(url)) return;
+            _pageFinished = true;
+            unawaited(_syncPage());
+          },
           onWebResourceError: (error) {
+            if (_mobile != controller || !mounted) return;
             if (error.isForMainFrame == true && error.errorCode != -999) {
               _pageError('تعذر تحميل الدفتر. رمز المتصفح ${error.errorCode}');
             }
           },
           onHttpError: (error) {
+            if (_mobile != controller || !mounted) return;
             final status = error.response?.statusCode;
             final uri = error.request?.uri;
             if (uri != null && uri.toString() == _documentUrl && status != null && status >= 400) {
@@ -872,6 +931,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
             }
           },
           onNavigationRequest: (request) {
+            if (_mobile != controller || !mounted) return NavigationDecision.prevent;
             if (!request.isMainFrame || NotebookPage.allows(request.url)) {
               return NavigationDecision.navigate;
             }
@@ -887,6 +947,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
       }
       if (!mounted) return;
       setState(() => _ready = true);
+      // Attach the platform view before navigating on Android.
+      if (Platform.isAndroid) await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       _timer?.cancel();
       _timer = Timer.periodic(
         const Duration(milliseconds: 650), (_) => _syncPage(),
@@ -920,9 +983,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
     final Object? result = Platform.isWindows
         ? await _win.executeScript(script)
         : await _mobile!.runJavaScriptReturningResult(script);
-    dynamic decoded = jsonDecode(result.toString());
-    if (decoded is String) decoded = jsonDecode(decoded);
-    return decoded['value'] as String;
+    return NotebookPage.decodeResult(result);
   }
 
   Future<void> _switchPage(NotebookPage page) async {
@@ -1029,6 +1090,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
         title: const Text('الدفتر الإلكتروني'),
         icon: Icons.menu_book_rounded,
         actions: [
+          if (Platform.isAndroid && !_signedInPage)
+            IconButton(
+              tooltip: 'فتح الدفتر في متصفح الهاتف',
+              onPressed: _openBrowser,
+              icon: const Icon(Icons.open_in_browser_rounded),
+            ),
           if (!_signedInPage && _ready)
             IconButton(
               tooltip: 'فتح الدخول بتصميم الموقع الأصلي',
@@ -1100,22 +1167,40 @@ class _NotebookScreenState extends State<NotebookScreen> {
               ]),
             )),
           ),
-        if (_working || _loadingPage) const LinearProgressIndicator(),
+        if (_working || _loadingPage)
+          LinearProgressIndicator(
+            value: _working || _loadProgress <= 0 || _loadProgress >= 100
+                ? null : _loadProgress / 100,
+          ),
         if (_error != null)
-          Material(
-            color: Theme.of(context).colorScheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(children: [
-                Text(_error!, textAlign: TextAlign.center, style: TextStyle(
-                  fontFamily: 'Cairo',
-                  color: Theme.of(context).colorScheme.onErrorContainer)),
-                TextButton.icon(
-                  onPressed: _working ? null : () => _run(_retryPage),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('إعادة فتح الدخول بتصميم الموقع الأصلي'),
-                ),
-              ]),
+          Flexible(
+            child: Material(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Column(children: [
+                  Text(_error!, textAlign: TextAlign.center, style: TextStyle(
+                    fontFamily: 'Cairo',
+                    color: Theme.of(context).colorScheme.onErrorContainer)),
+                  TextButton.icon(
+                    onPressed: _working ? null : () => _run(_retryPage),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('إعادة المحاولة داخل التطبيق'),
+                  ),
+                  if (Platform.isAndroid) ...[
+                    FilledButton.icon(
+                      onPressed: _openBrowser,
+                      icon: const Icon(Icons.open_in_browser_rounded),
+                      label: const Text('فتح في متصفح الهاتف'),
+                    ),
+                    const SizedBox(height: 6),
+                    Text('جلسة المتصفح منفصلة. جلب الطلاب متاح داخل التطبيق فقط.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontFamily: 'Cairo', fontSize: 12,
+                        color: Theme.of(context).colorScheme.onErrorContainer)),
+                  ],
+                ]),
+              ),
             ),
           ),
         Expanded(child: _ready || _error == null ? _browser() : const SizedBox.shrink()),
