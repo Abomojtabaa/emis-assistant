@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Android 14 (API 34) and newer use the OS trust store, which
+         includes ISRG Root X2 on supported, normally configured devices.
+         Keep the system's security updates and CA distrust decisions.
+         Do not add a bundled trust anchor on these devices. -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

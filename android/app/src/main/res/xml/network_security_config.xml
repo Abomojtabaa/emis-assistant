@@ -5,7 +5,9 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <!-- Android 13 and older stores may lack ISRG Root X2.
+    <!-- Compatibility configuration for Android API 24–33.
+         Android 6 (API 23) does not implement Network Security Config.
+         API 34+ selects res/xml-v34/network_security_config.xml instead.
          Official public CA: https://letsencrypt.org/certs/isrg-root-x2.pem
          SHA-256: 69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470
          Retain system anchors and normal TLS verification; scope the
