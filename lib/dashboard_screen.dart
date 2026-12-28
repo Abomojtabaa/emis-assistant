@@ -663,29 +663,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   ),
                                   if (!_isTeacherAccount)
                                     SizedBox(
-                                      width: cardWidth,
-                                      height: cardHeight,
-                                      child: _AnimatedServiceCard(
-                                        title: 'الدفتر الإلكتروني',
-                                        icon: Icons.menu_book_rounded,
-                                        accentColor: const Color(0xFF087F70),
-                                        secondaryColor: const Color(0xFF22B8A6),
-                                        isDark: isDark,
-                                        animation: _ambientController,
-                                        effectType: _IconEffectType.orbitalSwirl,
-                                        onTap: () => Navigator.push(context,
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => NotebookScreen(
-                                              token: widget.token,
-                                              schoolId: widget.schoolId,
-                                              schoolName: widget.schoolName,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  if (!_isTeacherAccount)
-                                    SizedBox(
                                     width: cardWidth,
                                     height: cardHeight,
                                     child: _AnimatedServiceCard(
@@ -882,6 +859,29 @@ class _DashboardScreenState extends State<DashboardScreen>
                                               schoolId: widget.schoolId,
                                               schoolName: widget.schoolName,
                                               allStudents: widget.allStudents,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (!_isTeacherAccount)
+                                    SizedBox(
+                                      width: cardWidth,
+                                      height: cardHeight,
+                                      child: _AnimatedServiceCard(
+                                        title: 'الدفتر الإلكتروني',
+                                        icon: Icons.menu_book_rounded,
+                                        accentColor: const Color(0xFF087F70),
+                                        secondaryColor: const Color(0xFF22B8A6),
+                                        isDark: isDark,
+                                        animation: _ambientController,
+                                        effectType: _IconEffectType.orbitalSwirl,
+                                        onTap: () => Navigator.push(context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => NotebookScreen(
+                                              token: widget.token,
+                                              schoolId: widget.schoolId,
+                                              schoolName: widget.schoolName,
                                             ),
                                           ),
                                         ),
