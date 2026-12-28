@@ -1108,6 +1108,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
               padding: const EdgeInsets.all(12),
               child: Column(children: [
                 Text(_error!, textAlign: TextAlign.center, style: TextStyle(
+                  fontFamily: 'Cairo',
                   color: Theme.of(context).colorScheme.onErrorContainer)),
                 TextButton.icon(
                   onPressed: _working ? null : () => _run(_retryPage),
