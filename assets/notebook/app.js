@@ -438,11 +438,12 @@ window.emisNotebookReport=()=>JSON.stringify({checked,rows:students.map((r,i)=>[
 // Explicit allowlisted actions for the native Flutter overlay. There is no
 // generic JavaScript, edit, delete, swap or record-identity mutation action.
 window.emisNotebookSetNativeMode=value=>{
+  guardSession();
   if(typeof value!=='boolean')return 'invalid';
   if(busy||confirming||pendingPrompt)return 'busy';
-  if(nativeMode!==value){nativeMode=value;invalidateAudit();scopeCache.clear();}
+  if(nativeMode!==value){nativeMode=value;invalidateAudit();scopeCache.clear();render();}
   if(nativeMode){$('panel').hidden=true;$('progressPanel').hidden=true;}
-  else window.emisNotebookShowTools();
+  else {$('panel').hidden=true;$('progressPanel').hidden=true;}
   return 'ok';
 };
 function orderPreview(){
