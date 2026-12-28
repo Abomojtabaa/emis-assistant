@@ -682,10 +682,10 @@ class NotebookScreen extends StatefulWidget {
           gradeOf(geoOptionLabel(item), schoolName: schoolName) != 0).toList();
 
   static int gradeOf(String label, {String schoolName = ''}) {
-    final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^(الصف|المرحلة|صف|مرحلة)\s+'), '');
-    final third = RegExp(r'^(الثالث|الثالثة|ثالث|ثالثة|3|٣)(\s|$)').hasMatch(name);
-    final sixth = RegExp(r'^(السادس|السادسة|سادس|سادسة|6|٦)(\s|$)').hasMatch(name);
-    final fifth = RegExp(r'^(الخامس|الخامسة|خامس|خامسة|5|٥)(\s|$)').hasMatch(name);
+    final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^(الصف|المرحله|صف|مرحله)\s+'), '');
+    final third = RegExp(r'^(الثالث|الثالثه|ثالث|ثالثه|3|٣|۳)(\s|$)').hasMatch(name);
+    final sixth = RegExp(r'^(السادس|السادسه|سادس|سادسه|6|٦|۶)(\s|$)').hasMatch(name);
+    final fifth = RegExp(r'^(الخامس|الخامسه|خامس|خامسه|5|٥|۵)(\s|$)').hasMatch(name);
     final vocational = RegExp(r'مهني|صناع|زراع|تجار|فنون|حاسوب|سياح|فندق|تطبيق').hasMatch(name);
     if (sixth && !name.contains('متوسط')) return 6;
     if (third && !name.contains('ابتدائي') &&
