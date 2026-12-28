@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' as io;
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'emis_data_engine.dart';
@@ -15,6 +16,80 @@ class EmisLoginVerification {
 /// GET may be retried; mutations are never replayed automatically.
 /// Refresh credentials and prior token aliases live only in this session.
 class EmisApiClient {
+  // The notebook has an independent, per-login cookie jar. No EMIS bearer,
+  // persisted credentials, automatic redirects or retries of form submissions.
+  static Map<String, String> notebookForm(String html, String number, String pin) {
+    final hidden = <String, String>{};
+    for (final input in RegExp(r'<input\b[^>]*>', caseSensitive: false).allMatches(html)) {
+      final attributes = <String, String>{
+        for (final m in RegExp(r'''(\w+)\s*=\s*["']([^"']*)["']''').allMatches(input[0]!))
+          m[1]!.toLowerCase(): m[2]!,
+      };
+      if (attributes['type'] == 'hidden') {
+        hidden[attributes['name'] ?? ''] = attributes['value'] ?? '';
+      }
+    }
+    final token = hidden['__RequestVerificationToken'];
+    if (hidden['_handler'] != 'LoginForm' || token == null || token.isEmpty) {
+      throw const FormatException('Notebook form unavailable');
+    }
+    return {
+      '_handler': 'LoginForm', '__RequestVerificationToken': token,
+      'Model.PSchCode': number, 'Model.Password': pin,
+    };
+  }
+
+  static Future<List<String>> notebookLogin(String number, String pin) async {
+    const origin = 'https://edustd.ur.gov.iq';
+    final login = Uri.parse('$origin/login?ReturnUrl=%2Fstudentssch');
+    final client = io.HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    final jar = <String, io.Cookie>{};
+    Future<(int, String)> send(Uri uri, [Map<String, String>? form]) async {
+      final request = await client.openUrl(form == null ? 'GET' : 'POST', uri);
+      request.followRedirects = false;
+      request.cookies.addAll(jar.values);
+      request.headers.set('Accept', 'text/html');
+      if (form != null) {
+        request.headers.set('Origin', origin);
+        request.headers.set('Referer', login.toString());
+        request.headers.set('Content-Type', 'application/x-www-form-urlencoded');
+        request.add(utf8.encode(Uri(queryParameters: form).query));
+      }
+      final response = await request.close();
+      for (final cookie in response.cookies) {
+        if (cookie.value.isEmpty || cookie.maxAge == 0) {
+          jar.remove(cookie.name);
+        } else {
+          jar[cookie.name] = cookie;
+        }
+      }
+      final html = await response.transform(utf8.decoder).join();
+      if (response.statusCode == 403) throw const io.HttpException('403');
+      return (response.statusCode, html);
+    }
+    try {
+      const limit = Duration(seconds: 20);
+      final page = await send(login).timeout(limit);
+      if (page.$1 != 200) throw const io.HttpException('login');
+      final fields = notebookForm(page.$2, number, pin);
+      final result = await send(login, fields).timeout(limit);
+      if (result.$1 == 200 || result.$1 == 401) return [];
+      if (![302, 303].contains(result.$1) || jar.isEmpty) {
+        throw const io.HttpException('session');
+      }
+      // Never follow the HTTP Location. Verify access at the fixed HTTPS route.
+      final check = await send(Uri.parse('$origin/studentssch')).timeout(limit);
+      if (check.$1 != 200 || check.$2.contains('name="Model.Password"') ||
+          !check.$2.contains('/logout')) {
+        throw const io.HttpException('verification');
+      }
+      return [for (final c in jar.values)
+        '${c.name}=${c.value}; Path=/; Secure; HttpOnly; SameSite=Lax'];
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   EmisApiClient({http.Client? client, http.Client? classroomReadClient,
     String? token, String? refreshToken, bool loggedOut = false})
       : _client = client ?? http.Client(),

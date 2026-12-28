@@ -737,6 +737,112 @@ class _NotebookScreenState extends State<NotebookScreen> {
     _message('تعذّر فتح المتصفح. افتح ${NotebookPage.login.url}');
   }
 
+  final _number = TextEditingController();
+  final _pin = TextEditingController();
+  bool _login = Platform.isAndroid;
+  String? _loginError;
+
+  void _returnToForm(String? message) {
+    _timer?.cancel();
+    _deadline?.cancel();
+    _generation++;
+    _mobile = null;
+    setState(() {
+      _login = true;
+      _ready = false;
+      _loginError = message;
+      _path = '/login';
+      _selected = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _submitLogin() async {
+    if (_working) return;
+    String normalized(String input) => input.trim().replaceAllMapped(
+      RegExp('[٠-٩۰-۹]'), (m) => (m[0]!.codeUnitAt(0) % 16).toString(),
+    );
+    final number = normalized(_number.text);
+    final pin = normalized(_pin.text);
+    if (number.isEmpty || !RegExp(r'^\d{6}$').hasMatch(pin)) {
+      setState(() => _loginError = 'أدخل رقم المستخدم والرمز السري المكوّن من 6 أرقام.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    _pin.clear();
+    setState(() {
+      _working = true;
+      _loginError = null;
+    });
+    try {
+      final cookies = await EmisApiClient.notebookLogin(number, pin);
+      if (!mounted) return;
+      if (cookies.isEmpty) {
+        setState(() => _loginError = 'لم يقبل الموقع بيانات الدخول. تحقق من الرقم واستخدم رمزاً جديداً.');
+        return;
+      }
+      final ok = await NotebookPage._browser.invokeMethod<bool>('installSession', cookies);
+      if (!mounted) return;
+      if (ok != true) throw const HttpException('session');
+      setState(() => _login = false);
+      await _start();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loginError = error is HttpException && error.message == '403'
+          ? 'رفض موقع الدفتر الاتصال (403).'
+          : error is TimeoutException || error is SocketException
+              ? 'تعذّر الاتصال بموقع الدفتر. حاول مجدداً برمز جديد.'
+              : 'تعذّر تأكيد جلسة الدفتر. حاول مجدداً برمز جديد.');
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Widget _loginForm(bool dark) {
+    return SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 450),
+        padding: const EdgeInsets.all(22),
+        decoration: EmisDesign.panelDecoration(dark),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.menu_book_rounded, size: 48, color: EmisDesign.purple),
+          const SizedBox(height: 12),
+          Text('تسجيل الدخول', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 24),
+          TextField(
+            controller: _number, enabled: !_working,
+            keyboardType: TextInputType.number, textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'رقم المستخدم',
+              prefixIcon: Icon(Icons.person_outline_rounded)),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _pin, enabled: !_working, obscureText: true,
+            autocorrect: false, enableSuggestions: false,
+            keyboardType: TextInputType.number, textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submitLogin(),
+            decoration: const InputDecoration(labelText: 'الرمز السري',
+              helperText: 'رمز من 6 أرقام من تطبيق المدرسة',
+              prefixIcon: Icon(Icons.lock_outline_rounded)),
+          ),
+          if (_loginError != null) Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(_loginError!, style: TextStyle(fontFamily: 'Cairo',
+              color: Theme.of(context).colorScheme.error)),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: _working ? null : _submitLogin,
+            icon: const Icon(Icons.login_rounded),
+            label: Text(_working ? 'جارٍ التحقق…' : 'تسجيل الدخول'),
+          )),
+          if (_working) const LinearProgressIndicator(),
+        ]),
+      ),
+    )));
+  }
+
   Future<void> _retryPage() async {
     _plain = true;
     if (!_ready || Platform.isAndroid) {
@@ -843,6 +949,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
           _error = null;
         });
       }
+      if (Platform.isAndroid && (path == '/login' || path == '/login/')) {
+        _returnToForm('انتهت جلسة الدفتر. سجّل الدخول مجدداً.');
+        return;
+      }
       if (_path != path) {
         final wasLogin = !_signedInPage;
         setState(() {
@@ -883,7 +993,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   @override
   void initState() {
     super.initState();
-    _start();
+    if (!_login) _start();
   }
 
   Future<void> _start() async {
@@ -954,7 +1064,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
       _timer = Timer.periodic(
         const Duration(milliseconds: 650), (_) => _syncPage(),
       );
-      await _open(NotebookPage.login);
+      await _open(Platform.isAndroid ? NotebookPage.students : NotebookPage.login);
     } catch (_) {
       _pageError('تعذرت تهيئة المتصفح المدمج. تحقق من تحديث Android System WebView.');
     }
@@ -962,6 +1072,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   @override
   void dispose() {
+    _number.dispose();
+    _pin.dispose();
     _timer?.cancel();
     _deadline?.cancel();
     if (_ready && Platform.isWindows) _win.dispose();
@@ -1084,6 +1196,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    if (_login) {
+      return EmisPageScaffold(
+        appBar: const EmisPageAppBar(title: Text('الدفتر الإلكتروني'), icon: Icons.menu_book_rounded),
+        body: _loginForm(dark),
+      );
+    }
     final showPicker = _signedInPage && !_path.startsWith('/teachers');
     return EmisPageScaffold(
       appBar: EmisPageAppBar(
@@ -1098,7 +1216,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
             ),
           if (!_signedInPage && _ready)
             IconButton(
-              tooltip: 'فتح الدخول بتصميم الموقع الأصلي',
+              tooltip: 'إعادة تحميل الدفتر',
               onPressed: _working ? null : () => _run(_retryPage),
               icon: const Icon(Icons.refresh_rounded),
             ),

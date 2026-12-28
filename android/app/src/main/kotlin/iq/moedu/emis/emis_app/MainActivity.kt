@@ -14,6 +14,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.View
+import android.webkit.CookieManager
 import androidx.browser.customtabs.CustomTabsIntent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -70,7 +71,20 @@ class MainActivity : FlutterActivity() {
         // Open only the public notebook login, without any app credentials or records.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.notebook")
             .setMethodCallHandler { call, result ->
-                if (call.method != "openLogin") {
+                if (call.method == "installSession") {
+                    val cookies = (call.arguments as? List<*>)?.filterIsInstance<String>().orEmpty()
+                    val store = CookieManager.getInstance()
+                    fun install(index: Int) {
+                        if (index == cookies.size) {
+                            result.success(cookies.isNotEmpty())
+                            return
+                        }
+                        store.setCookie("https://edustd.ur.gov.iq/", cookies[index]) { ok ->
+                            if (ok) install(index + 1) else result.success(false)
+                        }
+                    }
+                    install(0)
+                } else if (call.method != "openLogin") {
                     result.notImplemented()
                 } else {
                     val login = Uri.parse("https://edustd.ur.gov.iq/login")

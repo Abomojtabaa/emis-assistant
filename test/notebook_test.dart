@@ -1,3 +1,4 @@
+import 'package:iraq_emis/emis_api_client.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -6,6 +7,16 @@ import 'package:iraq_emis/emis_webview_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Notebook form uses a fresh verification token and preserves leading zeros', () {
+    const page = '<input name="_handler" type="hidden" value="LoginForm">'
+        '<input type="hidden" name="__RequestVerificationToken" value="fresh">';
+    final body = EmisApiClient.notebookForm(page, '0123', '001234');
+    expect(body['Model.PSchCode'], '0123');
+    expect(body['Model.Password'], '001234');
+    expect(body['__RequestVerificationToken'], 'fresh');
+    expect(() => EmisApiClient.notebookForm('', '0123', '001234'), throwsFormatException);
+  });
 
   test('Use the direct HTTPS login and upgrade only the official landing', () {
     expect(NotebookPage.login.url, 'https://edustd.ur.gov.iq/login');
