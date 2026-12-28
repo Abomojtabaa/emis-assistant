@@ -11,5 +11,8 @@ assert.ok(e.appendIssue([r('باسم'),r('أحمد')],'حسن'));
 assert.ok(e.appendConfirmed([r('أحمد')],[r('أحمد'),r('باسم')],r('باسم')));
 assert.equal(e.appendConfirmed([r('باسم')],[r('أحمد'),r('باسم')],r('أحمد')),false);
 assert.equal(e.index([r('أحمد'),r('أحمد')]).get('أحمد').length,2);
+assert.equal(e.priorIssue([0,1,2,3],3,i=>i===0||i===2),1);
+assert.ok(e.appendIssue([r('أحمد'),r('خالد')],'باسم'));
+assert.equal(e.appendConfirmed([r('أحمد')],[r('أحمد'),{...r('باسم'),year:'2011'}],r('باسم')),false);
 new Function(source+'\n'+fs.readFileSync('assets/notebook/app.js','utf8'));
 console.log('Notebook engine safety tests passed');

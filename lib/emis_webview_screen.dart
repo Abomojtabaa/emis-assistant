@@ -1412,6 +1412,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   Future<void> _exportNotebookReport(bool pdf) async {
     if (!_signedInPage || !_reportReady || !NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) return;
     if (await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'") == 'busy') { _message('أوقف العملية أولاً.'); return; }
+    if (_selected != _loadedStageId) { _message('اجلب الصف المختار أولاً.'); return; }
     final raw = await _evaluate("window.emisNotebookReport?.() ?? ''");
     if (raw.isEmpty) { _message('اجلب الصف وافحصه أولاً.'); return; }
     final data = jsonDecode(raw);
