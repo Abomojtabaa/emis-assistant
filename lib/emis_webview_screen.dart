@@ -622,6 +622,9 @@ class NotebookScreen extends StatefulWidget {
   });
   final String token, schoolId, schoolName;
 
+  static List<Map<String, dynamic>> supportedStages(List<Map<String, dynamic>> stages) =>
+      stages.where((item) => gradeOf(geoOptionLabel(item)) != 0).toList();
+
   static int gradeOf(String label) {
     final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^الصف\s+'), '');
     if (name.contains('ابتدائي')) return 0;
@@ -656,6 +659,85 @@ class _NotebookScreenState extends State<NotebookScreen> {
   bool _failed = false;
   static const _students = "location.origin==='https://edustd.ur.gov.iq' && "
       "['/studentssch','/studentssch/'].includes(location.pathname)";
+  Timer? _timer;
+  bool _checking = false;
+  String _path = '/login';
+  String? _selected;
+  String? _css;
+  List<Map<String, dynamic>> _stages = [];
+  bool _loadingStages = false;
+  bool _catalogFailed = false;
+  bool get _signedInPage => _path != '/login' && _path != '/login/';
+
+  Future<void> _refreshStages() async {
+    if (_loadingStages) return;
+    setState(() {
+      _loadingStages = true;
+      _selected = null;
+      _catalogFailed = false;
+    });
+    try {
+      final stages = await EmisStudentScan(
+        schoolId: widget.schoolId, token: widget.token,
+      ).academicStages();
+      if (mounted) setState(() => _stages = NotebookScreen.supportedStages(stages));
+    } catch (_) {
+      if (mounted) setState(() => _catalogFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingStages = false);
+    }
+  }
+
+  Future<String> _themeCss() async {
+    final css = await rootBundle.loadString('assets/notebook/theme.css');
+    final fonts = StringBuffer();
+    for (final weight in [400, 700]) {
+      final data = await rootBundle.load('assets/fonts/Cairo-$weight.ttf');
+      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      fonts.write('@font-face{font-family:Cairo;font-weight:$weight;'
+          'src:url(data:font/ttf;base64,${base64Encode(bytes)}) format("truetype")}');
+    }
+    return '$fonts$css';
+  }
+
+  // Blazor can navigate without a full page load. Only inspect the path
+  // and stylesheet marker, never the official form or its credentials.
+  Future<void> _syncPage() async {
+    if (!mounted || _checking) return;
+    _checking = true;
+    try {
+      final mode = Theme.of(context).brightness.name;
+      final path = await _evaluate('''(() => {
+        if(location.origin!=='https://edustd.ur.gov.iq' || !document.head) return '';
+        document.documentElement.dataset.notebook='$mode';
+        return document.getElementById('emis-theme') ? location.pathname : 'style';
+      })()''');
+      if (!mounted || path.isEmpty) return;
+      if (path == 'style') {
+        _css ??= await _themeCss();
+        if (!mounted) return;
+        await _evaluate('''(() => {
+          if(location.origin!=='https://edustd.ur.gov.iq') return '';
+          const style=document.createElement('style');
+          style.id='emis-theme';
+          style.textContent=${jsonEncode(_css)};
+          document.head.append(style);
+          return 'ok';
+        })()''');
+        return;
+      }
+      if (_path != path) {
+        final wasLogin = !_signedInPage;
+        setState(() => _path = path);
+        if (wasLogin && _signedInPage) await _refreshStages();
+      }
+    } catch (_) {
+      // The next check runs in the new document after navigation.
+    } finally {
+      _checking = false;
+    }
+  }
+
   String _progress = '';
 
   @override
@@ -685,6 +767,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
       if (!mounted) return;
       setState(() => _ready = true);
       await _open(NotebookPage.login);
+      if (mounted) _timer = Timer.periodic(
+        const Duration(milliseconds: 650), (_) => _syncPage(),
+      );
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
@@ -692,6 +777,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     if (_ready && Platform.isWindows) _win.dispose();
     super.dispose();
   }
@@ -725,41 +811,33 @@ class _NotebookScreenState extends State<NotebookScreen> {
     if (mounted) await _open(page);
   }
 
-  Future<void> _loadGrade(int grade) async {
+  Future<void> _loadGrade() async {
+    final id = _selected;
+    if (id == null) return;
+    final stages = _stages;
+    final stage = stages.singleWhere((item) => geoOptionId(item) == id);
+    final grade = NotebookScreen.gradeOf(geoOptionLabel(stage));
     const check = "($_students) ? (window.emisNotebookBusy?.() ? 'busy' : 'ok') : 'wrong'";
+    if (await _evaluate(check) == 'wrong') {
+      if (!mounted) return;
+      await _open(NotebookPage.students);
+      for (var attempt = 0; attempt < 40 && mounted; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        if (!mounted) return;
+        try {
+          if (await _evaluate("($_students) && document.readyState==='complete' ? 'ok' : ''") == 'ok') break;
+        } catch (_) {
+          // Navigation is still in progress.
+        }
+      }
+    }
+    if (!mounted) return;
     final state = await _evaluate(check);
     if (state != 'ok') {
       _message(state == 'busy' ? 'أنه الدفعة الحالية أولاً.' : 'سجّل الدخول وافتح صفحة الطلاب أولاً.');
       return;
     }
     final scanner = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
-    final stages = await scanner.academicStages();
-    if (!mounted) return;
-    final options = stages.where((stage) =>
-        NotebookScreen.gradeOf(geoOptionLabel(stage)) == grade).toList();
-    if (options.isEmpty) {
-      _message('الصف المطلوب غير متاح في هذه المدرسة.');
-      return;
-    }
-    final id = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('جلب طلاب من ${widget.schoolName}'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Text('تأكد من تطابق المدرسة في الدفتر. سيستبدل الجلب قائمة المراجعة دون تسجيل الطلاب.'),
-          ),
-          for (final option in options)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, geoOptionId(option)),
-              child: Text(geoOptionLabel(option)),
-            ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-        ],
-      ),
-    );
-    if (!mounted || id == null) return;
     final records = await scanner.scan(
       scope: StudentScanScope.fromCatalogs(
         stageId: id, roomId: '', stages: stages, rooms: const [],
@@ -777,6 +855,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
     if (records.any((row) => row['schoolId']?.toString() != widget.schoolId ||
         NotebookScreen.gradeOf(row['_stageName'].toString()) != grade)) {
       _message('تعذّر التحقق من مدرسة أو صف أحد الطلاب. لم تُنقل البيانات.');
+      return;
+    }
+    if (_selected != id || !_signedInPage) {
+      _message('تغيّر الاختيار أو انتهت الجلسة. أعد الجلب.');
       return;
     }
     final rows = records.map((row) => NotebookScreen.studentRow(row, grade)).toList();
@@ -815,22 +897,73 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Widget button(String label, Future<void> Function() action) => TextButton(
-      onPressed: !_ready || _working ? null : () => _run(action),
-      child: Text(label),
-    );
-    return Scaffold(
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final showPicker = _signedInPage && !_path.startsWith('/teachers');
+    return EmisPageScaffold(
       appBar: const EmisPageAppBar(title: Text('الدفتر الإلكتروني'), icon: Icons.menu_book_rounded),
       body: SafeArea(child: Column(children: [
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-          for (final page in NotebookPage.values)
-            button(page.label, () => _switchPage(page)),
-        ])),
-        Wrap(children: [
-          button('جلب الثالث المتوسط', () => _loadGrade(3)),
-          button('جلب السادس الإعدادي', () => _loadGrade(6)),
-        ]),
-        Text(_progress.isEmpty ? 'مدرسة EMIS: ${widget.schoolName}' : _progress),
+        if (_signedInPage && MediaQuery.viewInsetsOf(context).bottom == 0)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
+            child: SingleChildScrollView(child: Container(
+              constraints: const BoxConstraints(maxWidth: 720),
+              margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+              padding: const EdgeInsets.all(14),
+              decoration: EmisDesign.panelDecoration(dark),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  const Icon(Icons.school_outlined, color: EmisDesign.purple),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(widget.schoolName, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
+                  if (showPicker) IconButton(
+                    tooltip: 'تحديث الصفوف',
+                    onPressed: _working || _loadingStages ? null : _refreshStages,
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                ]),
+                Row(children: [
+                  for (final page in [NotebookPage.students, NotebookPage.staff])
+                    Expanded(child: TextButton.icon(
+                      onPressed: _working ? null : () => _run(() => _switchPage(page)),
+                      icon: Icon(page == NotebookPage.students ? Icons.groups_outlined : Icons.badge_outlined),
+                      label: Text(page.label, style: const TextStyle(fontFamily: 'Cairo')),
+                    )),
+                ]),
+                if (showPicker) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    key: ValueKey(_selected),
+                    initialValue: _selected,
+                    decoration: const InputDecoration(
+                      labelText: 'الصف الدراسي', border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(14))),
+                    ),
+                    hint: Text(_loadingStages ? 'جارٍ تحميل الصفوف…' :
+                        _catalogFailed ? 'تعذر التحميل، اضغط تحديث' :
+                        _stages.isEmpty ? 'لا توجد صفوف متوافقة' : 'اختر الصف الدراسي'),
+                    items: [for (final item in _stages)
+                      DropdownMenuItem(value: geoOptionId(item),
+                        child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis))],
+                    onChanged: _working || _loadingStages ? null :
+                        (value) => setState(() => _selected = value),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7E22CE),
+                      minimumSize: const Size(0, 46)),
+                    onPressed: _selected == null || _working ? null : () => _run(_loadGrade),
+                    icon: const Icon(Icons.group_add_outlined),
+                    label: Text(_progress.isEmpty ? 'جلب طلاب الصف المختار' : _progress,
+                      style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
+                  )),
+                  const Text('الصفوف المدعومة: الثالث المتوسط والسادس العلمي',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
+                ],
+              ]),
+            )),
+          ),
         if (_working) const LinearProgressIndicator(),
         Expanded(child: _failed
             ? const Center(child: Text('تعذر فتح المتصفح المدمج'))

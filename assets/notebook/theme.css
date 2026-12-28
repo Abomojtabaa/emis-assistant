@@ -1,0 +1,53 @@
+:root {
+  --nb-bg:#f2f5fa; --nb-card:#fff; --nb-ink:#0f172a; --nb-muted:#475569;
+  --nb-field:#f8fafc; --nb-line:#e2e8f0; --nb-accent:#7e22ce; --nb-soft:#f3e8ff;
+}
+:root[data-notebook="dark"] {
+  --nb-bg:#070913; --nb-card:#141829; --nb-ink:white; --nb-muted:#d9dfef;
+  --nb-field:#0f1322; --nb-line:#343950; --nb-accent:#d8b4fe; --nb-soft:#302048;
+  color-scheme:dark;
+}
+html,body,.page,main,.login-container {background:var(--nb-bg)!important;color:var(--nb-ink)!important}
+body,body :is(h1,h2,h3,h4,h5,p,span:not([class*="icon"]),label,button,input,select,textarea,table,a,.btn){
+  font-family:Cairo,sans-serif!important;
+}
+main .main-header,.sidebar .navbar,.sidebar .nav-scrollable {
+  background:linear-gradient(120deg,#581c87,#7e22ce)!important;
+}
+.main-header .brand h1{font-size:17px!important}
+main .card,main .modal-content,main .dropdown-menu{
+  border-radius:22px!important;border:1px solid var(--nb-line)!important;
+  background:var(--nb-card)!important;color:var(--nb-ink)!important;
+  box-shadow:0 6px 22px #4414780b!important;
+}
+main .card{padding:20px!important}
+main .card :is(.text-dark,.form-label,h2),main .modal-content label{color:var(--nb-ink)!important}
+main .card :is(.text-secondary,.text-muted,small){color:var(--nb-muted)!important}
+main .card :is(.text-primary,h2.text-primary){color:var(--nb-accent)!important}
+main h2{font-size:21px!important;font-weight:800!important}
+main .form-label{display:block;font-size:14px;font-weight:700!important;margin-bottom:7px}
+main :is(.form-control,.form-select,.input-group-text){
+  background:var(--nb-field)!important;color:var(--nb-ink)!important;border-color:var(--nb-line)!important;
+  min-height:46px;border-radius:13px!important;padding-inline:12px!important;
+}
+main .input-group{display:flex;gap:4px}
+main .input-group .form-control{min-width:0;flex:1}
+main .form-control::placeholder{color:var(--nb-muted)!important;opacity:.85}
+main .form-control:focus{outline:2px solid #a855f7;box-shadow:none!important}
+main .btn{border-radius:14px!important;font-weight:700!important}
+main .btn-primary{background:linear-gradient(110deg,#6d28d9,#9333ea)!important;border:none!important;color:white!important}
+main .login-container form button[type=submit]{width:100%;min-height:50px;font-size:16px!important}
+main .login-container>div{max-width:480px!important;width:100%!important}
+main .login-container{padding:16px!important}
+main .icon-circle,main .card .bg-light{background:var(--nb-soft)!important;color:var(--nb-accent)!important}
+main .announcement-banner{padding:8px 12px!important}
+main .announcement-banner .alert{border-radius:16px!important}
+main table{--bs-table-bg:var(--nb-card);--bs-table-color:var(--nb-ink);--bs-table-border-color:var(--nb-line)}
+main thead th{background:var(--nb-soft)!important;color:var(--nb-accent)!important}
+/* Avoid duplicating the app title above the official login form. */
+main:has(.login-container) .main-header, .page:has(.login-container) .sidebar{display:none!important}
+main .main-header:has(.user-info) .brand{display:none!important}
+main .main-header:has(.user-info){border-radius:16px;margin:8px 12px}
+main .card .order-first,main .login-container .order-first{order:-1}
+main .login-container .icon-circle{display:inline-flex;padding:14px;border-radius:50%}
+main .card-body .text-center h2{color:var(--nb-accent)!important}

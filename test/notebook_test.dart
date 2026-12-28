@@ -32,4 +32,14 @@ void main() {
       '_classRoomName': 'ز', 'id': 123, 'address': 'private',
     }, 3), ['أ', 'ب', 'ج', 'د', 'هـ', 'و', '2010', 'الثالث متوسط', 'ز']);
   });
+  test('Picker retains the actual school stage IDs and labels', () {
+    final options = NotebookScreen.supportedStages([
+      {'value': 15, 'displayName': 'الثالث المتوسط'},
+      {'value': 18, 'displayName': 'الثالث الابتدائي'},
+      {'value': 27, 'displayName': 'السادس العلمي'},
+    ]);
+    expect(options.map((item) => item['value']), [15, 27]);
+    expect(options.last['displayName'], 'السادس العلمي');
+    expect(NotebookScreen.supportedStages([]), isEmpty);
+  });
 }
