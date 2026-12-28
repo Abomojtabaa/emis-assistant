@@ -67,8 +67,13 @@ void main() {
   test('Only supported notebook stages match the live catalog', () {
     expect(NotebookScreen.gradeOf('الصف الثالث المتوسط'), 3);
     expect(NotebookScreen.gradeOf('السادس الإعدادي العلمي'), 6);
-    expect(NotebookScreen.gradeOf('السادس الابتدائي'), 0);
-    expect(NotebookScreen.gradeOf('السادس الأدبي'), 0);
+    expect(NotebookScreen.gradeOf('السادس الابتدائي'), 6);
+    expect(NotebookScreen.gradeOf('السادس الأدبي'), 6);
+    expect(NotebookScreen.gradeOf('الثالث الصناعي'), 3);
+    expect(NotebookScreen.gradeOf('الثالث الزراعي'), 3);
+    expect(NotebookScreen.gradeOf('الثالث التجاري'), 3);
+    expect(NotebookScreen.gradeOf('الخامس فنون جميلة'), 5);
+    expect(NotebookScreen.gradeOf('الثالث الابتدائي'), 0);
     expect(NotebookScreen.gradeOf('الثاني متوسط'), 0);
   });
 
@@ -78,7 +83,7 @@ void main() {
       'fathersGrandFatherName': 'د', 'motherName': 'هـ',
       'mothersFatherName': 'و', 'dateOfBirth': '2010-01-02',
       '_classRoomName': 'ز', 'id': 123, 'address': 'private',
-    }, 3), ['أ', 'ب', 'ج', 'د', 'هـ', 'و', '2010', 'الثالث متوسط', 'ز']);
+    }, 'الثالث متوسط'), ['أ', 'ب', 'ج', 'د', 'هـ', 'و', '2010', 'الثالث متوسط', 'ز', '', '', '', '']);
   });
   test('Picker retains the actual school stage IDs and labels', () {
     final options = NotebookScreen.supportedStages([

@@ -12,6 +12,7 @@ import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.View
+import android.webkit.CookieManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -64,6 +65,20 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Persist the native WebView cookie store; never read, expose or extend cookies.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.notebook.session")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "flush") {
+                    result.notImplemented()
+                } else {
+                    try {
+                        CookieManager.getInstance().flush()
+                        result.success(null)
+                    } catch (_: Exception) {
+                        result.error("COOKIE_FLUSH", "Unable to flush WebView storage", null)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.document_save")
             .setMethodCallHandler { call, result -> documentSaver.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "emis.national_id_nfc")

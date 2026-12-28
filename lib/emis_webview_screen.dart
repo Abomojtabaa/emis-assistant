@@ -671,23 +671,39 @@ class NotebookScreen extends StatefulWidget {
 
   static int gradeOf(String label) {
     final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^الصف\s+'), '');
-    if (name.contains('ابتدائي')) return 0;
-    if (RegExp(r'^(الثالث|3|٣)(\s|$)').hasMatch(name) &&
-        !name.contains('اعدادي')) return 3;
-    if (RegExp(r'^(السادس|6|٦)(\s|$)').hasMatch(name) &&
-        !name.contains('متوسط') && !name.contains('ادبي')) return 6;
+    final third = RegExp(r'^(الثالث|ثالث|3|٣)(\s|$)').hasMatch(name);
+    final sixth = RegExp(r'^(السادس|سادس|6|٦)(\s|$)').hasMatch(name);
+    final fifth = RegExp(r'^(الخامس|خامس|5|٥)(\s|$)').hasMatch(name);
+    final vocational = RegExp(r'مهني|صناع|زراع|تجار|فن[oو]ن|حاسوب|سياح|فندق|تطبيق').hasMatch(name);
+    if (sixth && !name.contains('متوسط')) return 6;
+    if (third && !name.contains('ابتدائي') &&
+        (vocational || !name.contains('اعدادي'))) return 3;
+    if (fifth && name.contains('فنون')) return 5;
+    if (RegExp(r'منتهي|نهائي|تخرج').hasMatch(name)) return 1;
     return 0;
   }
 
-  static List<String> studentRow(Map<String, dynamic> detail, int grade) {
+  static List<String> studentRow(Map<String, dynamic> detail, String stageLabel) {
     final date = (detail['dateOfBirth'] ?? '').toString().trim();
+    String label(List<String> keys) {
+      for (final key in keys) {
+        final raw = detail[key];
+        final value = raw is Map ? geoOptionLabel(raw) : (raw ?? '').toString().trim();
+        if (value.isNotEmpty && !RegExp(r'^\d+$').hasMatch(value)) return value;
+      }
+      return '';
+    }
     return [
       for (final key in const ['name', 'fatherName', 'grandFatherName',
           'fathersGrandFatherName', 'motherName', 'mothersFatherName'])
         (detail[key] ?? '').toString().trim(),
       RegExp(r'^[12]\d{3}(?=$|[-/T])').stringMatch(date) ?? '',
-      grade == 3 ? 'الثالث متوسط' : 'السادس إعدادي',
+      stageLabel,
       (detail['_classRoomName'] ?? detail['classRoomName'] ?? '').toString().trim(),
+      label(['genderName', 'gender', 'sexName']),
+      label(['nationalityName', 'nationality']),
+      label(['religionName', 'religion']),
+      label(['studyLanguageName', 'studyLanguage']),
     ];
   }
 
@@ -897,6 +913,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
   bool _loadingStages = false;
   bool _catalogFailed = false;
   bool _authenticated = false;
+  bool _toolsOpen = false;
+  bool _showAllStages = false;
+  List<Map<String, dynamic>> _allStages = [];
   bool get _signedInPage => _authenticated && const {
     '/', '/studentssch', '/studentssch/', '/teachers', '/teachers/',
   }.contains(_path);
@@ -912,7 +931,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
       final stages = await EmisStudentScan(
         schoolId: widget.schoolId, token: widget.token,
       ).academicStages();
-      if (mounted) setState(() => _stages = NotebookScreen.supportedStages(stages));
+      if (mounted) setState(() {
+        _allStages = stages;
+        _stages = _showAllStages ? stages : NotebookScreen.supportedStages(stages);
+      });
     } catch (_) {
       if (mounted) setState(() => _catalogFailed = true);
     } finally {
@@ -944,6 +966,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
     if (_authenticated || _path != '/login' || _selected != null) {
       setState(() {
         _authenticated = false;
+        _toolsOpen = false;
         _path = '/login';
         _selected = null;
       });
@@ -999,7 +1022,14 @@ class _NotebookScreenState extends State<NotebookScreen> {
       }
       if (wasLogin) {
         _record('authenticated');
+        unawaited(_flushNotebookSession());
         unawaited(_refreshStages());
+      }
+      if (_toolsOpen && route.startsWith('/studentssch')) {
+        final tools = await _evaluate("window.emisNotebookPanelState?.() ?? 'missing'").timeout(const Duration(seconds: 4));
+        if (mounted && generation == _generation && tools == 'collapsed') {
+          setState(() => _toolsOpen = false);
+        }
       }
       // Preserve the existing notebook theme after authentication only.
       final style = await _evaluate('''(() => {
@@ -1154,7 +1184,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
       _record('controller-ready');
       // Match EMIS: request the page on the configured controller, then mount
       // its ordinary platform view. Do not depend on an endOfFrame to navigate.
-      final initialLoad = _open(NotebookPage.login);
+      // Start at the protected page. The server restores a valid cookie session
+      // or redirects to its official HTTPS login form if authentication expired.
+      final initialLoad = _open(NotebookPage.students);
       setState(() => _ready = true);
       _timer?.cancel();
       _timer = Timer.periodic(
@@ -1199,19 +1231,26 @@ class _NotebookScreenState extends State<NotebookScreen> {
     return NotebookPage.decodeResult(result);
   }
 
-  Future<void> _switchPage(NotebookPage page) async {
-    if (!_signedInPage || !NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) {
-      _message('سجّل الدخول أولاً.');
-      return;
+  Future<void> _flushNotebookSession() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await const MethodChannel('emis.notebook.session')
+          .invokeMethod<void>('flush');
+    } catch (_) {
+      // WebView owns the cookies even when explicit disk flush is unavailable.
     }
-    final state = await _evaluate(
-      "window.emisNotebookBusy?.() ? 'busy' : 'ready'",
-    );
+  }
+
+  Future<void> _toggleTools() async {
+    if (!_signedInPage || _loadingPage || _error != null) return;
+    final state = await _evaluate("window.emisNotebookToggleTools?.() ?? 'missing'")
+        .timeout(const Duration(seconds: 4));
+    if (!mounted) return;
     if (state == 'busy') {
-      _message('انتظر اكتمال النقل أو أنهِ الدفعة قبل تغيير الصفحة.');
+      _message('أوقف الإدخال مؤقتاً قبل فتح الأدوات.');
       return;
     }
-    if (mounted) await _open(page);
+    setState(() => _toolsOpen = state == 'missing' ? !_toolsOpen : state == 'open');
   }
 
   Future<void> _loadGrade() async {
@@ -1220,7 +1259,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
         !NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) return;
     final stages = _stages;
     final stage = stages.singleWhere((item) => geoOptionId(item) == id);
-    final grade = NotebookScreen.gradeOf(geoOptionLabel(stage));
+    final stageLabel = geoOptionLabel(stage);
+    final scope = StudentScanScope.fromCatalogs(
+      stageId: id, roomId: '', stages: stages, rooms: const [],
+    );
     const check = "($_students) ? (window.emisNotebookBusy?.() ? 'busy' : 'ok') : 'wrong'";
     if (await _evaluate(check) == 'wrong') {
       if (!mounted) return;
@@ -1243,9 +1285,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
     }
     final scanner = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
     final records = await scanner.scan(
-      scope: StudentScanScope.fromCatalogs(
-        stageId: id, roomId: '', stages: stages, rooms: const [],
-      ),
+      scope: scope,
       cancelled: () => !mounted,
       onProgress: (done, total) {
         if (mounted) setState(() => _progress = 'جلب بيانات الطلاب $done / $total');
@@ -1257,7 +1297,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
       return;
     }
     if (records.any((row) => row['schoolId']?.toString() != widget.schoolId ||
-        NotebookScreen.gradeOf(row['_stageName'].toString()) != grade)) {
+        scope.includesDetail(row) != true)) {
       _message('تعذّر التحقق من مدرسة أو صف أحد الطلاب. لم تُنقل البيانات.');
       return;
     }
@@ -1266,7 +1306,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
       _message('تغيّر الاختيار أو انتهت الجلسة. أعد الجلب.');
       return;
     }
-    final rows = records.map((row) => NotebookScreen.studentRow(row, grade)).toList();
+    final rows = records.map((row) => NotebookScreen.studentRow(row, stageLabel)).toList();
     final app = await rootBundle.loadString('assets/notebook/app.js');
     if (!mounted) return;
     final result = await _evaluate('''(() => {
@@ -1275,6 +1315,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
       $app
       return window.emisNotebookImport(${jsonEncode(rows)});
     })()''');
+    if (result == 'ok' && mounted) setState(() => _toolsOpen = true);
     if (result != 'ok') {
       _message(result == 'duplicate'
           ? 'توجد سجلات متطابقة. راجع بيانات الصف في EMIS قبل النقل.'
@@ -1304,7 +1345,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final showPicker = _signedInPage && !_path.startsWith('/teachers');
+    final showPicker = _signedInPage;
     // Avoid the ambient gradients and nested Stack around the platform view.
     // This is the same plain Scaffold used by the EMIS login screen.
     return Scaffold(
@@ -1312,7 +1353,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
         title: const Text('الدفتر الإلكتروني'),
         icon: Icons.menu_book_rounded,
         actions: [
-          IconButton(
+          if (!_authenticated) IconButton(
             tooltip: 'سجل التشخيص الآمن',
             onPressed: _showDiagnostics,
             icon: const Icon(Icons.info_outline_rounded),
@@ -1323,6 +1364,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
               onPressed: _working || _starting ? null : () => _run(_changeRendering),
               icon: const Icon(Icons.layers_outlined),
             ),
+          if (_signedInPage)
+            IconButton(
+              tooltip: 'أدوات الدفتر الإلكتروني',
+              onPressed: _working || _loadingPage ? null : () => _run(_toggleTools),
+              icon: Icon(_toolsOpen ? Icons.keyboard_arrow_up_rounded : Icons.tune_rounded),
+            ),
           if (_ready)
             IconButton(
               tooltip: 'إعادة تحميل الدفتر',
@@ -1332,7 +1379,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
         ],
       ),
       body: SafeArea(child: Column(children: [
-        if (_signedInPage && !_loadingPage && _error == null && MediaQuery.viewInsetsOf(context).bottom == 0)
+        if (_toolsOpen && _signedInPage && !_loadingPage && _error == null)
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
             child: SingleChildScrollView(child: Container(
@@ -1351,14 +1398,6 @@ class _NotebookScreenState extends State<NotebookScreen> {
                     onPressed: _working || _loadingStages ? null : _refreshStages,
                     icon: const Icon(Icons.refresh_rounded),
                   ),
-                ]),
-                Row(children: [
-                  for (final page in [NotebookPage.students, NotebookPage.staff])
-                    Expanded(child: TextButton.icon(
-                      onPressed: _working ? null : () => _run(() => _switchPage(page)),
-                      icon: Icon(page == NotebookPage.students ? Icons.groups_outlined : Icons.badge_outlined),
-                      label: Text(page.label, style: const TextStyle(fontFamily: 'Cairo')),
-                    )),
                 ]),
                 if (showPicker) ...[
                   const SizedBox(height: 8),
@@ -1388,7 +1427,18 @@ class _NotebookScreenState extends State<NotebookScreen> {
                     label: Text(_progress.isEmpty ? 'جلب طلاب الصف المختار' : _progress,
                       style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
                   )),
-                  const Text('الصفوف المدعومة: الثالث المتوسط والسادس العلمي',
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('إظهار الصفوف الأخرى في دليل المدرسة'),
+                    value: _showAllStages,
+                    onChanged: _working ? null : (value) => setState(() {
+                      _showAllStages = value ?? false;
+                      _selected = null;
+                      _stages = _showAllStages ? _allStages : NotebookScreen.supportedStages(_allStages);
+                    }),
+                  ),
+                  const Text('اختر الصف المنتهي بحسب نوع المدرسة، ثم اختر الفرع الفعلي في الدفتر.',
                     style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
                 ],
               ]),
