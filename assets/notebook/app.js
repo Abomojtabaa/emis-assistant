@@ -12,7 +12,7 @@ const notebookSection=r=>isAffiliated(r)?'ض':(config.section?.fixed?config.sect
 const cmp=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
 const full=r=>r.slice(0,4).join(' '), mother=r=>r.slice(4,6).join(' '), key=r=>[norm(full(r)),norm(mother(r)),r[6],stage(r[7])].join('|');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-let cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
+let confirming=false,cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
 const config=Object.create(null), scopeCache=new Map();
 function validate(r,allowMissingSection=false){if(r.length<9||r.slice(0,6).some(v=>!str(v)))return 'اسم ناقص';if(!/^\d{4}$/.test(r[6]))return 'سنة تولد غير صالحة';if(!stage(r[7]))return 'صف غير مدعوم';if(!allowMissingSection&&!section(notebookSection(r)))return 'شعبة مفقودة';return '';}
 const host=document.createElement('div');host.id='emis-bridge-host';host.style.cssText='position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;direction:rtl;';document.documentElement.append(host);const root=host.attachShadow({mode:'open'});
@@ -20,12 +20,13 @@ root.innerHTML=`<style>:host{font-family:Cairo,sans-serif;color:var(--nb-ink,#0f
 const $=id=>root.getElementById(id), log=t=>{$('log').textContent=t; if(entering||busy)$('current').textContent=t;}, tick=(n,m)=>{$('progress').max=Math.max(1,m);$('progress').value=n;$('count').textContent=n+' / '+m;};
 window.emisNotebookShowTools=()=>{if(entering&&busy)return 'busy';$('panel').hidden=false;return 'open';};
 window.emisNotebookToggleTools=()=>{if(entering&&busy)return 'busy';$('panel').hidden=!$('panel').hidden;return $('panel').hidden?'closed':'open';};
-window.emisNotebookPanelState=()=> $('panel').hidden?'collapsed':'open';
-$('hide').onclick=()=>{$('panel').hidden=true;};
+window.emisNotebookPanelState=()=> entering||$('panel').hidden?'collapsed':'open';
+function collapseCurtain(){const panel=$('panel');if(panel.hidden)return;try{const motion=panel.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-105%)',opacity:0}],{duration:220,easing:'ease-in',fill:'none'});motion.onfinish=()=>{panel.hidden=true;};motion.oncancel=()=>{panel.hidden=true;};}catch(_){panel.hidden=true;}}
+$('hide').onclick=()=>{collapseCurtain();};
 $('review').onclick=()=>{if(!busy){$('progressPanel').hidden=true;window.emisNotebookShowTools();}};
 $('stop').onclick=()=>{cancelled=true;log('طُلب الإيقاف. إن أُرسل الحفظ ننتظر التحقق منه، وإلا نتوقف قبل الحفظ.');$('stop').disabled=true;};
 $('resume').onclick=()=>run();
-window.emisNotebookBusy=()=>busy || !!batch;
+window.emisNotebookBusy=()=>busy || confirming || !!batch;
 function running(v){busy=v;$('stop').disabled=!v;$('resume').hidden=v||!batch;$('review').disabled=v;$('loadOptions').disabled=v||!!batch;for(const e of $('options').querySelectorAll('input,select'))e.disabled=v||!!batch;for(const id of ['all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(v){$('progressPanel').hidden=false;}if(!v)render();}
 function abort(){if(cancelled){let e=Error('تم الإيقاف بطلب المستخدم');e.paused=true;throw e;}}
 function ask(message){
@@ -94,7 +95,7 @@ const fields=Object.keys(labels);
 function liveOptions(k){
   try{
     const e=selectFor(k);
-    return [...new Set(Array.from(e.options).filter(o=>!o.disabled&&str(o.value)&&str(o.value)!=='0'&&str(o.textContent)&&!/^اختر|^حدد/.test(norm(o.textContent))).map(o=>str(o.textContent)))];
+    return [...new Set(Array.from(e.options).filter(o=>!o.disabled&&str(o.value)&&str(o.textContent)&&!/^اختر|^حدد/.test(norm(o.textContent))).map(o=>str(o.textContent)))];
   }catch(_){return [];}
 }
 function refreshOptions(){
@@ -185,7 +186,7 @@ $('loadOptions').onclick=async()=>{
   finally{running(false);$('progressPanel').hidden=true;refreshOptions();}
 };
 function listTable(){let tables=controls('table').filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes(norm('اسم الطالب'))&&h.includes(norm('اسم الأم'))&&h.includes(norm('الشعبة'));});let editable=tables.filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes('تعديل')&&h.includes('حذف');});let t=unique(editable.length?editable:tables,'جدول الطلاب');let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));let idx=x=>h.indexOf(norm(x));let a=idx('اسم الطالب'),b=idx('اسم الأم'),c=idx('التولد'),d=idx('الشعبة');if([a,b,c,d].some(i=>i<0))throw Error('عناوين جدول الدفتر غير مطابقة');return Array.from(t.querySelectorAll('tbody tr')).map(tr=>Array.from(tr.querySelectorAll('td'))).filter(td=>td.length>Math.max(a,b,c,d)).map(td=>({name:td[a].textContent,mother:td[b].textContent,year:digits(td[c].textContent),section:td[d].textContent}));}
-function matches(r,rows=listTable()){return rows.filter(x=>norm(x.name)===norm(full(r))&&norm(x.mother)===norm(mother(r))&&x.year===r[6]);}
+function matches(r,rows=listTable(),year=r[6]){return rows.filter(x=>norm(x.name)===norm(full(r))&&norm(x.mother)===norm(mother(r))&&x.year===digits(year));}
 function sameName(r,rows){return rows.filter(x=>norm(x.name)===norm(full(r)));}
 function totalCount(){
   let search=controls('input').find(e=>norm(e.placeholder).includes(norm('ابحث عن الطالب')));
@@ -243,6 +244,7 @@ async function openList(r){
 }
 function classify(i,rows){
   let r=students[i],k=key(r),exact=matches(r,rows),same=sameName(r,rows);
+  if(!exact.length&&config.year?.fixed)exact=matches(r,rows,config.year.label);
   if(exact.length===1&&same.length===1){
     finished.add(k);blocked.delete(k);uncertain.delete(k);selected.delete(i);
     let actual=str(exact[0].section);
@@ -277,7 +279,7 @@ async function prepare(r){
   let rows=await openList(r);abort();const ex={...await resolveScope(r)};
   if(sameName(r,rows).length)return {ready:false,rows,ex};
   for(let i=0;i<6;i++)await fill(i,r[i]);
-  for(const k of ['year','nation','eligible','religion','lang','vision','fail']){ex[k]=await resolveField(r,k);await choose(k,ex[k]);}
+  for(const k of ['year','nation','eligible','religion','lang','vision','fail']){ex[k]=await resolveField(r,k);if(k==='year'&&!/^\d{4}$/.test(digits(ex[k])))throw Error('سنة التولد المختارة غير صالحة');await choose(k,ex[k]);}
   abort();const wanted=isAffiliated(r);await setAffiliation(false);
   if(wanted){
     const original=findLabel(liveOptions('section'),r[8],'section');
@@ -289,26 +291,29 @@ async function prepare(r){
 }
 function batchProgress(){if(batch)tick(batch.ids.filter(i=>!selected.has(i)).length,batch.ids.length);}
 async function run(){
-  if(busy||(!batch&&!selected.size))return;
+  if(busy||confirming||(!batch&&!selected.size))return;
+  confirming=true;
+  try{
   if(!batch){let ids=[...selected].sort((a,b)=>a-b),aff=ids.filter(i=>isAffiliated(students[i])).length;
     for(const k of fields)if(config[k]?.fixed&&!config[k].label){log('اختر قيمة للحقل المثبت: '+labels[k]);return;}
     const fixed=fields.filter(k=>config[k]?.fixed).map(k=>labels[k]+': '+config[k].label).join('، ')||'لا توجد قيم مثبتة';
     if(!await ask(`سيُفحص جميع طلاب الصف ثم تُضاف السجلات غير الموجودة من بين ${ids.length} طالباً (${students[ids[0]][7]}). منتسب: ${aff}، غير منتسب: ${ids.length-aff}. القيم المثبتة: ${fixed}. تأكد من أن حساب الدفتر والمدرسة والفرع صحيحون. هل تريد المتابعة؟`))return;
     batch={ids};
   }else if(!await ask('استئناف الدفعة في الحساب والمدرسة نفسيهما؟ سيُعاد فحص المسجلين قبل أي حفظ.'))return;
-  cancelled=false;entering=true;$('studentName').textContent='';$('panel').hidden=true;running(true);batchProgress();let active=-1,saveClicked=false;
+  }finally{confirming=false;}
+  cancelled=false;entering=true;$('studentName').textContent='';collapseCurtain();running(true);batchProgress();let active=-1,saveClicked=false;
   try{
     await preflight();batchProgress();abort();
     for(const i of batch.ids){
       abort();if(!selected.has(i))continue;active=i;saveClicked=false;let r=students[i],k=key(r);
       if(!eligible(i)){selected.delete(i);batchProgress();continue;}
-      status.set(i,'جارٍ التعبئة');$('studentName').textContent=full(r);log(`جارٍ إضافة: ${full(r)} — متبقٍ ${selected.size}`);
+      status.set(i,'جارٍ التعبئة');$('studentName').textContent=full(r);log(`جارٍ إدخال البيانات — متبقٍ ${selected.size}`);
       let {ready,rows,ex}=await prepare(r);abort();if(totalCount()!==rows.length)throw Error('تغير العدد الكلي قبل الحفظ؛ أعد الاستئناف');
       if(!ready||sameName(r,rows).length){let result=classify(i,rows);if(result==='new')throw Error('تغيرت القائمة أثناء الفحص؛ أعد الاستئناف');batchProgress();render();continue;}
       verifyForm(r,ex);let save=buttonFor('حفظ البيانات');if(!enabled(save))throw Error('زر الحفظ غير متاح');abort();
       saveClicked=true;save.click();
       await waitFor(()=>totalCount()===rows.length+1,22000);
-      let actual=matches(r,await collectList(false,false));
+      let actual=matches(r,await collectList(false,false),ex.year);
       if(actual.length!==1||section(actual[0].section)!==section(ex.section))throw Error('ظهر سجل بعد الحفظ لكن الشعبة أو عدد السجلات غير مطابق. راجع الموقع.');
       saveClicked=false;finished.add(k);status.set(i,'حُفظ — شعبة '+ex.section);selected.delete(i);batchProgress();await delay(500);
     }

@@ -29,8 +29,11 @@ void main() {
     expect(NotebookPage.login.url, 'https://edustd.ur.gov.iq/login');
     expect(NotebookPage.secureLanding('http://edustd.ur.gov.iq/').toString(),
         'https://edustd.ur.gov.iq/');
+    expect(NotebookPage.secureLanding('http://edustd.ur.gov.iq/login?ReturnUrl=%2Fstudentssch').toString(),
+        'https://edustd.ur.gov.iq/login?ReturnUrl=%2Fstudentssch');
     for (final url in [
-      'http://edustd.ur.gov.iq/login',
+      'http://edustd.ur.gov.iq/login?ReturnUrl=https%3A%2F%2Fexample.org',
+      'http://edustd.ur.gov.iq/login?ReturnUrl=%2Fstudentssch&x=1',
       'http://edustd.ur.gov.iq.example.org/',
       'http://edustd.ur.gov.iq:8080/',
       'http://edustd.ur.gov.iq/?next=other',
@@ -73,6 +76,7 @@ void main() {
     expect(NotebookScreen.gradeOf('الثالث الزراعي'), 3);
     expect(NotebookScreen.gradeOf('الثالث التجاري'), 3);
     expect(NotebookScreen.gradeOf('الخامس فنون جميلة'), 5);
+    expect(NotebookScreen.gradeOf('المرحلة الخامسة', schoolName: 'معهد الفنون الجميلة'), 5);
     expect(NotebookScreen.gradeOf('الثالث الابتدائي'), 0);
     expect(NotebookScreen.gradeOf('الثاني متوسط'), 0);
   });

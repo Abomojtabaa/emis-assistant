@@ -642,14 +642,25 @@ enum NotebookPage {
     throw const FormatException('Invalid notebook response');
   }
 
-  // The official login POST can return an HTTP Location for the site
-  // root. Upgrade that exact redirect locally before issuing a GET.
+  // The server can emit legacy HTTP redirects. Upgrade only the trusted
+  // root/login routes locally; never transmit a cleartext request or
+  // accept arbitrary return URLs.
   static Uri? secureLanding(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'http' || uri.host != 'edustd.ur.gov.iq' ||
-        uri.port != 80 || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment ||
-        (uri.path != '/' && uri.path.isNotEmpty)) return null;
-    return Uri.https('edustd.ur.gov.iq', '/');
+        uri.port != 80 || uri.userInfo.isNotEmpty || uri.hasFragment) return null;
+    if ((uri.path == '/' || uri.path.isEmpty) && !uri.hasQuery) {
+      return Uri.https('edustd.ur.gov.iq', '/');
+    }
+    if (uri.path != '/login' && uri.path != '/login/') return null;
+    if (!uri.hasQuery) return Uri.https('edustd.ur.gov.iq', uri.path);
+    final query = uri.queryParametersAll;
+    if (query.length != 1) return null;
+    final entry = query.entries.single;
+    if (entry.key.toLowerCase() != 'returnurl' || entry.value.length != 1 ||
+        !const {'/', '/studentssch', '/studentssch/', '/teachers', '/teachers/'}
+            .contains(entry.value.single)) return null;
+    return Uri.https('edustd.ur.gov.iq', uri.path, {entry.key: entry.value.single});
   }
 
   static bool allows(String url) {
@@ -666,19 +677,20 @@ class NotebookScreen extends StatefulWidget {
   });
   final String token, schoolId, schoolName;
 
-  static List<Map<String, dynamic>> supportedStages(List<Map<String, dynamic>> stages) =>
-      stages.where((item) => gradeOf(geoOptionLabel(item)) != 0).toList();
+  static List<Map<String, dynamic>> supportedStages(List<Map<String, dynamic>> stages,
+      {String schoolName = ''}) => stages.where((item) =>
+          gradeOf(geoOptionLabel(item), schoolName: schoolName) != 0).toList();
 
-  static int gradeOf(String label) {
-    final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^الصف\s+'), '');
-    final third = RegExp(r'^(الثالث|ثالث|3|٣)(\s|$)').hasMatch(name);
-    final sixth = RegExp(r'^(السادس|سادس|6|٦)(\s|$)').hasMatch(name);
-    final fifth = RegExp(r'^(الخامس|خامس|5|٥)(\s|$)').hasMatch(name);
-    final vocational = RegExp(r'مهني|صناع|زراع|تجار|فن[oو]ن|حاسوب|سياح|فندق|تطبيق').hasMatch(name);
+  static int gradeOf(String label, {String schoolName = ''}) {
+    final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^(الصف|المرحلة|صف|مرحلة)\s+'), '');
+    final third = RegExp(r'^(الثالث|الثالثة|ثالث|ثالثة|3|٣)(\s|$)').hasMatch(name);
+    final sixth = RegExp(r'^(السادس|السادسة|سادس|سادسة|6|٦)(\s|$)').hasMatch(name);
+    final fifth = RegExp(r'^(الخامس|الخامسة|خامس|خامسة|5|٥)(\s|$)').hasMatch(name);
+    final vocational = RegExp(r'مهني|صناع|زراع|تجار|فنون|حاسوب|سياح|فندق|تطبيق').hasMatch(name);
     if (sixth && !name.contains('متوسط')) return 6;
     if (third && !name.contains('ابتدائي') &&
         (vocational || !name.contains('اعدادي'))) return 3;
-    if (fifth && name.contains('فنون')) return 5;
+    if (fifth && (name.contains('فنون') || EmisOptions.norm(schoolName).contains('فنون'))) return 5;
     if (RegExp(r'منتهي|نهائي|تخرج').hasMatch(name)) return 1;
     return 0;
   }
@@ -711,7 +723,7 @@ class NotebookScreen extends StatefulWidget {
   State<NotebookScreen> createState() => _NotebookScreenState();
 }
 
-class _NotebookScreenState extends State<NotebookScreen> {
+class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObserver {
   final _win = win_wv.WebviewController();
   WebViewController? _mobile;
   bool _ready = false;
@@ -933,7 +945,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
       ).academicStages();
       if (mounted) setState(() {
         _allStages = stages;
-        _stages = _showAllStages ? stages : NotebookScreen.supportedStages(stages);
+        _stages = _showAllStages ? stages : NotebookScreen.supportedStages(stages, schoolName: widget.schoolName);
       });
     } catch (_) {
       if (mounted) setState(() => _catalogFailed = true);
@@ -1069,6 +1081,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _start();
   }
 
@@ -1202,7 +1215,17 @@ class _NotebookScreenState extends State<NotebookScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && _authenticated) {
+      unawaited(_flushNotebookSession());
+    }
+    if (state == AppLifecycleState.resumed && _ready) unawaited(_syncPage());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_authenticated) unawaited(_flushNotebookSession());
     _timer?.cancel();
     _deadline?.cancel();
     _winUrlSub?.cancel();
@@ -1379,8 +1402,11 @@ class _NotebookScreenState extends State<NotebookScreen> {
         ],
       ),
       body: SafeArea(child: Column(children: [
-        if (_toolsOpen && _signedInPage && !_loadingPage && _error == null)
-          ConstrainedBox(
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          alignment: Alignment.topCenter,
+          child: _toolsOpen && _signedInPage && !_loadingPage && _error == null
+          ? ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
             child: SingleChildScrollView(child: Container(
               constraints: const BoxConstraints(maxWidth: 720),
@@ -1435,7 +1461,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
                     onChanged: _working ? null : (value) => setState(() {
                       _showAllStages = value ?? false;
                       _selected = null;
-                      _stages = _showAllStages ? _allStages : NotebookScreen.supportedStages(_allStages);
+                      _stages = _showAllStages ? _allStages : NotebookScreen.supportedStages(_allStages, schoolName: widget.schoolName);
                     }),
                   ),
                   const Text('اختر الصف المنتهي بحسب نوع المدرسة، ثم اختر الفرع الفعلي في الدفتر.',
@@ -1443,7 +1469,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
                 ],
               ]),
             )),
-          ),
+          ) : const SizedBox.shrink(),
+        ),
         if (_working || _loadingPage)
           LinearProgressIndicator(
             value: _working || _loadProgress <= 0 || _loadProgress >= 100
