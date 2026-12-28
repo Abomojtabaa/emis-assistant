@@ -2,6 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iraq_emis/emis_webview_screen.dart';
 
 void main() {
+  test('Notebook login returns to students and upgrades only the official landing', () {
+    expect(Uri.parse(NotebookPage.login.url).queryParameters['ReturnUrl'], '/studentssch');
+    expect(NotebookPage.secureLanding('http://edustd.ur.gov.iq/').toString(),
+        'https://edustd.ur.gov.iq/');
+    for (final url in [
+      'http://edustd.ur.gov.iq/login',
+      'http://edustd.ur.gov.iq.example.org/',
+      'http://edustd.ur.gov.iq:8080/',
+      'http://edustd.ur.gov.iq/?next=other',
+      'http://user@edustd.ur.gov.iq/',
+    ]) {
+      expect(NotebookPage.secureLanding(url), isNull);
+    }
+  });
+
   test('Notebook permits official HTTPS navigation only', () {
     for (final page in NotebookPage.values) {
       expect(NotebookPage.allows(page.url), isTrue);
