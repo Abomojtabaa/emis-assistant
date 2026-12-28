@@ -16,6 +16,16 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let confirming=false,cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
 const config=Object.create(null), scopeCache=new Map(), audit=new Map(), groupLists=new Map();
 let lastCompletedIds=[], orphanUncertain=[];
+let nativeMode=false, pendingPrompt=null, promptSequence=0;
+function requestNative(kind,message,options=[],suggestion=''){
+  if(pendingPrompt)return Promise.reject(Error('هناك تأكيد قيد الانتظار'));
+  return new Promise(resolve=>{pendingPrompt={id:++promptSequence,kind,message,options,suggestion,resolve};});
+}
+function answerNative(id,value){
+  const p=pendingPrompt;if(!p||p.id!==id)return 'stale';
+  if(value!==null&&(p.kind==='confirm'?value!==true:!p.options.includes(value)))return 'invalid';
+  pendingPrompt=null;p.resolve(value);return 'ok';
+}
 let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false;
 const sid=r=>str(r[13]);
 const validId=id=>/^\d{1,24}$/.test(id);
@@ -24,7 +34,7 @@ const ruleSnapshot=()=>Object.fromEntries(Object.entries(config).map(([k,v])=>[k
 function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnapshot(),plan:batch?[...batch.ids.map(i=>sid(students[i])),...missingIds]:[],aff:students.filter(isAffiliated).map(sid),uncertain:[...new Set([...students.filter(r=>uncertain.has(key(r))).map(sid),...orphanUncertain])],inFlight});}
 window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
-window.emisNotebookActive=()=>busy||confirming;
+window.emisNotebookActive=()=>busy||confirming||!!pendingPrompt;
 async function persistBeforeSave(){const value=checkpoint();await waitFor(()=>acknowledged===value,12000);}
 function invalidateAudit(){checked=false;audit.clear();groupLists.clear();activeScope='';lastPage=null;outside=[];}
 function guardSession(){if(location.origin!=='https://edustd.ur.gov.iq'||!/^\/studentssch\/?$/.test(location.pathname)||!document.querySelector('a[href*="/logout" i],form[action*="/logout" i],button[formaction*="/logout" i]'))throw Error('انتهت الجلسة أو تغيرت الصفحة؛ أعد الدخول والفحص');}
@@ -32,7 +42,7 @@ function validate(r,allowMissingSection=false){if(r.length<9||r.slice(0,6).some(
 const host=document.createElement('div');host.id='emis-bridge-host';host.style.cssText='position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;direction:rtl;';document.documentElement.append(host);const root=host.attachShadow({mode:'open'});
 root.innerHTML=`<style>:host{font-family:Cairo,sans-serif;color:var(--nb-ink,#0f172a)}*{box-sizing:border-box}button,input,select{font:inherit}button{border:0;border-radius:8px;padding:10px 14px;background:#7e22ce;color:white;cursor:pointer;font-weight:bold}button:disabled{opacity:.45;cursor:not-allowed}button.secondary{background:#e8eff1;color:#173b4b}button.stop{background:#a63e35}#panel{background:var(--nb-card,white);border:1px solid var(--nb-line,#ddd);border-radius:22px;box-shadow:0 10px 40px #0003;width:min(760px,calc(100vw - 16px));margin:auto;max-height:80vh;overflow:auto;padding:16px;font-size:14px}#panel[hidden]{display:none}header{display:flex;justify-content:space-between;align-items:center;gap:8px}h2{margin:0;font-size:19px}p{line-height:1.6;margin:10px 0}.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.log{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--nb-field,#f8fafc);border-radius:8px;padding:10px;max-height:125px;overflow:auto;line-height:1.6}.table{max-height:270px;overflow:auto;border:1px solid #dbe5e7;border-radius:7px}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:7px;border-bottom:1px solid #e5ecee;text-align:right}th{background:#e7f0f1;position:sticky;top:0}input[type=search]{padding:8px;border:1px solid #bacbd0;border-radius:7px}input[type=number]{padding:8px;width:110px}#launch{box-shadow:0 3px 12px #0003}progress{width:100%;height:12px}small{color:#526a72}.warn{color:#9c322b;font-weight:bold}th,td,dialog,input{background:var(--nb-card,white);color:var(--nb-ink,#0f172a)}th,button.secondary{color:var(--nb-accent,#7e22ce);background:var(--nb-soft,#f3e8ff)}dialog{border:none;border-radius:20px;font-family:Cairo,sans-serif}button{border-radius:14px}.warn,small{color:var(--nb-muted,#475569)}[hidden]{display:none!important}#progressPanel{margin:auto;width:min(760px,calc(100vw - 16px));padding:12px;background:var(--nb-card,white);border:1px solid var(--nb-line,#ddd);border-radius:16px;box-shadow:0 4px 20px #0003}#current{font-weight:800;overflow-wrap:anywhere}#options{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.field{padding:6px;border:1px solid var(--nb-line,#ddd);border-radius:8px}.field select{width:100%;padding:6px;background:var(--nb-card,white);color:var(--nb-ink,#0f172a)}.field label{display:block;margin-top:5px}.table{max-height:230px;overflow:auto}td,th{min-width:65px}td:nth-child(2){min-width:145px}</style><section id="progressPanel" hidden><div id="studentName"></div><div id="current">جارٍ التحضير…</div><progress id="progress" value="0" max="1"></progress><div id="count" aria-live="polite">0 / 0</div><div id="metrics"></div><div class="bar"><button id="stop" class="stop" disabled>إيقاف مؤقت</button><button id="resume" hidden>استئناف الإضافة</button><button id="review" class="secondary">عرض الأدوات</button></div></section><section id="panel" hidden><header><h2>جسر الدفتر الإلكتروني | تسجيل الطلاب</h2><button id="hide" class="secondary">طي</button></header><p>راجع المدرسة والأسماء قبل الإضافة.</p><h3>القوائم الإجبارية</h3><p>التثبيت يطبق القيمة المختارة على الدفعة. عند عدم التثبيت تُستخدم بيانات الطالب المتطابقة، أو يُطلب اختيار صريح قبل الحفظ.</p><div id="options"></div><div class="bar"><button id="loadOptions" class="secondary">تحميل خيارات النموذج من الموقع</button></div><div class="bar"><input id="search" type="search" placeholder="البحث بالاسم أو الشعبة"></div><div id="stats" class="log" aria-live="polite"></div><div id="sectionStats" class="log"></div><div class="bar"><button id="audit" class="secondary">تدقيق البيانات والمطابقة</button><button id="resetPrefs" class="secondary">مسح الإعدادات المثبتة</button></div><p id="info">اختر الصف من الشريط العلوي.</p><div class="bar"><button id="all" class="secondary">تحديد الكل</button><button id="none" class="secondary">إلغاء التحديد</button><button id="affAll" class="secondary">الكل انتساب</button><button id="affNone" class="secondary">الكل غير منتسب</button><button id="scan" class="secondary" disabled>فحص المسجلين سابقاً</button><button id="run" disabled>إضافة الطلاب المختارين</button><button id="resetBatch" class="secondary" hidden>إنهاء الدفعة الحالية</button></div><div class="table"><table><thead><tr><th>اختيار</th><th>اسم الطالب</th><th>التولد</th><th>شعبة EMIS</th><th>انتساب</th><th>شعبة الدفتر</th><th>الحالة</th></tr></thead><tbody id="rows"></tbody></table></div><p class="warn">الانتساب اختياري. المنتسب: الشعبة النهائية «ض». غير المنتسب: شعبة EMIS الأصلية أو الشعبة المثبتة. افتراضياً جميع الطلاب غير منتسبين؛ حدد الانتساب قبل البدء. عند غياب الشعبة يمكن تسجيل الطالب منتسباً فقط؛ اختر الانتساب ثم تحديد الكل.</p><div id="log" class="log" role="status">جاهز.</div></section>`;
 const $=id=>root.getElementById(id), log=t=>{$('log').textContent=t; $('current').textContent=t;}, tick=(n,m)=>{$('progress').max=Math.max(1,m);$('progress').value=n;$('count').textContent=n+' / '+m;updateMetrics();};
-window.emisNotebookShowTools=()=>{if(entering&&busy)return 'busy';$('panel').hidden=false;return 'open';};
+window.emisNotebookShowTools=()=>{if(entering&&busy)return 'busy';$('panel').hidden=nativeMode;return 'open';};
 window.emisNotebookToggleTools=()=>{if(entering&&busy)return 'busy';$('panel').hidden=!$('panel').hidden;return $('panel').hidden?'closed':'open';};
 window.emisNotebookPanelState=()=> entering||$('panel').hidden?'collapsed':'open';
 function collapseCurtain(){const panel=$('panel');if(panel.hidden)return;try{const motion=panel.animate([{transform:'translateY(0)',opacity:1},{transform:'translateY(-105%)',opacity:0}],{duration:220,easing:'ease-in',fill:'none'});motion.onfinish=()=>{panel.hidden=true;};motion.oncancel=()=>{panel.hidden=true;};}catch(_){panel.hidden=true;}}
@@ -40,10 +50,11 @@ $('hide').onclick=()=>{collapseCurtain();};
 $('review').onclick=()=>{if(!busy){$('progressPanel').hidden=true;window.emisNotebookShowTools();}};
 $('stop').onclick=()=>{cancelled=true;log('طُلب الإيقاف. إن أُرسل الحفظ ننتظر التحقق منه، وإلا نتوقف قبل الحفظ.');$('stop').disabled=true;};
 $('resume').onclick=()=>run();
-window.emisNotebookBusy=()=>busy || confirming || !!batch;
-function running(v){busy=v;$('stop').disabled=!v;$('resume').hidden=v||!batch;$('review').disabled=v;$('loadOptions').disabled=v||!!batch;for(const e of $('options').querySelectorAll('input,select'))e.disabled=v||!!batch;for(const id of ['all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(v){$('progressPanel').hidden=false;}if(!v)render();}
+window.emisNotebookBusy=()=>busy || confirming || !!batch || !!pendingPrompt;
+function running(v){busy=v;$('stop').disabled=!v;$('resume').hidden=v||!batch;$('review').disabled=v;$('loadOptions').disabled=v||!!batch;for(const e of $('options').querySelectorAll('input,select'))e.disabled=v||!!batch;for(const id of ['all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(v){$('progressPanel').hidden=nativeMode;}if(!v)render();}
 function abort(){guardSession();if(!navigator.onLine)throw Error('انقطع الاتصال؛ أعد الفحص قبل الاستئناف');if(cancelled){let e=Error('تم الإيقاف بطلب المستخدم');e.paused=true;throw e;}}
 function ask(message){
+  if(nativeMode)return requestNative('confirm',message).then(v=>v===true);
   return new Promise(resolve=>{
     const dialog=document.createElement('dialog');
     dialog.dir='rtl';
@@ -149,6 +160,7 @@ function sourceValue(r,k){
   return '';
 }
 function pickValue(r,k,options,suggestion){
+  if(nativeMode)return requestNative('choice',full(r)+' — اختر '+labels[k]+' لهذا الطالب',options,suggestion).then(v=>{if(v!==null)return v;cancelled=true;const e=Error('أُلغي اختيار '+labels[k]);e.paused=true;throw e;});
   return new Promise((resolve,reject)=>{
     const dialog=document.createElement('dialog');dialog.dir='rtl';dialog.style.maxWidth='85vw';
     const p=document.createElement('p');p.textContent=full(r)+' — اختر '+labels[k]+' لهذا الطالب';dialog.append(p);
@@ -386,10 +398,10 @@ async function run(){
     checked=false;
     if(active>=0){let k=key(students[active]);if(saveClicked){uncertain.add(k);audit.set(active,'uncertain');status.set(active,'نتيجة حفظ غير مؤكدة — راجع الموقع');}else if(selected.has(active)&&!finished.has(k))status.set(active,'متوقف — '+e.message);}
     batchProgress();log(`${cancelled?'إيقاف مؤقت':'توقف'}: ${e.message} | متبقٍ ${selected.size}. اضغط استئناف الإضافة لإعادة الفحص ومتابعة الدفعة.${saveClicked?' الحفظ غير المؤكد لن يُعاد تلقائياً.':''}`);
-  }finally{if(!saveClicked&&inFlight){inFlight='';}entering=false;running(false);render();$('progressPanel').hidden=false;}
+  }finally{if(!saveClicked&&inFlight){inFlight='';}entering=false;running(false);render();$('progressPanel').hidden=nativeMode;}
 }
 window.emisNotebookImport = (rows,scope,saved) => {
-  if(busy||confirming)return 'busy';
+  if(busy||confirming||pendingPrompt)return 'busy';
   if(!scope||!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(batch&&stageKey!==scope)return 'busy';
@@ -423,5 +435,67 @@ window.emisNotebookImport = (rows,scope,saved) => {
   return 'ok';
 };
 window.emisNotebookReport=()=>JSON.stringify({checked,rows:students.map((r,i)=>[full(r),mother(r),r[6],r[8],notebookSection(r),status.get(i)||validate(r)||'لم يُفحص']),outside:outside.map(r=>[r.name,r.mother,r.year,r.section,'','موجود في الدفتر خارج قائمة EMIS المقارنة'])});
+// Explicit allowlisted actions for the native Flutter overlay. There is no
+// generic JavaScript, edit, delete, swap or record-identity mutation action.
+window.emisNotebookSetNativeMode=value=>{
+  if(typeof value!=='boolean')return 'invalid';
+  if(busy||confirming||pendingPrompt)return 'busy';
+  if(nativeMode!==value){nativeMode=value;invalidateAudit();scopeCache.clear();}
+  if(nativeMode){$('panel').hidden=true;$('progressPanel').hidden=true;}
+  else window.emisNotebookShowTools();
+  return 'ok';
+};
+function orderPreview(){
+  if(!checked)return [];
+  const groups=[];
+  for(const [scope,rows] of groupLists){
+    const candidates=students.filter(r=>{const s=scopeCache.get(key(r));return s&&JSON.stringify([s.sex,s.branch])===scope&&!validate(r);}).map(r=>({name:full(r),mother:mother(r),year:config.year?.fixed?config.year.label:r[6],section:notebookSection(r)}));
+    const p=engine.planOrder(rows,candidates);
+    groups.push({scope:JSON.parse(scope).join(' — '),...p});
+  }
+  return groups;
+}
+window.emisNotebookSnapshot=()=>{
+  guardSession();
+  return JSON.stringify({scope:stageKey,checked,busy,confirming:confirming||!!pendingPrompt,entering,batch:!!batch,
+    selected:selected.size,progress:Number($('progress').value),total:Number($('progress').max),
+    current:$('studentName').textContent,log:$('log').textContent,metrics:$('metrics').textContent,
+    stats:$('stats').textContent,sections:$('sectionStats').textContent,
+    prompt:pendingPrompt?{id:pendingPrompt.id,kind:pendingPrompt.kind,message:pendingPrompt.message,options:pendingPrompt.options,suggestion:pendingPrompt.suggestion}:null,
+    fields:fields.map(k=>({key:k,title:labels[k],options:liveOptions(k),label:config[k]?.label||'',fixed:config[k]?.fixed===true})),
+    rows:students.map((r,i)=>({id:sid(r),name:full(r),year:r[6],section:r[8],target:notebookSection(r),selected:selected.has(i),aff:isAffiliated(r),resolved:resolved(i),status:status.get(i)||validate(r)||'لم يُفحص'}))});
+};
+window.emisNotebookOrderPreview=()=>{guardSession();return JSON.stringify({checked,groups:orderPreview(),incomplete:students.filter(r=>!!validate(r)).length,notice:'معاينة فقط؛ لا تثبت سلامة معرّفات السجلات أو ارتباطاتها ولا تعدّل الخادم.'});};
+window.emisNotebookCommand=cmd=>{
+  guardSession();
+  if(!cmd||typeof cmd!=='object')return 'invalid';
+  if(cmd.action==='answer')return answerNative(cmd.id,cmd.value);
+  if(cmd.action==='stop'){
+    if(pendingPrompt)answerNative(pendingPrompt.id,null);
+    if(busy)$('stop').click();
+    return 'ok';
+  }
+  if(busy||confirming||pendingPrompt)return 'busy';
+  if(!nativeMode)return 'visible';
+  const buttons={scan:'scan',start:'run',loadOptions:'loadOptions',resetPrefs:'resetPrefs',resetBatch:'resetBatch',all:'all',none:'none',affAll:'affAll',affNone:'affNone'};
+  if(Object.prototype.hasOwnProperty.call(buttons,cmd.action)){
+    const b=$(buttons[cmd.action]);if(!b||b.disabled)return 'unavailable';
+    b.click();return 'ok';
+  }
+  if(batch)return 'busy';
+  if(cmd.action==='row'){
+    const i=students.findIndex(r=>sid(r)===cmd.id);if(i<0||resolved(i)||typeof cmd.value!=='boolean')return 'invalid';
+    if(cmd.field==='selected'){if(cmd.value)selected.add(i);else selected.delete(i);}
+    else if(cmd.field==='aff')setRowAff(i,cmd.value);else return 'invalid';
+    render();return 'ok';
+  }
+  if(cmd.action==='rule'){
+    if(!fields.includes(cmd.key)||typeof cmd.label!=='string'||typeof cmd.fixed!=='boolean')return 'invalid';
+    if(cmd.label&&!liveOptions(cmd.key).includes(cmd.label)&&cmd.label!==config[cmd.key]?.label)return 'invalid';
+    config[cmd.key]={label:cmd.label,fixed:cmd.fixed};
+    scopeCache.clear();invalidateAudit();refreshOptions();render();return 'ok';
+  }
+  return 'invalid';
+};
 $('run').onclick=run;refreshOptions();render();
 })();
