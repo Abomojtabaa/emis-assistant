@@ -1,21 +1,33 @@
-import 'package:iraq_emis/emis_api_client.dart';
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iraq_emis/emis_webview_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Notebook form uses a fresh verification token and preserves leading zeros', () {
-    const page = '<input name="_handler" type="hidden" value="LoginForm">'
-        '<input type="hidden" name="__RequestVerificationToken" value="fresh">';
-    final body = EmisApiClient.notebookForm(page, '0123', '001234');
-    expect(body['Model.PSchCode'], '0123');
-    expect(body['Model.Password'], '001234');
-    expect(body['__RequestVerificationToken'], 'fresh');
-    expect(() => EmisApiClient.notebookForm('', '0123', '001234'), throwsFormatException);
+  test('Notebook browser submits the live form and never follows an HTTP redirect', () {
+    final script = NotebookPage.loginScript('0123', '001234');
+    expect(script, contains('new FormData(form)'));
+    expect(script, contains('__RequestVerificationToken'));
+    expect(script, contains("credentials:'same-origin'"));
+    expect(script, contains("redirect:'manual'"));
+    expect(script, contains('"0123"'));
+    expect(script, contains('"001234"'));
+    expect(script, isNot(contains('document.cookie')));
+    expect(NotebookPage.normalizeDigits('٠۱۲٣'), '0123');
+    expect(NotebookPage.validPin('001234'), isTrue);
+    expect(NotebookPage.validPin('1234'), isFalse);
+  });
+
+  test('A redirect alone never confirms authentication', () {
+    for (final value in ['verify', 'login-ready', 'waiting', '/', 'auth:/login']) {
+      expect(NotebookPage.authenticatedProbe(value), isFalse);
+    }
+    expect(NotebookPage.authenticatedProbe('auth:/studentssch'), isTrue);
+    expect(NotebookPage.authenticatedProbe('auth:/teachers'), isTrue);
+    expect(NotebookPage.diagnosticEvents.contains('authenticated'), isTrue);
+    expect(NotebookPage.diagnosticEvents.contains('001234'), isFalse);
   });
 
   test('Use the direct HTTPS login and upgrade only the official landing', () {
@@ -41,24 +53,6 @@ void main() {
     expect(() => NotebookPage.decodeResult('null'), throwsFormatException);
     expect(() => NotebookPage.decodeResult(''), throwsFormatException);
     expect(() => NotebookPage.decodeResult({'value': 1}), throwsFormatException);
-  });
-
-  test('Opening the phone browser sends no URL, student data or session tokens', () async {
-    const channel = MethodChannel('emis.notebook');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final calls = <MethodCall>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call);
-      return true;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    expect(await NotebookPage.openBrowser(), isTrue);
-    expect(calls.single.method, 'openLogin');
-    expect(calls.single.arguments, isNull);
-    messenger.setMockMethodCallHandler(channel, (_) async => false);
-    expect(await NotebookPage.openBrowser(), isFalse);
-    messenger.setMockMethodCallHandler(channel, null);
-    expect(await NotebookPage.openBrowser(), isFalse);
   });
 
   test('Notebook permits official HTTPS navigation only', () {

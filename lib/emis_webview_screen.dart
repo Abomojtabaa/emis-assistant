@@ -609,17 +609,60 @@ enum NotebookPage {
   final String label;
   final String url;
 
-  static const _browser = MethodChannel('emis.notebook');
+  /// Keep all notebook authentication and session requests in the browser.
+  static String normalizeDigits(String input) => input.trim().replaceAllMapped(
+    RegExp('[٠-٩۰-۹]'), (m) => (m[0]!.codeUnitAt(0) % 16).toString(),
+  );
 
-  static Future<bool> openBrowser() async {
-    try {
-      return await _browser.invokeMethod<bool>('openLogin') ?? false;
-    } on PlatformException {
-      return false;
-    } on MissingPluginException {
-      return false;
-    }
-  }
+  static bool validPin(String pin) => RegExp(r'^\d{6}$').hasMatch(pin);
+
+  static bool authenticatedProbe(String value) => const {
+    'auth:/', 'auth:/studentssch', 'auth:/studentssch/',
+    'auth:/teachers', 'auth:/teachers/',
+  }.contains(value);
+
+  // Values are embedded as JSON strings, never interpolated as executable code.
+  // The browser supplies the current antiforgery token, origin and cookies.
+  // Manual redirects prevent following the site's legacy HTTP Location.
+  static String loginScript(String number, String pin) => '''
+(() => {
+  if (location.origin !== 'https://edustd.ur.gov.iq' ||
+      !['/login','/login/'].includes(location.pathname.toLowerCase())) return 'wrong';
+  const form = document.querySelector('input[name="Model.Password"]')?.form;
+  if (!form || form.method.toLowerCase() !== 'post') return 'not-ready';
+  const action = new URL(form.action || location.href, location.href);
+  if (action.origin !== location.origin ||
+      !['/login','/login/'].includes(action.pathname.toLowerCase())) return 'wrong';
+  const fields = new FormData(form);
+  if (fields.get('_handler') !== 'LoginForm' ||
+      !fields.get('__RequestVerificationToken') ||
+      !fields.has('Model.PSchCode') || !fields.has('Model.Password')) return 'not-ready';
+  if (window.__emisNotebookLogin === 'pending') return 'busy';
+  fields.set('Model.PSchCode', ${jsonEncode(number)});
+  fields.set('Model.Password', ${jsonEncode(pin)});
+  const body = new URLSearchParams(fields);
+  window.__emisNotebookLogin = 'pending';
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 20000);
+  fetch(action.href, {method:'POST', credentials:'same-origin',
+    redirect:'manual', cache:'no-store', body, signal:abort.signal})
+    .then(response => {
+      window.__emisNotebookLogin = response.type === 'opaqueredirect' ||
+        (response.status >= 200 && response.status < 300) ||
+        response.status === 401 ? 'verify' :
+        response.status === 403 ? 'forbidden' : 'http-error';
+    }).catch(() => {window.__emisNotebookLogin = 'network-error';})
+    .finally(() => clearTimeout(timeout));
+  return 'started';
+})()
+''';
+
+  // No arbitrary URL, response text, credentials or server identifiers in logs.
+  static const diagnosticEvents = {
+    'initialize', 'login-ready', 'submit', 'verify', 'authenticated',
+    'expired', 'rejected', 'forbidden', 'http-error', 'network-error',
+    'timeout', 'blocked', 'bridge-error', 'retry',
+  };
 
   static String decodeResult(Object? result) {
     // Android wraps the JS string in JSON. WebView2 may have decoded it already.
@@ -696,7 +739,31 @@ class _NotebookScreenState extends State<NotebookScreen> {
   bool _pageFinished = false;
   String _probe = '';
   String? _documentUrl;
-  bool _plain = false;
+  bool _formReady = false;
+  bool _starting = false;
+  bool _windowsInitialized = false;
+  StreamSubscription<String>? _winUrlSub;
+  StreamSubscription<win_wv.LoadingState>? _winLoadSub;
+  final _diagnostics = <String>[];
+  final _clock = Stopwatch()..start();
+
+  void _record(String event) {
+    if (!NotebookPage.diagnosticEvents.contains(event)) return;
+    if (_diagnostics.length >= 60) _diagnostics.removeAt(0);
+    _diagnostics.add('${_clock.elapsedMilliseconds}ms  $event');
+  }
+
+  void _showDiagnostics() {
+    showDialog<void>(context: context, builder: (context) => AlertDialog(
+      title: const Text('تشخيص الدفتر الإلكتروني'),
+      content: SingleChildScrollView(child: SelectableText(
+        _diagnostics.isEmpty ? 'لا توجد أحداث بعد.' : _diagnostics.join('\n'),
+      )),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إغلاق')),
+      ],
+    ));
+  }
   Timer? _deadline;
   int _generation = 0;
 
@@ -706,6 +773,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
     _timedOut = false;
     _loadProgress = 0;
     _pageFinished = false;
+    _formReady = false;
     _probe = '';
     _deadline?.cancel();
     setState(() {
@@ -714,6 +782,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
     });
     _deadline = Timer(const Duration(seconds: 25), () {
       _timedOut = true;
+      _record('timeout');
       final reason = _probe == 'bridge'
           ? 'تعذّر فحص الصفحة داخل المتصفح المدمج.'
           : _pageFinished
@@ -732,69 +801,94 @@ class _NotebookScreenState extends State<NotebookScreen> {
     });
   }
 
-  Future<void> _openBrowser() async {
-    if (await NotebookPage.openBrowser() || !mounted) return;
-    _message('تعذّر فتح المتصفح. افتح ${NotebookPage.login.url}');
-  }
-
   final _number = TextEditingController();
   final _pin = TextEditingController();
-  bool _login = Platform.isAndroid;
+  bool _login = true;
   String? _loginError;
 
   void _returnToForm(String? message) {
-    _timer?.cancel();
-    _deadline?.cancel();
-    _generation++;
-    _mobile = null;
+    if (!mounted) return;
     setState(() {
       _login = true;
-      _ready = false;
       _loginError = message;
       _path = '/login';
       _selected = null;
-      _error = null;
     });
   }
 
   Future<void> _submitLogin() async {
-    if (_working) return;
-    String normalized(String input) => input.trim().replaceAllMapped(
-      RegExp('[٠-٩۰-۹]'), (m) => (m[0]!.codeUnitAt(0) % 16).toString(),
-    );
-    final number = normalized(_number.text);
-    final pin = normalized(_pin.text);
-    if (number.isEmpty || !RegExp(r'^\d{6}$').hasMatch(pin)) {
+    if (_working || !_formReady || !_ready) return;
+    final number = NotebookPage.normalizeDigits(_number.text);
+    final pin = NotebookPage.normalizeDigits(_pin.text);
+    if (number.isEmpty || !NotebookPage.validPin(pin)) {
       setState(() => _loginError = 'أدخل رقم المستخدم والرمز السري المكوّن من 6 أرقام.');
       return;
     }
     FocusScope.of(context).unfocus();
     _pin.clear();
+    _record('submit');
     setState(() {
       _working = true;
       _loginError = null;
     });
+    String? failure;
     try {
-      final cookies = await EmisApiClient.notebookLogin(number, pin);
+      final url = Platform.isWindows ? _documentUrl : await _mobile!.currentUrl();
       if (!mounted) return;
-      if (cookies.isEmpty) {
-        setState(() => _loginError = 'لم يقبل الموقع بيانات الدخول. تحقق من الرقم واستخدم رمزاً جديداً.');
-        return;
+      if (url == null || !NotebookPage.allows(url)) throw const FormatException();
+      final outcome = await _evaluate(NotebookPage.loginScript(number, pin))
+          .timeout(const Duration(seconds: 5));
+      if (outcome != 'started') throw const FormatException();
+      var status = 'pending';
+      final deadline = Stopwatch()..start();
+      while (mounted && status == 'pending' && deadline.elapsed < const Duration(seconds: 24)) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (!mounted) return;
+        status = await _evaluate(
+          "location.origin==='https://edustd.ur.gov.iq' ? (window.__emisNotebookLogin || 'network-error') : 'network-error'",
+        ).timeout(const Duration(seconds: 4));
       }
-      final ok = await NotebookPage._browser.invokeMethod<bool>('installSession', cookies);
       if (!mounted) return;
-      if (ok != true) throw const HttpException('session');
-      setState(() => _login = false);
-      await _start();
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _loginError = error is HttpException && error.message == '403'
-          ? 'رفض موقع الدفتر الاتصال (403).'
-          : error is TimeoutException || error is SocketException
-              ? 'تعذّر الاتصال بموقع الدفتر. حاول مجدداً برمز جديد.'
-              : 'تعذّر تأكيد جلسة الدفتر. حاول مجدداً برمز جديد.');
+      if (status != 'verify') {
+        final event = status == 'pending' ? 'timeout' : status;
+        _record(event);
+        failure = status == 'forbidden' ? 'رفض موقع الدفتر الاتصال (403).'
+            : 'تعذّر إكمال الطلب. حاول مجدداً برمز جديد.';
+      } else {
+        _record('verify');
+        // No assumption that a redirect or a cookie means successful login.
+        // Verify a protected page in this exact WebView and cookie store.
+        await _open(NotebookPage.students);
+        final check = Stopwatch()..start();
+        while (mounted && !_signedInPage && !_formReady && _error == null &&
+            check.elapsed < const Duration(seconds: 26)) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+        if (!mounted) return;
+        if (_signedInPage) return;
+        _record(_formReady ? 'rejected' : 'timeout');
+        failure = _formReady
+            ? 'لم يقبل الموقع بيانات الدخول. تحقق من الرقم واستخدم رمزاً جديداً.'
+            : (_error ?? 'تعذّر تأكيد جلسة الدفتر. حاول مجدداً برمز جديد.');
+      }
+    } catch (_) {
+      _record('bridge-error');
+      failure = 'تعذّر إكمال الدخول. حاول مجدداً برمز جديد.';
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) {
+        if (failure != null) {
+          _returnToForm(failure);
+          // Refresh the form and its antiforgery token, never replay the POST.
+          if (!_formReady || _error != null) {
+            try { await _open(NotebookPage.login); } catch (_) {
+              _pageError('تعذّر إعادة تحميل نموذج الدخول.');
+            }
+          }
+        }
+        if (mounted) setState(() {
+          _working = false;
+        });
+      }
     }
   }
 
@@ -833,39 +927,39 @@ class _NotebookScreenState extends State<NotebookScreen> {
           ),
           const SizedBox(height: 20),
           SizedBox(width: double.infinity, child: FilledButton.icon(
-            onPressed: _working ? null : _submitLogin,
+            onPressed: _working || !_formReady ? null : _submitLogin,
             icon: const Icon(Icons.login_rounded),
-            label: Text(_working ? 'جارٍ التحقق…' : 'تسجيل الدخول'),
+            label: Text(_working ? 'جارٍ التحقق…' : !_formReady ? 'جارٍ تجهيز الاتصال…' : 'تسجيل الدخول'),
           )),
-          if (_working) const LinearProgressIndicator(),
+          if (_working || _loadingPage) const LinearProgressIndicator(),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(_error!, textAlign: TextAlign.center),
+            TextButton.icon(
+              onPressed: _working ? null : () => _run(_retryPage),
+              icon: const Icon(Icons.refresh),
+              label: const Text('إعادة المحاولة داخل التطبيق'),
+            ),
+          ],
         ]),
       ),
     )));
   }
 
   Future<void> _retryPage() async {
-    _plain = true;
-    if (!_ready || Platform.isAndroid) {
-      // A stalled Android WebView may never complete even its JS calls.
-      // Retire the old controller without clearing cookies shared with EMIS.
-      _timer?.cancel();
-      _mobile = null;
-      _ready = false;
-      _path = '/login';
-      _selected = null;
-      _beginPage();
+    _record('retry');
+    if (!_ready) {
       await _start();
       return;
     }
-    await _open(NotebookPage.login);
+    // Retry on the existing controller; never clear or export browser cookies.
+    await _open(_signedInPage ? NotebookPage.students : NotebookPage.login);
   }
 
   Widget _browser() {
     if (!_ready) return const Center(child: CircularProgressIndicator());
     if (Platform.isWindows) return win_wv.Webview(_win);
-    // Start with the same widget used for the main EMIS login. If the
-    // user retries, use Android hybrid composition with a new controller.
-    if (Platform.isAndroid && _plain) {
+    if (Platform.isAndroid) {
       return WebViewWidget.fromPlatformCreationParams(
         params: android.AndroidWebViewWidgetCreationParams(
           controller: _mobile!.platform,
@@ -916,20 +1010,25 @@ class _NotebookScreenState extends State<NotebookScreen> {
     if (location.origin !== 'https://edustd.ur.gov.iq') return 'waiting';
     if (document.title.trim() === 'Access Restricted') return 'restricted';
     if (!document.body) return 'waiting';
-    const visible = el => el && el.getClientRects().length > 0 &&
-        getComputedStyle(el).visibility !== 'hidden';
-    const login = document.querySelector('.login-container form, form[action*="/login"], form input[type="password"]');
-    if (visible(login)) return '/login';
-    const content = document.querySelector('main, article, [role="main"]') || document.body;
-    if (!visible(content) || !content.querySelector('h1,h2,form,button,a,table,input:not([type="hidden"]),[role="alert"]')) {
-      return 'empty';
+    const path = location.pathname.toLowerCase();
+    const form = document.querySelector('input[name="Model.Password"]')?.form;
+    if (form || ['/login','/login/'].includes(path)) {
+      const ready = form && form.querySelector('input[name="Model.PSchCode"]') &&
+        form.querySelector('input[name="_handler"][value="LoginForm"]') &&
+        form.querySelector('input[name="__RequestVerificationToken"]')?.value;
+      return ready ? 'login-ready' : 'waiting';
     }
-    return location.pathname.toLowerCase();
+    const signedIn = document.querySelector(
+      'a[href*="/logout"], form[action*="/logout"], button[formaction*="/logout"]');
+    if (signedIn && ['/', '/studentssch', '/studentssch/', '/teachers', '/teachers/'].includes(path)) {
+      return 'auth:' + path;
+    }
+    return 'waiting';
   })()''';
 
   Future<void> _syncPage() async {
     if (!mounted || !_ready || _checkingGeneration == _generation ||
-        (_error != null && !_timedOut)) return;
+        (_error != null && !_timedOut) || (_loadingPage && !_pageFinished)) return;
     final generation = _generation;
     _checkingGeneration = generation;
     try {
@@ -937,40 +1036,52 @@ class _NotebookScreenState extends State<NotebookScreen> {
       final path = await _evaluate(_pageProbe).timeout(const Duration(seconds: 4));
       if (!mounted || generation != _generation || (_error != null && !_timedOut)) return;
       _probe = path;
-      if (path == 'waiting' || path == 'empty') return;
+      if (path == 'waiting') return;
       if (path == 'restricted') {
-        _pageError('رفض الموقع الوصول من المتصفح المدمج. راجع تفاصيل الرفض أدناه.');
+        _record('forbidden');
+        _pageError('رفض الموقع الوصول من المتصفح المدمج (403).');
         return;
       }
-      if (_loadingPage || _error != null) {
+      if (path == 'login-ready') {
+        final expired = !_login;
+        if (!_formReady) _record(expired ? 'expired' : 'login-ready');
         _deadline?.cancel();
+        if (!_formReady || expired || _loadingPage || _error != null) {
+          setState(() {
+            _formReady = true;
+            _loadingPage = false;
+            _error = null;
+          });
+          if (expired) _returnToForm('انتهت جلسة الدفتر. سجّل الدخول مجدداً.');
+        }
+        return;
+      }
+      if (!NotebookPage.authenticatedProbe(path)) return;
+      final wasLogin = _login || !_signedInPage;
+      final route = path.substring(5);
+      _deadline?.cancel();
+      if (wasLogin || _path != route || _loadingPage || _error != null) {
         setState(() {
+          _login = false;
+          _path = route;
+          _formReady = false;
           _loadingPage = false;
           _error = null;
+          _loginError = null;
         });
       }
-      if (Platform.isAndroid && (path == '/login' || path == '/login/')) {
-        _returnToForm('انتهت جلسة الدفتر. سجّل الدخول مجدداً.');
-        return;
+      if (wasLogin) {
+        _record('authenticated');
+        unawaited(_refreshStages());
       }
-      if (_path != path) {
-        final wasLogin = !_signedInPage;
-        setState(() {
-          _path = path;
-          if (!_signedInPage) _selected = null;
-        });
-        if (wasLogin && _signedInPage) unawaited(_refreshStages());
-      }
-      if (_plain) return;
       final style = await _evaluate('''(() => {
         if(location.origin!=='https://edustd.ur.gov.iq' || !document.head) return '';
         document.documentElement.dataset.notebook='$mode';
         return document.getElementById('emis-theme') ? 'ok' : 'style';
-      })()''');
+      })()''').timeout(const Duration(seconds: 4));
       if (style == 'style') {
-        // The site already supplies Cairo and disallows data: web fonts.
         _css ??= await rootBundle.loadString('assets/notebook/theme.css');
-        if (!mounted || generation != _generation || _plain) return;
+        if (!mounted || generation != _generation) return;
         await _evaluate('''(() => {
           if(location.origin!=='https://edustd.ur.gov.iq') return '';
           const style=document.createElement('style');
@@ -978,8 +1089,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
           style.textContent=${jsonEncode(_css)};
           document.head.append(style);
           return 'ok';
-        })()''');
-        return;
+        })()''').timeout(const Duration(seconds: 4));
       }
     } catch (_) {
       if (mounted && generation == _generation && _loadingPage) _probe = 'bridge';
@@ -993,17 +1103,43 @@ class _NotebookScreenState extends State<NotebookScreen> {
   @override
   void initState() {
     super.initState();
-    if (!_login) _start();
+    _start();
   }
 
   Future<void> _start() async {
+    if (_starting || _ready) return;
+    _starting = true;
+    _record('initialize');
+    _beginPage();
     try {
       if (Platform.isWindows) {
-        await _win.initialize();
+        if (!_windowsInitialized) {
+          await _win.initialize();
+          _windowsInitialized = true;
+        }
         if (!mounted) {
           await _win.dispose();
           return;
         }
+        await _win.setPopupWindowPolicy(win_wv.WebviewPopupWindowPolicy.deny);
+        _winUrlSub ??= _win.url.listen((url) {
+          if (!mounted) return;
+          _documentUrl = url;
+          if (!NotebookPage.allows(url)) {
+            _record('blocked');
+            unawaited(_win.stop());
+            _pageError('أوقف التطبيق عنواناً غير معتمد.');
+          }
+        });
+        _winLoadSub ??= _win.loadingState.listen((state) {
+          if (!mounted) return;
+          if (state == win_wv.LoadingState.loading) {
+            _beginPage();
+          } else if (state == win_wv.LoadingState.navigationCompleted) {
+            _pageFinished = true;
+            unawaited(_syncPage());
+          }
+        });
       } else {
         final controller = WebViewController();
         _mobile = controller;
@@ -1017,6 +1153,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
           onPageStarted: (url) {
             if (_mobile != controller || !mounted) return;
             _documentUrl = url;
+            if (!NotebookPage.allows(url)) return;
             _beginPage();
           },
           onPageFinished: (url) {
@@ -1027,6 +1164,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
           onWebResourceError: (error) {
             if (_mobile != controller || !mounted) return;
             if (error.isForMainFrame == true && error.errorCode != -999) {
+              _record('network-error');
               _pageError('تعذر تحميل الدفتر. رمز المتصفح ${error.errorCode}');
             }
           },
@@ -1035,6 +1173,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
             final status = error.response?.statusCode;
             final uri = error.request?.uri;
             if (uri != null && uri.toString() == _documentUrl && status != null && status >= 400) {
+              _record(status == 403 ? 'forbidden' : 'http-error');
               _pageError(status == 403
                   ? 'رفض الموقع الوصول (403). راجع تفاصيل الرفض أدناه أو جرّب شبكة أخرى.'
                   : 'أعاد موقع الدفتر خطأ HTTP $status.');
@@ -1042,13 +1181,14 @@ class _NotebookScreenState extends State<NotebookScreen> {
           },
           onNavigationRequest: (request) {
             if (_mobile != controller || !mounted) return NavigationDecision.prevent;
-            if (!request.isMainFrame || NotebookPage.allows(request.url)) {
+            if (NotebookPage.allows(request.url)) {
               return NavigationDecision.navigate;
             }
             final landing = NotebookPage.secureLanding(request.url);
-            if (landing != null) {
+            if (request.isMainFrame && landing != null) {
               unawaited(controller.loadRequest(landing));
-            } else {
+            } else if (request.isMainFrame) {
+              _record('blocked');
               _pageError('أوقف التطبيق التحويل إلى عنوان غير معتمد.');
             }
             return NavigationDecision.prevent;
@@ -1064,9 +1204,12 @@ class _NotebookScreenState extends State<NotebookScreen> {
       _timer = Timer.periodic(
         const Duration(milliseconds: 650), (_) => _syncPage(),
       );
-      await _open(Platform.isAndroid ? NotebookPage.students : NotebookPage.login);
+      await _open(NotebookPage.students);
     } catch (_) {
-      _pageError('تعذرت تهيئة المتصفح المدمج. تحقق من تحديث Android System WebView.');
+      _record('bridge-error');
+      _pageError('تعذرت تهيئة المتصفح المدمج. تحقق من تحديث مكوّن WebView.');
+    } finally {
+      _starting = false;
     }
   }
 
@@ -1076,7 +1219,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
     _pin.dispose();
     _timer?.cancel();
     _deadline?.cancel();
-    if (_ready && Platform.isWindows) _win.dispose();
+    _winUrlSub?.cancel();
+    _winLoadSub?.cancel();
+    if (_windowsInitialized && Platform.isWindows) _win.dispose();
     super.dispose();
   }
 
@@ -1196,24 +1341,17 @@ class _NotebookScreenState extends State<NotebookScreen> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    if (_login) {
-      return EmisPageScaffold(
-        appBar: const EmisPageAppBar(title: Text('الدفتر الإلكتروني'), icon: Icons.menu_book_rounded),
-        body: _loginForm(dark),
-      );
-    }
     final showPicker = _signedInPage && !_path.startsWith('/teachers');
     return EmisPageScaffold(
       appBar: EmisPageAppBar(
         title: const Text('الدفتر الإلكتروني'),
         icon: Icons.menu_book_rounded,
         actions: [
-          if (Platform.isAndroid && !_signedInPage)
-            IconButton(
-              tooltip: 'فتح الدفتر في متصفح الهاتف',
-              onPressed: _openBrowser,
-              icon: const Icon(Icons.open_in_browser_rounded),
-            ),
+          IconButton(
+            tooltip: 'سجل التشخيص الآمن',
+            onPressed: _showDiagnostics,
+            icon: const Icon(Icons.info_outline_rounded),
+          ),
           if (!_signedInPage && _ready)
             IconButton(
               tooltip: 'إعادة تحميل الدفتر',
@@ -1222,8 +1360,9 @@ class _NotebookScreenState extends State<NotebookScreen> {
             ),
         ],
       ),
-      body: SafeArea(child: Column(children: [
-        if (_signedInPage && MediaQuery.viewInsetsOf(context).bottom == 0)
+      body: SafeArea(child: Stack(fit: StackFit.expand, children: [
+        Column(children: [
+        if (!_login && _signedInPage && MediaQuery.viewInsetsOf(context).bottom == 0)
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
             child: SingleChildScrollView(child: Container(
@@ -1290,7 +1429,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
             value: _working || _loadProgress <= 0 || _loadProgress >= 100
                 ? null : _loadProgress / 100,
           ),
-        if (_error != null)
+        if (!_login && _error != null)
           Flexible(
             child: Material(
               color: Theme.of(context).colorScheme.errorContainer,
@@ -1305,23 +1444,16 @@ class _NotebookScreenState extends State<NotebookScreen> {
                     icon: const Icon(Icons.refresh),
                     label: const Text('إعادة المحاولة داخل التطبيق'),
                   ),
-                  if (Platform.isAndroid) ...[
-                    FilledButton.icon(
-                      onPressed: _openBrowser,
-                      icon: const Icon(Icons.open_in_browser_rounded),
-                      label: const Text('فتح في متصفح الهاتف'),
-                    ),
-                    const SizedBox(height: 6),
-                    Text('جلسة المتصفح منفصلة. جلب الطلاب متاح داخل التطبيق فقط.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontFamily: 'Cairo', fontSize: 12,
-                        color: Theme.of(context).colorScheme.onErrorContainer)),
-                  ],
                 ]),
               ),
             ),
           ),
         Expanded(child: _ready || _error == null ? _browser() : const SizedBox.shrink()),
+        ]),
+        if (_login) Positioned.fill(child: Material(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: _loginForm(dark),
+        )),
       ])),
     );
   }
