@@ -1173,6 +1173,20 @@
         "EmisApiClient.resetSession",
         "StudentScanScope.fromCatalogs"
       ]
+    },
+    "lib/notebook_native_panel.dart": {
+      "engines": [
+        "ui"
+      ],
+      "tests": [
+        "test/notebook_native_panel_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_page_design.dart"
+      ],
+      "required_calls": [
+        "EmisDesign.panelDecoration"
+      ]
     }
   },
   "module_roles": {
@@ -1294,6 +1308,7 @@
     "lib/infrastructure_screen.dart": "engine_bound_feature",
     "lib/emis_timetable_engine.dart": "engine_bound_feature",
     "lib/timetable_export.dart": "engine_bound_feature",
-    "lib/timetable_screen.dart": "engine_bound_feature"
+    "lib/timetable_screen.dart": "engine_bound_feature",
+    "lib/notebook_native_panel.dart": "engine_bound_feature"
   }
 }

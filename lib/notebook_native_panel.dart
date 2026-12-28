@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'emis_page_design.dart';
 
 /// Flutter-only presentation. The browser bridge is the sole authority for
 /// session, selection, validation, order and save decisions.
@@ -40,10 +41,11 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
   void send(String action) => widget.onCommand({'action':action});
   Widget action(String label, IconData icon, VoidCallback? onTap) =>
       OutlinedButton.icon(onPressed:onTap,icon:Icon(icon),label:Text(label));
-  Widget panel(List<Widget> children) => Card(
+  Widget panel(List<Widget> children) => Container(
     margin: const EdgeInsets.only(bottom: 10),
-    child: Padding(padding: const EdgeInsets.all(12), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+    decoration: EmisDesign.panelDecoration(Theme.of(context).brightness == Brightness.dark),
+    padding: const EdgeInsets.all(12),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
   );
   Widget heading(String title) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
