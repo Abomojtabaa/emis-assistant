@@ -78,7 +78,7 @@ class EmisApiClient {
         throw const io.HttpException('session');
       }
       // Never follow the HTTP Location. Verify access at the fixed HTTPS route.
-      final check = await send(Uri.parse('$origin/studentssch')).timeout(limit);
+      final check = await send(Uri.parse('$origin/')).timeout(limit);
       if (check.$1 != 200 || check.$2.contains('name="Model.Password"') ||
           !check.$2.contains('/logout')) {
         throw const io.HttpException('verification');
