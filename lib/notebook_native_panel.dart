@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// Flutter-only presentation. The browser bridge is the sole authority for
 /// session, selection, validation, order and save decisions.
 class NotebookNativePanel extends StatefulWidget {
-  const NotebookNativePanel({super.key, required this.school, required this.data,
+  const NotebookNativePanel({super.key, required this.school, required this.data, required this.schoolConfirmed,
     required this.stages, required this.selectedStage, required this.showAll,
     required this.loading, required this.sending, required this.catalogFailed,
     required this.loadMessage, required this.onStage, required this.onShowAll,
@@ -14,7 +14,7 @@ class NotebookNativePanel extends StatefulWidget {
   final Map<String, dynamic> data;
   final List<MapEntry<String,String>> stages;
   final String? selectedStage;
-  final bool showAll, loading, sending, catalogFailed;
+  final bool showAll, loading, sending, catalogFailed, schoolConfirmed;
   final ValueChanged<String?> onStage;
   final ValueChanged<bool> onShowAll;
   final VoidCallback onRefreshStages, onLoad, onPlan, onOfficial, onStaff;
@@ -70,7 +70,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
       if (busy) FilledButton.icon(onPressed:widget.sending?null:()=>send('stop'),
         icon:const Icon(Icons.pause_rounded),label:const Text('إيقاف مؤقت')),
       if (!busy && batch) Wrap(spacing:8,runSpacing:6,children:[
-        action('استئناف',Icons.play_arrow_rounded,widget.sending?null:()=>send('start')),
+        action('استئناف',Icons.play_arrow_rounded,widget.sending||!widget.schoolConfirmed?null:()=>send('start')),
         action('إنهاء الدفعة',Icons.stop_circle_outlined,widget.sending?null:()=>send('resetBatch')),
       ]),
     ]);
@@ -157,7 +157,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
       ),
       if(rows.length>limit) TextButton(onPressed:()=>setState(()=>limit+=40),child:const Text('عرض المزيد')),
       const SizedBox(height:8),
-      FilledButton.icon(onPressed:ready&&!locked&&(data['selected'] is num&&(data['selected'] as num)>0)?()=>send('start'):null,
+      FilledButton.icon(onPressed:ready&&!locked&&widget.schoolConfirmed&&(data['selected'] is num&&(data['selected'] as num)>0)?()=>send('start'):null,
         icon:const Icon(Icons.play_arrow),label:const Text('بدء إدخال الطلاب المحددين')),
     ]);
   }
@@ -182,8 +182,9 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
             Expanded(child:Text(widget.school,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16))),
           ]),
           const Text('جلسة الدفتر متصلة — واجهة التطبيق'),
+          Text(widget.schoolConfirmed?'تم تأكيد الحساب بواسطة المستخدم.':'اسم المدرسة من EMIS. قبل الحفظ افتح الموقع الرسمي وتحقق من الحساب، ثم اضغط رمز تأكيد المدرسة في شريط العنوان.'),
           Wrap(spacing:8,runSpacing:6,children:[
-            action('الموقع الرسمي',Icons.visibility_outlined,busy||widget.sending?null:widget.onOfficial),
+            action(widget.schoolConfirmed?'الموقع الرسمي':'التحقق من المدرسة في الموقع',Icons.visibility_outlined,busy||widget.sending||widget.loading?null:widget.onOfficial),
             action('الكادر — الموقع الرسمي',Icons.people_outline,locked?null:widget.onStaff),
           ]),
         ]),
