@@ -833,7 +833,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
     });
     String? failure;
     try {
-      final url = Platform.isWindows ? _documentUrl : await _mobile!.currentUrl();
+      final url = Platform.isWindows ? _documentUrl :
+          await _mobile!.currentUrl().timeout(const Duration(seconds: 4));
       if (!mounted) return;
       if (url == null || !NotebookPage.allows(url)) throw const FormatException();
       final outcome = await _evaluate(NotebookPage.loginScript(number, pin))
@@ -879,10 +880,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
         if (failure != null) {
           _returnToForm(failure);
           // Refresh the form and its antiforgery token, never replay the POST.
-          if (!_formReady || _error != null) {
-            try { await _open(NotebookPage.login); } catch (_) {
-              _pageError('تعذّر إعادة تحميل نموذج الدخول.');
-            }
+          try {
+            await _open(NotebookPage.login);
+          } catch (_) {
+            _pageError('تعذّر إعادة تحميل نموذج الدخول.');
           }
         }
         if (mounted) setState(() {
@@ -1009,7 +1010,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
   static const _pageProbe = r'''(() => {
     if (location.origin !== 'https://edustd.ur.gov.iq') return 'waiting';
     if (document.title.trim() === 'Access Restricted') return 'restricted';
-    if (!document.body) return 'waiting';
+    if (!document.body || document.readyState === 'loading') return 'waiting';
     const path = location.pathname.toLowerCase();
     const form = document.querySelector('input[name="Model.Password"]')?.form;
     if (form || ['/login','/login/'].includes(path)) {
@@ -1028,7 +1029,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   Future<void> _syncPage() async {
     if (!mounted || !_ready || _checkingGeneration == _generation ||
-        (_error != null && !_timedOut) || (_loadingPage && !_pageFinished)) return;
+        (_error != null && !_timedOut) ||
+        (_loadingPage && !_pageFinished && _loadProgress < 50)) return;
     final generation = _generation;
     _checkingGeneration = generation;
     try {
