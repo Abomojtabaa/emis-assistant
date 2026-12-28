@@ -6,22 +6,17 @@ import 'package:iraq_emis/emis_webview_screen.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Notebook browser submits the live form and never follows an HTTP redirect', () {
-    final script = NotebookPage.loginScript('0123', '001234');
-    expect(script, contains('new FormData(form)'));
-    expect(script, contains('__RequestVerificationToken'));
-    expect(script, contains("credentials:'same-origin'"));
-    expect(script, contains("redirect:'manual'"));
-    expect(script, contains('"0123"'));
-    expect(script, contains('"001234"'));
-    expect(script, isNot(contains('document.cookie')));
-    expect(NotebookPage.normalizeDigits('٠۱۲٣'), '0123');
-    expect(NotebookPage.validPin('001234'), isTrue);
-    expect(NotebookPage.validPin('1234'), isFalse);
+  test('The direct official login can also return with a query or trailing slash', () {
+    expect(NotebookPage.isLoginUrl(NotebookPage.login.url), isTrue);
+    expect(NotebookPage.isLoginUrl('https://edustd.ur.gov.iq/login?ReturnUrl=%2Fstudentssch'), isTrue);
+    expect(NotebookPage.isLoginUrl('https://edustd.ur.gov.iq/login/'), isTrue);
+    expect(NotebookPage.isLoginUrl(NotebookPage.students.url), isFalse);
+    expect(NotebookPage.isLoginUrl('http://edustd.ur.gov.iq/login'), isFalse);
+    expect(NotebookPage.isLoginUrl('https://example.org/login'), isFalse);
   });
 
   test('A redirect alone never confirms authentication', () {
-    for (final value in ['verify', 'login-ready', 'waiting', '/', 'auth:/login']) {
+    for (final value in ['verify', 'login-page', 'waiting', '/', 'auth:/login']) {
       expect(NotebookPage.authenticatedProbe(value), isFalse);
     }
     expect(NotebookPage.authenticatedProbe('auth:/studentssch'), isTrue);
