@@ -1344,6 +1344,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
     final rows = records.map((row) => [...NotebookScreen.studentRow(row, stageLabel),
       row['id']?.toString() ?? '']).toList();
+    if (_loadedStageId != null) await _persistNotebookCheckpoint(_generation);
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_checkpointKey(id));
     final engine = await rootBundle.loadString('assets/notebook/engine.js');
@@ -1362,6 +1363,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       await _persistNotebookCheckpoint(_generation);
     }
     if (result != 'ok') {
+      if (result == 'invalid') { _message('تعذر إثبات معرّفات سجلات الصف؛ لم يُسمح بالحفظ.'); return; }
       _message(result == 'duplicate'
           ? 'توجد سجلات متطابقة. راجع بيانات الصف في EMIS قبل النقل.'
           : 'تغيّرت الصفحة أو بدأت دفعة أخرى. لم يتم الجلب.');
@@ -1376,337 +1378,15 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final raw = await _evaluate("window.emisNotebookCheckpoint?.() ?? ''").timeout(const Duration(seconds: 4));
     if (raw.isEmpty || raw.length > 400000 || !mounted || generation != _generation || id != _loadedStageId) return;
     final data = jsonDecode(raw);
-    if (data is! Map || data['v'] != 1) return;
-    final clean = <String, dynamic>{'v': 1};
+    if (data is! Map || data['v'] != 1 || data['scope'] != id) return;
+    final clean = <String, dynamic>{'v': 1, 'scope': id};
     for (final key in ['plan','aff','uncertain']) {
       final value = data[key];
-      if (value is! List || value.any((x) => x is! String || !RegExp(r'^\d{1,24}
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    if (_working) return;
-    setState(() => _working = true);
-    try {
-      await action();
-    } catch (_) {
-      _message('تعذّر تنفيذ العملية. تحقق من الاتصال وتسجيل الدخول في النظامين.');
-    } finally {
-      if (mounted) setState(() {
-        _working = false;
-        _progress = '';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final showPicker = _signedInPage;
-    // Avoid the ambient gradients and nested Stack around the platform view.
-    // This is the same plain Scaffold used by the EMIS login screen.
-    return Scaffold(
-      appBar: EmisPageAppBar(
-        title: const Text('الدفتر الإلكتروني'),
-        icon: Icons.menu_book_rounded,
-        actions: [
-          if (!_authenticated) IconButton(
-            tooltip: 'سجل التشخيص الآمن',
-            onPressed: _showDiagnostics,
-            icon: const Icon(Icons.info_outline_rounded),
-          ),
-          if (Platform.isAndroid && !_authenticated)
-            IconButton(
-              tooltip: _hybrid ? 'تبديل إلى العرض الافتراضي' : 'تجربة وضع عرض آخر',
-              onPressed: _working || _starting ? null : () => _run(_changeRendering),
-              icon: const Icon(Icons.layers_outlined),
-            ),
-          if (_signedInPage)
-            IconButton(
-              tooltip: 'أدوات الدفتر الإلكتروني',
-              onPressed: _working || _loadingPage ? null : () => _run(_toggleTools),
-              icon: Icon(_toolsOpen ? Icons.keyboard_arrow_up_rounded : Icons.tune_rounded),
-            ),
-          if (_ready)
-            IconButton(
-              tooltip: 'إعادة تحميل الدفتر',
-              onPressed: _working ? null : () => _run(_retryPage),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ],
-      ),
-      body: SafeArea(child: Column(children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          alignment: Alignment.topCenter,
-          child: _toolsOpen && _signedInPage && !_loadingPage && _error == null
-          ? ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
-            child: SingleChildScrollView(child: Container(
-              constraints: const BoxConstraints(maxWidth: 720),
-              margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              padding: const EdgeInsets.all(14),
-              decoration: EmisDesign.panelDecoration(dark),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  const Icon(Icons.school_outlined, color: EmisDesign.purple),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(widget.schoolName, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
-                  if (showPicker) IconButton(
-                    tooltip: 'تحديث الصفوف',
-                    onPressed: _working || _loadingStages ? null : _refreshStages,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ]),
-                if (showPicker) ...[
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    key: ValueKey(_selected),
-                    initialValue: _selected,
-                    decoration: const InputDecoration(
-                      labelText: 'الصف الدراسي', border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(14))),
-                    ),
-                    hint: Text(_loadingStages ? 'جارٍ تحميل الصفوف…' :
-                        _catalogFailed ? 'تعذر التحميل، اضغط تحديث' :
-                        _stages.isEmpty ? 'لا توجد صفوف متوافقة' : 'اختر الصف الدراسي'),
-                    items: [for (final item in _stages)
-                      DropdownMenuItem(value: geoOptionId(item),
-                        child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis))],
-                    onChanged: _working || _loadingStages ? null :
-                        (value) => setState(() => _selected = value),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(width: double.infinity, child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7E22CE),
-                      minimumSize: const Size(0, 46)),
-                    onPressed: _selected == null || _working ? null : () => _run(_loadGrade),
-                    icon: const Icon(Icons.group_add_outlined),
-                    label: Text(_progress.isEmpty ? 'جلب طلاب الصف المختار' : _progress,
-                      style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
-                  )),
-                  if (_reportReady) Wrap(spacing: 8, children: [
-                    TextButton(onPressed: _working ? null : () => _run(() => _exportNotebookReport(false)), child: const Text('تقرير Excel')),
-                    TextButton(onPressed: _working ? null : () => _run(() => _exportNotebookReport(true)), child: const Text('تقرير PDF')),
-                  ]),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('إظهار الصفوف الأخرى في دليل المدرسة'),
-                    value: _showAllStages,
-                    onChanged: _working ? null : (value) => setState(() {
-                      _showAllStages = value ?? false;
-                      _selected = null;
-                      _stages = _showAllStages ? _allStages : NotebookScreen.supportedStages(_allStages, schoolName: widget.schoolName);
-                    }),
-                  ),
-                  const Text('اختر الصف المنتهي بحسب نوع المدرسة، ثم اختر الفرع الفعلي في الدفتر.',
-                    style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
-                ],
-              ]),
-            )),
-          ) : const SizedBox.shrink(),
-        ),
-        if (_working || _loadingPage)
-          LinearProgressIndicator(
-            value: _working || _loadProgress <= 0 || _loadProgress >= 100
-                ? null : _loadProgress / 100,
-          ),
-        if (_displayNotice != null && _error == null)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_displayNotice!, textAlign: TextAlign.center),
-          ),
-        if (_error != null)
-          Flexible(
-            child: Material(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: Column(children: [
-                  Text(_error!, textAlign: TextAlign.center, style: TextStyle(
-                    fontFamily: 'Cairo',
-                    color: Theme.of(context).colorScheme.onErrorContainer)),
-                  TextButton.icon(
-                    onPressed: _working ? null : () => _run(_retryPage),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('إعادة المحاولة داخل التطبيق'),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        Expanded(child: _browser()),
-      ])),
-    );
-  }
-}
-).hasMatch(x))) return;
+      if (value is! List || value.any((x) => x is! String || !RegExp(r'^\d{1,24}$').hasMatch(x))) return;
       clean[key] = value;
     }
     final flight = data['inFlight'];
-    if (flight is! String || (flight.isNotEmpty && !RegExp(r'^\d{1,24}
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    if (_working) return;
-    setState(() => _working = true);
-    try {
-      await action();
-    } catch (_) {
-      _message('تعذّر تنفيذ العملية. تحقق من الاتصال وتسجيل الدخول في النظامين.');
-    } finally {
-      if (mounted) setState(() {
-        _working = false;
-        _progress = '';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final showPicker = _signedInPage;
-    // Avoid the ambient gradients and nested Stack around the platform view.
-    // This is the same plain Scaffold used by the EMIS login screen.
-    return Scaffold(
-      appBar: EmisPageAppBar(
-        title: const Text('الدفتر الإلكتروني'),
-        icon: Icons.menu_book_rounded,
-        actions: [
-          if (!_authenticated) IconButton(
-            tooltip: 'سجل التشخيص الآمن',
-            onPressed: _showDiagnostics,
-            icon: const Icon(Icons.info_outline_rounded),
-          ),
-          if (Platform.isAndroid && !_authenticated)
-            IconButton(
-              tooltip: _hybrid ? 'تبديل إلى العرض الافتراضي' : 'تجربة وضع عرض آخر',
-              onPressed: _working || _starting ? null : () => _run(_changeRendering),
-              icon: const Icon(Icons.layers_outlined),
-            ),
-          if (_signedInPage)
-            IconButton(
-              tooltip: 'أدوات الدفتر الإلكتروني',
-              onPressed: _working || _loadingPage ? null : () => _run(_toggleTools),
-              icon: Icon(_toolsOpen ? Icons.keyboard_arrow_up_rounded : Icons.tune_rounded),
-            ),
-          if (_ready)
-            IconButton(
-              tooltip: 'إعادة تحميل الدفتر',
-              onPressed: _working ? null : () => _run(_retryPage),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ],
-      ),
-      body: SafeArea(child: Column(children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          alignment: Alignment.topCenter,
-          child: _toolsOpen && _signedInPage && !_loadingPage && _error == null
-          ? ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
-            child: SingleChildScrollView(child: Container(
-              constraints: const BoxConstraints(maxWidth: 720),
-              margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              padding: const EdgeInsets.all(14),
-              decoration: EmisDesign.panelDecoration(dark),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  const Icon(Icons.school_outlined, color: EmisDesign.purple),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(widget.schoolName, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
-                  if (showPicker) IconButton(
-                    tooltip: 'تحديث الصفوف',
-                    onPressed: _working || _loadingStages ? null : _refreshStages,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ]),
-                if (showPicker) ...[
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    key: ValueKey(_selected),
-                    initialValue: _selected,
-                    decoration: const InputDecoration(
-                      labelText: 'الصف الدراسي', border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(14))),
-                    ),
-                    hint: Text(_loadingStages ? 'جارٍ تحميل الصفوف…' :
-                        _catalogFailed ? 'تعذر التحميل، اضغط تحديث' :
-                        _stages.isEmpty ? 'لا توجد صفوف متوافقة' : 'اختر الصف الدراسي'),
-                    items: [for (final item in _stages)
-                      DropdownMenuItem(value: geoOptionId(item),
-                        child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis))],
-                    onChanged: _working || _loadingStages ? null :
-                        (value) => setState(() => _selected = value),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(width: double.infinity, child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7E22CE),
-                      minimumSize: const Size(0, 46)),
-                    onPressed: _selected == null || _working ? null : () => _run(_loadGrade),
-                    icon: const Icon(Icons.group_add_outlined),
-                    label: Text(_progress.isEmpty ? 'جلب طلاب الصف المختار' : _progress,
-                      style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
-                  )),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('إظهار الصفوف الأخرى في دليل المدرسة'),
-                    value: _showAllStages,
-                    onChanged: _working ? null : (value) => setState(() {
-                      _showAllStages = value ?? false;
-                      _selected = null;
-                      _stages = _showAllStages ? _allStages : NotebookScreen.supportedStages(_allStages, schoolName: widget.schoolName);
-                    }),
-                  ),
-                  const Text('اختر الصف المنتهي بحسب نوع المدرسة، ثم اختر الفرع الفعلي في الدفتر.',
-                    style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
-                ],
-              ]),
-            )),
-          ) : const SizedBox.shrink(),
-        ),
-        if (_working || _loadingPage)
-          LinearProgressIndicator(
-            value: _working || _loadProgress <= 0 || _loadProgress >= 100
-                ? null : _loadProgress / 100,
-          ),
-        if (_displayNotice != null && _error == null)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_displayNotice!, textAlign: TextAlign.center),
-          ),
-        if (_error != null)
-          Flexible(
-            child: Material(
-              color: Theme.of(context).colorScheme.errorContainer,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: Column(children: [
-                  Text(_error!, textAlign: TextAlign.center, style: TextStyle(
-                    fontFamily: 'Cairo',
-                    color: Theme.of(context).colorScheme.onErrorContainer)),
-                  TextButton.icon(
-                    onPressed: _working ? null : () => _run(_retryPage),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('إعادة المحاولة داخل التطبيق'),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        Expanded(child: _browser()),
-      ])),
-    );
-  }
-}
-).hasMatch(flight))) return;
+    if (flight is! String || (flight.isNotEmpty && !RegExp(r'^\d{1,24}$').hasMatch(flight))) return;
     clean['inFlight'] = flight;
     final config = data['config'];
     if (config is! Map) return;
@@ -1725,12 +1405,13 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       _lastCheckpoint = serialized;
     }
     if (mounted && generation == _generation && id == _loadedStageId) {
-      await _evaluate("(window.emisNotebookCheckpointAck?.(${jsonEncode(raw)}), 'ok')");
+      await _evaluate("(window.emisNotebookCheckpointAck?.(" + jsonEncode(raw) + "), 'ok')");
     }
   }
 
   Future<void> _exportNotebookReport(bool pdf) async {
     if (!_signedInPage || !_reportReady || !NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) return;
+    if (await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'") == 'busy') { _message('أوقف العملية أولاً.'); return; }
     final raw = await _evaluate("window.emisNotebookReport?.() ?? ''");
     if (raw.isEmpty) { _message('اجلب الصف وافحصه أولاً.'); return; }
     final data = jsonDecode(raw);

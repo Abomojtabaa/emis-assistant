@@ -15,12 +15,13 @@ const full=r=>r.slice(0,4).join(' '), mother=r=>r.slice(4,6).join(' '), key=r=>[
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let confirming=false,cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
 const config=Object.create(null), scopeCache=new Map(), audit=new Map(), groupLists=new Map();
+let lastCompletedIds=[];
 let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false;
 const sid=r=>str(r[13]);
 const validId=id=>/^\d{1,24}$/.test(id);
 const resolved=i=>audit.get(i)==='existing'||audit.get(i)==='saved';
 const ruleSnapshot=()=>Object.fromEntries(Object.entries(config).map(([k,v])=>[k,{label:str(v.label),fixed:v.fixed===true}]));
-function checkpoint(){return JSON.stringify({v:1,config:ruleSnapshot(),plan:batch?[...batch.ids.map(i=>sid(students[i])),...missingIds]:[],aff:students.filter(isAffiliated).map(sid),uncertain:students.filter(r=>uncertain.has(key(r))).map(sid),inFlight});}
+function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnapshot(),plan:batch?[...batch.ids.map(i=>sid(students[i])),...missingIds]:[],aff:students.filter(isAffiliated).map(sid),uncertain:students.filter(r=>uncertain.has(key(r))).map(sid),inFlight});}
 window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
 window.emisNotebookActive=()=>busy||confirming;
@@ -274,7 +275,7 @@ function classify(i,rows){
   }else if(same.length){type=same.length>1?'conflict':'difference';message=same.length>1?'اسم مكرر أو متشابه — مراجعة':'اختلاف الاسم أو الأم أو التولد — مراجعة';}
   else if(uncertain.has(k)){type='uncertain';message='حفظ غير مؤكد — يلزم التحقق يدوياً';}
   else if(finished.has(k)){type='conflict';message='سجل سبق تأكيده غير ظاهر الآن';}
-  if(type==='existing'||type==='saved'){finished.add(k);blocked.delete(k);uncertain.delete(k);selected.delete(i);}
+  if(type==='existing'||type==='saved'){finished.add(k);blocked.delete(k);uncertain.delete(k);if(inFlight===sid(r))inFlight='';selected.delete(i);}
   else if(type!=='new'){blocked.add(k);}
   else{blocked.delete(k);}
   status.set(i,message);audit.set(i,type);return type;
@@ -289,12 +290,14 @@ function updateStats(){
 function updateMetrics(){
   if(!$('metrics'))return;
   const elapsed=startedAt?Math.floor((Date.now()-startedAt)/1000):0;
-  const ids=batch?.ids||[],done=ids.filter(resolved).length;
+  const ids=batch?.ids||lastCompletedIds,done=ids.filter(resolved).length;
   const saved=ids.filter(i=>audit.get(i)==='saved').length,existing=done-saved;
   const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
   $('metrics').textContent='حُفظ: '+saved+' | موجود: '+existing+' | متبقٍ: '+(ids.length-done)+' | الوقت: '+fmt(elapsed)+(saved&&ids.length>done?' | تقدير المتبقي: '+fmt(Math.round(elapsed/saved*(ids.length-done))):'');
 }
 function requirePrefix(i){
+  const unnamed=students.findIndex(r=>r.slice(0,4).some(v=>!str(v)));
+  if(unnamed>=0)throw Error('يوجد اسم رباعي ناقص لا يمكن ضمان موضعه الأبجدي: '+full(students[unnamed])+'؛ صحح بياناته أولاً');
   const prior=engine.priorIssue(students,i,resolved);
   if(prior>=0)throw Error('لا يجوز تجاوز '+full(students[prior])+' — '+(status.get(prior)||validate(students[prior])||'غير مسجل أو غير محدد')+'؛ أعد تصحيح السجل وفحصه');
   if(restoreBlocked)throw Error('تغيرت قائمة الدفعة المستعادة؛ راجع الصف وأنهِ الدفعة قبل بدء دفعة جديدة');
@@ -363,7 +366,8 @@ async function run(){
       if(!ready||sameName(r,rows).length){let result=classify(i,rows);if(result!=='existing'&&result!=='saved')throw Error('لم تُحسم مطابقة الطالب؛ لا يجوز تجاوزه');batchProgress();render();continue;}
       verifyForm(r,ex);let save=buttonFor('حفظ البيانات');if(!enabled(save))throw Error('زر الحفظ غير متاح');abort();
       inFlight=sid(r);await persistBeforeSave();abort();requirePrefix(i);verifyForm(r,ex);if(totalCount()!==rows.length)throw Error('تغيرت القائمة قبل الحفظ');
-      saveClicked=true;save.click();
+      const liveSave=buttonFor('حفظ البيانات');if(!enabled(liveSave))throw Error('تغير زر الحفظ؛ أعد الفحص');
+      saveClicked=true;liveSave.click();
       await waitFor(()=>totalCount()===rows.length+1,22000);
       const after=await collectList(false,false),actual=matches(r,after,ex.year);
       if(actual.length!==1||section(actual[0].section)!==section(ex.section)||!engine.appendConfirmed(rows,after,actual[0]))throw Error('لم يتأكد إلحاق السجل في الموضع الأبجدي الصحيح؛ توقف لحماية التسلسل');
@@ -372,31 +376,28 @@ async function run(){
     }
     await preflight();if(batch.ids.some(i=>!resolved(i)))throw Error('لم يؤكد الفحص النهائي كل السجلات؛ لا تُغلق الدفعة');
     let count=batch.ids.length,saved=batch.ids.filter(i=>status.get(i)?.startsWith('حُفظ')).length,existing=batch.ids.filter(i=>finished.has(key(students[i]))&&!status.get(i)?.startsWith('حُفظ')).length;
-    batchProgress();batch=null;$('studentName').textContent='';log(`انتهت الدفعة: ${count} | حُفظ ${saved} | موجود مسبقاً ${existing} | للمراجعة أو غير مؤكد ${count-saved-existing}.`);
+    batchProgress();lastCompletedIds=[...batch.ids];batch=null;$('studentName').textContent='';log(`انتهت الدفعة: ${count} | حُفظ ${saved} | موجود مسبقاً ${existing} | للمراجعة أو غير مؤكد ${count-saved-existing}.`);
   }catch(e){
+    checked=false;
     if(active>=0){let k=key(students[active]);if(saveClicked){uncertain.add(k);audit.set(active,'uncertain');status.set(active,'نتيجة حفظ غير مؤكدة — راجع الموقع');}else if(selected.has(active)&&!finished.has(k))status.set(active,'متوقف قبل الحفظ — سيُستأنف');}
     batchProgress();log(`${cancelled?'إيقاف مؤقت':'توقف'}: ${e.message} | متبقٍ ${selected.size}. اضغط استئناف الإضافة لإعادة الفحص ومتابعة الدفعة.${saveClicked?' الحفظ غير المؤكد لن يُعاد تلقائياً.':''}`);
   }finally{if(!saveClicked&&inFlight){inFlight='';}entering=false;running(false);render();$('progressPanel').hidden=false;}
 }
 window.emisNotebookImport = (rows,scope,saved) => {
   if(busy||confirming)return 'busy';
-  if(!scope||rows.some(r=>!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
+  if(!scope||!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
+  if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(batch&&stageKey!==scope)return 'busy';
   const previous=stageKey===scope?JSON.parse(checkpoint()):saved;
-  stageKey=scope;batch=null;restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
+  stageKey=scope;batch=null;lastCompletedIds=[];restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
   finished.clear();uncertain.clear();for(const k of Object.keys(config))delete config[k];invalidateAudit();
-  const seen = new Set();
-  for (const row of rows) {
-    if (seen.has(key(row))) return 'duplicate';
-    seen.add(key(row));
-  }
   selected.clear();
   affiliated.clear();
   blocked.clear();
   status.clear();
   scopeCache.clear();
   students=rows.sort((a,b)=>engine.compare(full(a),full(b))||cmp.compare(mother(a),mother(b))||cmp.compare(sid(a),sid(b)));
-  if(previous?.v===1){
+  if(previous?.v===1&&previous.scope===scope){
     for(const k of fields){const rule=previous.config?.[k];if(rule&&typeof rule.label==='string'&&rule.label.length<=160)config[k]={label:rule.label,fixed:rule.fixed===true};}
     const byId=new Map(students.map((r,i)=>[sid(r),i]));
     for(const id of Array.isArray(previous.aff)?previous.aff:[])if(byId.has(id))affiliated.add(key(students[byId.get(id)]));
