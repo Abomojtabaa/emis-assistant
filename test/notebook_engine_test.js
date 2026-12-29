@@ -28,12 +28,12 @@ assert.equal(duplicate.current.length,2);
 // Regression for the reported compound first names. The first name is a
 // complete field, not the first word of the displayed full name.
 const rec=(parts)=>({...r(parts.join(' ')),parts});
-const ordinary=rec(['علي','محمد','صبري','جواد']);
-const next=rec(['علي','مرتضى','هادي','شاهر']);
-const third=rec(['علي','نهاد','ناظم','كاظم']);
-const compound=rec(['علي الرضا','احمد','علاوي','حسين']);
-const compound2=rec(['علي رضا','عبد الامير','جبر','بلال']);
-const end=rec(['قسورة','ولاء','زهير','جليل']);
+const ordinary=rec(['علي','محمد','مثال','اختبار']);
+const next=rec(['علي','مرتضى','مثال','اختبار']);
+const third=rec(['علي','نهاد','مثال','اختبار']);
+const compound=rec(['علي الرضا','احمد','مثال','اختبار']);
+const compound2=rec(['علي رضا','عبد الامير','مثال','اختبار']);
+const end=rec(['قسورة','ولاء','مثال','اختبار']);
 const observed=[ordinary,next,third,compound,compound2,end];
 assert.equal(e.ordered(observed,true),true);
 assert.ok(e.compareParts(ordinary.parts,compound.parts)<0);
