@@ -165,9 +165,9 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
   }
   Widget auditPanel() => panel([
     heading('المزامنة ومدقق التسلسل الأبجدي'),
-    const Text('يُفحص ترتيب القائمة كما يعرضها الموقع، ويُحدد موضع الطالب المفقود. لا تُعدّل هويات أو معرّفات الطلاب تلقائياً.'),
-    action('فحص البيانات والمسجلين سابقاً',Icons.fact_check_outlined,ready&&!locked?()=>send('scan'):null),
-    action('معاينة التسلسل وخطة التصحيح',Icons.sort_by_alpha,checked&&!busy&&!widget.sending?widget.onPlan:null),
+    const Text('تُقارن حقول الاسم الأربعة من EMIS مع السجلات المطابقة، دون تقسيم الأسماء المركبة. يمكنك إعادة الفحص ومعاينة التسلسل أثناء توقف الدفعة.'),
+    action('فحص البيانات والتسلسل من جديد',Icons.fact_check_outlined,ready&&!busy&&!widget.loading&&!widget.sending?()=>send('scan'):null),
+    action('معاينة التسلسل وخطة التصحيح',Icons.sort_by_alpha,checked&&!busy&&!widget.loading&&!widget.sending?widget.onPlan:null),
     Text(text(data['stats'])),
     Text(text(data['sections'])),
     Text(text(data['log'])),
@@ -232,41 +232,44 @@ class _NotebookOrderPreviewState extends State<NotebookOrderPreview> {
   Widget build(BuildContext context){
     final groups=maps(widget.data['groups']);
     final g=groups.isEmpty?<String,dynamic>{}:groups[group.clamp(0,groups.length-1).toInt()];
-    final rows=maps(g[proposed?'proposed':'current']);
+    final showProposed=proposed&&g['complete']!=false;
+    final rows=maps(g[showProposed?'proposed':'current']);
     return AlertDialog(
-      title:const Text('مدقق التسلسل — معاينة فقط'),
+      title:const Text('مدقق التسلسل وخطة المعالجة'),
       content:SizedBox(width:600,child:SingleChildScrollView(child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-          const Text('المواضع هنا بحسب ترتيب القائمة المعروضة في الموقع، وليست معرّفات قاعدة البيانات. لا يتم إرسال أي تعديل.'),
+          const Text('المقارنة بحسب حقول الاسم الأصلية. المواضع المعروضة ليست معرّفات قاعدة البيانات؛ لا يتم تبديل هويات الطلاب.'),
           Text('سجلات ناقصة لم تُدرج في المقترح: '+str(widget.data['incomplete'])),
           if(groups.isEmpty) const Text('لا توجد مجموعات مكتملة للفحص.'),
           if(groups.isNotEmpty) ...[
             DropdownButtonFormField<int>(initialValue:group,isExpanded:true,
               items:[for(var i=0;i<groups.length;i++) DropdownMenuItem(value:i,child:Text(str(groups[i]['scope']),overflow:TextOverflow.ellipsis))],
-              onChanged:(v)=>setState((){group=v??0;limit=50;})),
+              onChanged:(v)=>setState((){group=v??0;limit=50;proposed=false;})),
             Text('أخطاء ترتيب متجاورة: '+maps(g['inversions']).length.toString()+
-              ' | طلاب غير موجودين: '+str(g['missing'])+' | مواضع متأثرة: '+str(g['moved'])),
+              ' | طلاب غير موجودين: '+str(g['missing'])+' | مواضع متأثرة: '+(g['complete']==false?'غير محسومة':str(g['moved']))),
+            if(g['complete']==false)const Text('لم يثبت تطابق حقول أسماء جميع السجلات. لن تُعرض مواضع مقترحة بالتخمين؛ راجع السجلات المشار إليها.'),
             for(final x in maps(g['inversions']).take(20))
               Text(str(x['before'])+' ← '+str(x['first'])+' / '+str(x['second'])),
             for(final x in maps(g['review']).take(20))
               Text('مراجعة: '+str(x['name'])+' — '+str(x['reason'])),
             Wrap(spacing:8,children:[
-              ChoiceChip(label:const Text('الحالي'),selected:!proposed,onSelected:(_)=>setState(()=>proposed=false)),
-              ChoiceChip(label:const Text('المقترح'),selected:proposed,onSelected:(_)=>setState(()=>proposed=true)),
+              ChoiceChip(label:const Text('الحالي'),selected:!showProposed,onSelected:(_)=>setState(()=>proposed=false)),
+              ChoiceChip(label:const Text('المقترح'),selected:showProposed,onSelected:g['complete']==false?null:(_)=>setState(()=>proposed=true)),
             ]),
             for(final r in rows.take(limit)) ListTile(
               dense:true,contentPadding:EdgeInsets.zero,
-              leading:Text(str(proposed?r['to']:r['from'])),
+              leading:Text(str(showProposed?r['to']:r['from'])),
               title:Text(str(r['name'])),
               subtitle:Text('الشعبة: '+str(r['section'])+
-                (proposed?(r['from']==null?' | طالب مفقود — موضع مقترح':' | الموضع الحالي: '+str(r['from'])):'')),
+                (showProposed?(r['from']==null?' | طالب مفقود — موضع مقترح':' | الموضع الحالي: '+str(r['from'])):'')),
             ),
             if(rows.length>limit)TextButton(onPressed:()=>setState(()=>limit+=50),child:const Text('عرض المزيد')),
           ],
-          const Text('التصحيح الفعلي يتطلب وظيفة رسمية تحفظ هوية السجل أو إثباتاً موثقاً من الجهة المسؤولة بعدم وجود ارتباطات.'),
+          const Text('يمكن فتح الموقع الرسمي لمعالجة البيانات الخاصة بالطالب نفسه، أو استخدام وظيفة ترتيب رسمية إذا توفرت. لا يتم نسخ هوية طالب إلى سجل آخر. بعد المعالجة ارجع وأعد الفحص قبل الاستئناف.'),
         ],
       ))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إغلاق'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('إغلاق')),
+        FilledButton.icon(onPressed:()=>Navigator.pop(context,true),icon:const Icon(Icons.open_in_browser),label:const Text('فتح الموقع الرسمي للمعالجة'))],
     );
   }
 }

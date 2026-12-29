@@ -12,6 +12,9 @@ const notebookSection=r=>isAffiliated(r)?'ض':(config.section?.fixed?config.sect
 const cmp=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
 const engine=createNotebookEngine(norm);
 const full=r=>r.slice(0,4).join(' '), mother=r=>r.slice(4,6).join(' '), key=r=>[norm(full(r)),norm(mother(r)),r[6],stage(r[7])].join('|');
+const partsOf=r=>r.slice(0,4).map(str);
+const orderRecord=r=>({name:full(r),parts:partsOf(r),mother:mother(r),year:config.year?.fixed?config.year.label:r[6],section:notebookSection(r)});
+function compareStudent(a,b){const x=partsOf(a),y=partsOf(b);return engine.validParts(x)&&engine.validParts(y)?engine.compareParts(x,y):engine.compare(full(a),full(b));}
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let confirming=false,cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
 const config=Object.create(null), scopeCache=new Map(), audit=new Map(), groupLists=new Map();
@@ -91,7 +94,7 @@ function render(){
     cell(notebookSection(r));cell(st);body.append(tr);
   }
   for(const id of ['all','none','affAll','affNone'])$(id).disabled=locked;
-  $('scan').disabled=locked||!students.length;$('audit').disabled=locked||!students.length;$('resetPrefs').disabled=locked;
+  $('scan').disabled=busy||confirming||!students.length;$('audit').disabled=busy||confirming||!students.length;$('resetPrefs').disabled=locked;
   $('resetBatch').hidden=!batch;$('resetBatch').disabled=busy;$('loadOptions').disabled=locked;for(const e of $('options').querySelectorAll('input,select'))e.disabled=locked;
   $('run').disabled=busy||(!batch&&!selected.size);$('run').textContent=batch?'استئناف الإضافة':'إضافة الطلاب المختارين';
   updateStats();$('info').textContent=students.length?`الصف: ${students[0][7]} | العدد: ${students.length} | المحدد: ${selected.size} | المنتسبون المحددون: ${[...selected].filter(i=>isAffiliated(students[i])).length} | المسجلون: ${students.filter(r=>finished.has(key(r))).length} | للمراجعة: ${students.filter(r=>blocked.has(key(r))||uncertain.has(key(r))).length}`:'اختر الصف من الشريط العلوي.';
@@ -264,6 +267,25 @@ async function openForm(){
   abort();const info=await waitFor(()=>{let e=buttonFor('معلومات الطلبة');return enabled(e)&&e;});info.click();
   await delay(1100);await waitFor(()=>{let b=buttonFor('حفظ البيانات');return enabled(b)&&b;},20000);
 }
+// Recover compound name boundaries only from an unambiguous full-name,
+// mother-name and birth-year match in this live source scope.
+function annotateOrder(rows,scope,confirmed=null){
+  const candidates=new Map();
+  for(const r of students){
+    const s=scopeCache.get(key(r));
+    if(!s||JSON.stringify([s.sex,s.branch])!==scope||!engine.validParts(partsOf(r)))continue;
+    const id=JSON.stringify([norm(full(r)),norm(mother(r)),digits(config.year?.fixed?config.year.label:r[6])]);
+    if(!candidates.has(id))candidates.set(id,[]);candidates.get(id).push(r);
+  }
+  return rows.map(row=>{
+    const id=JSON.stringify([norm(row.name),norm(row.mother),digits(row.year)]);
+    const hits=candidates.get(id)||[];
+    if(hits.length===1)return {...row,parts:partsOf(hits[0])};
+    if(confirmed&&norm(row.name)===norm(full(confirmed.r))&&norm(row.mother)===norm(mother(confirmed.r))&&digits(row.year)===digits(confirmed.year)&&hits.length===0)
+      return {...row,parts:partsOf(confirmed.r)};
+    return {...row,parts:null};
+  });
+}
 async function openList(r,allowCache=false){
   let search=controls('input').find(e=>norm(e.placeholder).includes(norm('ابحث عن الطالب')));
   if(search&&str(search.value))throw Error('امسح البحث الموجود في صفحة الدفتر قبل الفحص أو التسجيل');
@@ -271,11 +293,11 @@ async function openList(r,allowCache=false){
   if(allowCache&&scope===activeScope&&groupLists.has(scope)&&lastPage){
     try{
       const state=await stablePage((pg,rows,total)=>total===lastPage.total&&(pg?.current??1)===lastPage.page&&rowsSignature(rows)===lastPage.signature,true,2200);
-      if(findLabel([selectFor('sex').selectedOptions[0]?.textContent],ex.sex,'sex')&&findLabel([selectFor('branch').selectedOptions[0]?.textContent],ex.branch,'branch')&&state){const fresh=await collectList(true,false);groupLists.set(scope,fresh);return fresh;}
+      if(findLabel([selectFor('sex').selectedOptions[0]?.textContent],ex.sex,'sex')&&findLabel([selectFor('branch').selectedOptions[0]?.textContent],ex.branch,'branch')&&state){const fresh=annotateOrder(await collectList(true,false),scope);groupLists.set(scope,fresh);return fresh;}
     }catch(e){if(e.paused)throw e;}
   }
   await choose('sex',ex.sex);await choose('branch',ex.branch);abort();
-  await openForm();const rows=await collectList(true);activeScope=scope;groupLists.set(scope,rows);return rows;
+  await openForm();const rows=annotateOrder(await collectList(true),scope);activeScope=scope;groupLists.set(scope,rows);return rows;
 }
 function classify(i,rows,byName=engine.index(rows)){
   const r=students[i],k=key(r),same=byName.get(norm(full(r)))||[];
@@ -332,19 +354,20 @@ async function preflight(){
     outside.push(...rows.filter(row=>!names.has(norm(row.name))).map(row=>({...row,scope:group})));
     const byName=engine.index(rows);
     for(const i of ids)classify(i,rows,byName);
-    if(!engine.ordered(rows)){for(const i of ids)if(!resolved(i)&&audit.get(i)==='new'){audit.set(i,'conflict');status.set(i,'القائمة الحالية غير مرتبة أبجدياً');}}
+    const orderProblem=engine.describeOrder(rows,true);
+    if(orderProblem){for(const i of ids)if(!resolved(i)&&audit.get(i)==='new'){audit.set(i,'conflict');status.set(i,orderProblem);}}
     if(!entering)render();
   }
   checked=true;updateStats();
   log('اكتمل الفحص؛ لا يتم تجاوز سجل ناقص أو مختلف أو غير محدد.');
 }
-async function scanOnly(){if(busy||batch||!students.length)return;cancelled=false;running(true);render();try{await preflight();}catch(e){log('توقف الفحص: '+e.message);}finally{running(false);$('progressPanel').hidden=true;refreshOptions();render();}}
+async function scanOnly(){if(busy||confirming||pendingPrompt||!students.length)return;cancelled=false;running(true);render();try{await preflight();}catch(e){checked=false;log('توقف الفحص: '+e.message);}finally{running(false);$('progressPanel').hidden=true;refreshOptions();render();}}
 $('scan').onclick=scanOnly;
 async function setAffiliation(wanted){abort();let cb=checkbox();if(cb.checked!==wanted){if(!enabled(cb))throw Error('زر الانتساب غير متاح');cb.click();await delay(1000);}await waitFor(()=>checkbox().checked===wanted,7000);}
 async function prepare(r){
   let rows=await openList(r,true);abort();const ex={...await resolveScope(r)};
   if(sameName(r,rows).length)return {ready:false,rows,ex};
-  const issue=engine.appendIssue(rows,full(r));if(issue)throw Error(issue);
+  const issue=engine.appendIssue(rows,orderRecord(r),true);if(issue)throw Error(issue);
   for(let i=0;i<6;i++)await fill(i,r[i]);
   for(const k of ['year','nation','eligible','religion','lang','vision','fail']){ex[k]=await resolveField(r,k);if(k==='year'&&!/^\d{4}$/.test(digits(ex[k])))throw Error('سنة التولد المختارة غير صالحة');await choose(k,ex[k]);}
   abort();const wanted=isAffiliated(r);await setAffiliation(false);
@@ -386,8 +409,8 @@ async function run(){
       const liveSave=buttonFor('حفظ البيانات');if(!enabled(liveSave))throw Error('تغير زر الحفظ؛ أعد الفحص');
       saveClicked=true;liveSave.click();
       await waitFor(()=>totalCount()===rows.length+1,22000);
-      const after=await collectList(false,false),actual=matches(r,after,ex.year);
-      if(actual.length!==1||section(actual[0].section)!==section(ex.section)||!engine.appendConfirmed(rows,after,actual[0]))throw Error('لم يتأكد إلحاق السجل في الموضع الأبجدي الصحيح؛ توقف لحماية التسلسل');
+      const after=annotateOrder(await collectList(false,false),activeScope,{r,year:ex.year}),actual=matches(r,after,ex.year);
+      if(actual.length!==1||section(actual[0].section)!==section(ex.section)||!engine.appendConfirmed(rows,after,actual[0])||!engine.ordered(after,true))throw Error('لم يتأكد إلحاق السجل في الموضع الأبجدي الصحيح؛ توقف لحماية التسلسل');
       groupLists.set(activeScope,after);inFlight='';audit.set(i,'saved');
       saveClicked=false;finished.add(k);status.set(i,'حُفظ — شعبة '+ex.section);selected.delete(i);batchProgress();await delay(500);
     }
@@ -413,7 +436,7 @@ window.emisNotebookImport = (rows,scope,saved) => {
   blocked.clear();
   status.clear();
   scopeCache.clear();
-  students=rows.sort((a,b)=>engine.compare(full(a),full(b))||cmp.compare(mother(a),mother(b))||cmp.compare(sid(a),sid(b)));
+  students=rows.sort((a,b)=>compareStudent(a,b)||cmp.compare(mother(a),mother(b))||cmp.compare(sid(a),sid(b)));
   if(previous?.v===1&&previous.scope===scope){
     for(const k of fields){const rule=previous.config?.[k];if(rule&&typeof rule.label==='string'&&rule.label.length<=160)config[k]={label:rule.label,fixed:rule.fixed===true};}
     const byId=new Map(students.map((r,i)=>[sid(r),i]));
@@ -450,8 +473,8 @@ function orderPreview(){
   if(!checked)return [];
   const groups=[];
   for(const [scope,rows] of groupLists){
-    const candidates=students.filter(r=>{const s=scopeCache.get(key(r));return s&&JSON.stringify([s.sex,s.branch])===scope&&!validate(r);}).map(r=>({name:full(r),mother:mother(r),year:config.year?.fixed?config.year.label:r[6],section:notebookSection(r)}));
-    const p=engine.planOrder(rows,candidates);
+    const candidates=students.filter(r=>{const s=scopeCache.get(key(r));return s&&JSON.stringify([s.sex,s.branch])===scope&&!validate(r);}).map(orderRecord);
+    const p=engine.planOrder(rows,candidates,true);
     groups.push({scope:JSON.parse(scope).join(' — '),...p});
   }
   return groups;
@@ -466,7 +489,7 @@ window.emisNotebookSnapshot=()=>{
     fields:fields.map(k=>({key:k,title:labels[k],options:liveOptions(k),label:config[k]?.label||'',fixed:config[k]?.fixed===true})),
     rows:students.map((r,i)=>({id:sid(r),name:full(r),year:r[6],section:r[8],target:notebookSection(r),selected:selected.has(i),aff:isAffiliated(r),resolved:resolved(i),status:status.get(i)||validate(r)||'لم يُفحص'}))});
 };
-window.emisNotebookOrderPreview=()=>{guardSession();return JSON.stringify({checked,groups:orderPreview(),incomplete:students.filter(r=>!!validate(r)).length,notice:'معاينة فقط؛ لا تثبت سلامة معرّفات السجلات أو ارتباطاتها ولا تعدّل الخادم.'});};
+window.emisNotebookOrderPreview=()=>{guardSession();return JSON.stringify({checked,groups:orderPreview(),incomplete:students.filter(r=>!!validate(r)).length,notice:'المقارنة بحسب الحقول الأربعة الأصلية. لا يوجد في التسجيل المتاح حقل ترتيب مستقل مثبت؛ لا تُبدل هويات السجلات.'});};
 window.emisNotebookCommand=cmd=>{
   guardSession();
   if(!cmd||typeof cmd!=='object')return 'invalid';

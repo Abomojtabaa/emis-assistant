@@ -2,7 +2,33 @@
 function createNotebookEngine(normalize) {
   const collator=new Intl.Collator('ar',{usage:'sort',sensitivity:'base',numeric:false});
   const compare=(a,b)=>collator.compare(normalize(a),normalize(b));
-  const ordered=rows=>rows.every((row,i)=>i===0||compare(rows[i-1].name,row.name)<=0);
+  // A space inside an original name field is not a field separator.
+  // Never reconstruct the four official fields by splitting the display name.
+  const validParts=p=>Array.isArray(p)&&p.length===4&&p.every(x=>typeof x==='string'&&normalize(x).length>0);
+  const compareParts=(a,b)=>{
+    if(!validParts(a)||!validParts(b))throw Error('Unverified name components');
+    for(let i=0;i<4;i++){const c=compare(a[i],b[i]);if(c)return c;}
+    return 0;
+  };
+  const compareRecords=(a,b,strict=false)=>{
+    if(validParts(a.parts)&&validParts(b.parts))return compareParts(a.parts,b.parts);
+    if(strict)throw Error('Unverified name components');
+    return compare(a.name,b.name);
+  };
+  const orderIssues=(rows,strict=false)=>{
+    const unknown=rows.flatMap((r,i)=>strict&&!validParts(r.parts)?[{position:i+1,name:r.name}]:[]);
+    const inversions=[];
+    for(let i=1;i<rows.length;i++){
+      const a=rows[i-1],b=rows[i];
+      if(strict&&(!validParts(a.parts)||!validParts(b.parts)))continue;
+      if(compareRecords(a,b,strict)>0)inversions.push({before:i,after:i+1,first:a.name,second:b.name});
+    }
+    return {unknown,inversions};
+  };
+  const ordered=(rows,strict=false)=>{
+    const issues=orderIssues(rows,strict);
+    return !issues.unknown.length&&!issues.inversions.length;
+  };
   const index=rows=>{
     const byName=new Map();
     for(const row of rows){const name=normalize(row.name);if(!byName.has(name))byName.set(name,[]);byName.get(name).push(row);}
@@ -12,32 +38,45 @@ function createNotebookEngine(normalize) {
     for(let i=0;i<target;i++)if(!isResolved(i))return i;
     return -1;
   };
-  const appendIssue=(rows,name)=>{
-    if(!ordered(rows))return 'القائمة المعروضة غير مرتبة أبجدياً؛ راجع الدفتر قبل الإضافة';
-    if(rows.some(row=>compare(row.name,name)>0))return 'يوجد اسم لاحق أبجدياً في الدفتر؛ لا يجوز إلحاق هذا الطالب بنهاية القائمة';
+  const describeOrder=(rows,strict=false)=>{
+    const {unknown,inversions}=orderIssues(rows,strict);
+    if(unknown.length){const x=unknown[0];return 'تعذر إثبات حقول الاسم للسجل '+x.position+': '+x.name+'؛ يلزم التحقق من مطابقته مع EMIS';}
+    if(inversions.length){const x=inversions[0];return 'خلل التسلسل بين الموضعين '+x.before+' و'+x.after+': '+x.first+' ثم '+x.second;}
+    return '';
+  };
+  const appendIssue=(rows,target,strict=false)=>{
+    const record=typeof target==='string'?{name:target}:target;
+    const issue=describeOrder(rows,strict);if(issue)return issue;
+    if(strict&&!validParts(record.parts))return 'حقول الاسم الرباعي غير مكتملة';
+    const later=rows.findIndex(row=>compareRecords(row,record,strict)>0);
+    if(later>=0)return 'لا يجوز إلحاق '+record.name+'؛ يسبقه في القائمة اسم لاحق أبجدياً في الموضع '+(later+1)+': '+rows[later].name;
     return '';
   };
   const same=(a,b)=>normalize(a.name)===normalize(b.name)&&normalize(a.mother)===normalize(b.mother)&&String(a.year)===String(b.year)&&normalize(a.section)===normalize(b.section);
   const appendConfirmed=(before,after,row)=>after.length===before.length+1&&before.every((x,i)=>same(x,after[i]))&&same(after[after.length-1],row);
   // Read-only proposal: retain every actual record, flag ambiguous names,
   // and never describe a slot as a student ID or issue a write.
-  const planOrder=(rows,candidates)=>{
-    const byName=index(rows),wanted=index(candidates),review=[],inversions=[];
-    const items=rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,from:i+1,kind:'existing'}));
-    for(let i=1;i<rows.length;i++)if(compare(rows[i-1].name,rows[i].name)>0)inversions.push({before:i,after:i+1,first:rows[i-1].name,second:rows[i].name});
+  const planOrder=(rows,candidates,strict=false)=>{
+    const byName=index(rows),wanted=index(candidates),review=[];
+    const {unknown,inversions}=orderIssues(rows,strict);
+    const items=rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,parts:r.parts,from:i+1,kind:'existing'}));
+    for(const x of unknown)review.push({name:x.name,reason:'تعذر إثبات حقول الاسم في الموضع '+x.position});
+
     for(const c of candidates){
       const hits=byName.get(normalize(c.name))||[];
       if((wanted.get(normalize(c.name))||[]).length!==1||hits.length>1){review.push({name:c.name,reason:'اسم متشابه أو مكرر'});continue;}
       if(hits.length===1){
         if(!same(hits[0],c))review.push({name:c.name,reason:'اختلاف في بيانات المطابقة'});
       }else{
-        items.push({name:c.name,mother:c.mother,year:c.year,section:c.section,from:null,kind:'missing'});
+        items.push({name:c.name,mother:c.mother,year:c.year,section:c.section,parts:c.parts,from:null,kind:'missing'});
       }
     }
-    items.sort((x,y)=>compare(x.name,y.name)||(x.from??Number.MAX_SAFE_INTEGER)-(y.from??Number.MAX_SAFE_INTEGER));
-    const proposed=items.map((x,i)=>({...x,to:i+1}));
-    return {current:rows.map((r,i)=>({name:r.name,section:r.section,from:i+1})),proposed,inversions,review,
-      missing:proposed.filter(x=>x.kind==='missing').length,moved:proposed.filter(x=>x.from!==null&&x.from!==x.to).length};
+    const complete=!strict||items.every(x=>validParts(x.parts));
+    if(complete)items.sort((x,y)=>compareRecords(x,y,strict)||(x.from??Number.MAX_SAFE_INTEGER)-(y.from??Number.MAX_SAFE_INTEGER));
+    // No speculative positions when even one name cannot be resolved.
+    const proposed=complete?items.map((x,i)=>({...x,to:i+1})):[];
+    return {current:rows.map((r,i)=>({name:r.name,section:r.section,from:i+1})),proposed,inversions,review,complete,unknown,
+      missing:items.filter(x=>x.kind==='missing').length,moved:complete?proposed.filter(x=>x.from!==null&&x.from!==x.to).length:null};
   };
-  return {compare,ordered,index,priorIssue,appendIssue,appendConfirmed,planOrder};
+  return {compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,planOrder};
 }

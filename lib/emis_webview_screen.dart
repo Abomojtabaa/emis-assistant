@@ -1443,7 +1443,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if(data is! Map || data['checked']!=true || data['groups'] is! List || !mounted){
       _message('أكمل فحص المطابقة أولاً.');return;
     }
-    await showDialog<void>(context:context,builder:(context)=>NotebookOrderPreview(data:Map<String,dynamic>.from(data)));
+    final open=await showDialog<bool>(context:context,builder:(context)=>NotebookOrderPreview(data:Map<String,dynamic>.from(data)));
+    if(open==true&&mounted&&!_showOfficial) await _toggleOfficial();
   }
 
   Widget _nativePanel() => NotebookNativePanel(
