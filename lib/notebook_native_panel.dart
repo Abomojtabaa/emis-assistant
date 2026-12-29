@@ -235,16 +235,22 @@ class _NotebookOrderPreviewState extends State<NotebookOrderPreview> {
     final showProposed=proposed&&g['complete']!=false;
     final rows=maps(g[showProposed?'proposed':'current']);
     return AlertDialog(
-      title:const Text('مدقق التسلسل وخطة المعالجة'),
+      title:const Text('خطة معالجة التسلسل — الإدخال الأولي'),
       content:SizedBox(width:600,child:SingleChildScrollView(child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
           const Text('المقارنة بحسب حقول الاسم الأصلية. المواضع المعروضة ليست معرّفات قاعدة البيانات؛ لا يتم تبديل هويات الطلاب.'),
+          Text('وقت الفحص: '+str(widget.data['auditedAt'])),
           Text('سجلات ناقصة لم تُدرج في المقترح: '+str(widget.data['incomplete'])),
           if(groups.isEmpty) const Text('لا توجد مجموعات مكتملة للفحص.'),
           if(groups.isNotEmpty) ...[
             DropdownButtonFormField<int>(initialValue:group,isExpanded:true,
               items:[for(var i=0;i<groups.length;i++) DropdownMenuItem(value:i,child:Text(str(groups[i]['scope']),overflow:TextOverflow.ellipsis))],
               onChanged:(v)=>setState((){group=v??0;limit=50;proposed=false;})),
+            Builder(builder:(context){
+              final gate=g['examGate'];
+              if(gate is! Map)return const Text('تعذر التحقق من الأرقام الامتحانية.');
+              return Text('الأرقام الامتحانية: صفر '+str(gate['zero'])+' | مخصصة '+str(gate['assigned'])+' | غير مؤكدة '+str(gate['unknown'])+'\n'+(gate['allZero']==true?'جميع الأرقام في هذه المجموعة صفر. هذا لا يثبت عدم وجود ارتباطات أخرى.':'شرط الأرقام الصفرية غير متحقق؛ لا تعتمد خطة تعديل التسلسل في مرحلة الإدخال الأولي.'));
+            }),
             Text('أخطاء ترتيب متجاورة: '+maps(g['inversions']).length.toString()+
               ' | طلاب غير موجودين: '+str(g['missing'])+' | مواضع متأثرة: '+(g['complete']==false?'غير محسومة':str(g['moved']))),
             if(g['complete']==false)const Text('لم يثبت تطابق حقول أسماء جميع السجلات. لن تُعرض مواضع مقترحة بالتخمين؛ راجع السجلات المشار إليها.'),
@@ -260,16 +266,17 @@ class _NotebookOrderPreviewState extends State<NotebookOrderPreview> {
               dense:true,contentPadding:EdgeInsets.zero,
               leading:Text(str(showProposed?r['to']:r['from'])),
               title:Text(str(r['name'])),
-              subtitle:Text('الشعبة: '+str(r['section'])+
+              subtitle:Text('الشعبة: '+str(r['section'])+' | الامتحاني: '+(r['from']==null?'غير مسجل':str(r['exam']).isEmpty?'غير مؤكد':str(r['exam']))+
                 (showProposed?(r['from']==null?' | طالب مفقود — موضع مقترح':' | الموضع الحالي: '+str(r['from'])):'')),
             ),
             if(rows.length>limit)TextButton(onPressed:()=>setState(()=>limit+=50),child:const Text('عرض المزيد')),
           ],
-          const Text('يمكن فتح الموقع الرسمي لمعالجة البيانات الخاصة بالطالب نفسه، أو استخدام وظيفة ترتيب رسمية إذا توفرت. لا يتم نسخ هوية طالب إلى سجل آخر. بعد المعالجة ارجع وأعد الفحص قبل الاستئناف.'),
+          const Text('احفظ نسخة من القائمة المقروءة وخطة المعالجة قبل أي تغيير. النسخة لا تشمل بيانات الخادم غير المعروضة ولا تضمن الاسترجاع. التصحيح الآلي للهوية غير متاح؛ بعد معالجة السجل نفسه أو استخدام وظيفة ترتيب رسمية، أعد الفحص قبل الاستئناف.'),
         ],
       ))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('إغلاق')),
-        FilledButton.icon(onPressed:()=>Navigator.pop(context,true),icon:const Icon(Icons.open_in_browser),label:const Text('فتح الموقع الرسمي للمعالجة'))],
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,'close'),child:const Text('إغلاق')),
+        OutlinedButton.icon(onPressed:groups.isEmpty?null:()=>Navigator.pop(context,'export'),icon:const Icon(Icons.save_alt),label:const Text('حفظ لقطة وخطة Excel')),
+        FilledButton.icon(onPressed:()=>Navigator.pop(context,'official'),icon:const Icon(Icons.open_in_browser),label:const Text('فتح الموقع الرسمي'))],
     );
   }
 }

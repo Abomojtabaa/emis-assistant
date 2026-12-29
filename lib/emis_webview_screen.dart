@@ -1443,8 +1443,75 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if(data is! Map || data['checked']!=true || data['groups'] is! List || !mounted){
       _message('أكمل فحص المطابقة أولاً.');return;
     }
-    final open=await showDialog<bool>(context:context,builder:(context)=>NotebookOrderPreview(data:Map<String,dynamic>.from(data)));
-    if(open==true&&mounted&&!_showOfficial) await _toggleOfficial();
+    final action=await showDialog<String>(context:context,builder:(context)=>NotebookOrderPreview(data:Map<String,dynamic>.from(data)));
+    if(!mounted)return;
+    if(action=='official'&&!_showOfficial) await _toggleOfficial();
+    if(action=='export') await _saveOrderPlan(raw);
+  }
+
+  Future<void> _saveOrderPlan(String reviewed) async {
+    final generation = _generation;
+    if (!_signedInPage || _selected != _loadedStageId) return;
+    if (await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'") != 'ok') return;
+    final raw = await _evaluate("window.emisNotebookOrderPreview?.() ?? ''");
+    if (raw != reviewed || generation != _generation || !mounted) {
+      _message('تغيرت نتيجة الفحص؛ افتح المعاينة مجدداً.'); return;
+    }
+    final data = jsonDecode(raw);
+    if (data is! Map || data['checked'] != true || data['scope'] != _loadedStageId || data['groups'] is! List) return;
+    final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('حفظ خطة التسلسل'),
+      content: const Text('يتضمن الملف أسماء الطلاب والمواليد وأسماء الأمهات والأرقام الامتحانية المقروءة. احفظه في مكان آمن. هذه لقطة من القائمة المعروضة وليست نسخة احتياطية كاملة لقاعدة البيانات ولا تنفذ أي تعديل.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حفظ Excel')),
+      ],
+    ));
+    if (confirm != true || !mounted || generation != _generation || _selected != _loadedStageId) return;
+    if (await _evaluate("window.emisNotebookOrderPreview?.() ?? ''") != raw) {
+      _message('تغيرت نتيجة الفحص؛ أعد المعاينة.'); return;
+    }
+    String cell(dynamic value) => value?.toString() ?? '';
+    final tables = <TimetableTable>[];
+    for (final item in data['groups'] as List) {
+      if (item is! Map || item['current'] is! List || item['proposed'] is! List) return;
+      final label = cell(item['scope']);
+      final gate = item['examGate'];
+      final zero = gate is Map && gate['allZero'] == true;
+      final current = <List<String>>[];
+      final proposed = <List<String>>[];
+      for (final row in item['current'] as List) {
+        if (row is! Map) return;
+        current.add([cell(row['from']), cell(row['name']), cell(row['mother']), cell(row['year']), cell(row['section']), cell(row['exam']).isEmpty ? 'غير مؤكد' : cell(row['exam'])]);
+      }
+      for (final row in item['proposed'] as List) {
+        if (row is! Map) return;
+        proposed.add([cell(row['to']), cell(row['name']), cell(row['mother']), cell(row['year']), cell(row['section']), row['from'] == null ? 'مفقود' : cell(row['from'])]);
+      }
+      tables.add(TimetableTable('القائمة الحالية — '+label, ['الموضع','اسم الطالب','اسم الأم','التولد','الشعبة','الامتحاني'], current));
+      if (proposed.isNotEmpty) tables.add(TimetableTable('ترتيب مقترح — '+label, ['الموضع المقترح','اسم الطالب','اسم الأم','التولد','الشعبة','الموضع الحالي'], proposed));
+      final notes = <List<String>>[
+        ['تاريخ الفحص', cell(data['auditedAt'])],
+        ['الأرقام الامتحانية', zero ? 'جميعها صفر — لا يثبت عدم وجود ارتباطات' : 'شرط الصفر غير متحقق'],
+        ['نطاق اللقطة', 'الحقول المعروضة فقط؛ لا تشمل كامل قاعدة البيانات'],
+        ['حالة التنفيذ', 'معاينة فقط — لم يرسل أي تعديل'],
+        ['سجلات ناقصة', cell(data['incomplete'])],
+        if (gate is Map) ['صفر / مخصصة / غير مؤكدة', cell(gate['zero'])+' / '+cell(gate['assigned'])+' / '+cell(gate['unknown'])],
+      ];
+      if (item['review'] is List) {
+        for (final row in item['review'] as List) {
+          if (row is Map) notes.add([cell(row['name']), cell(row['reason'])]);
+        }
+      }
+      tables.add(TimetableTable('ضوابط وملاحظات — '+label, ['البند','الملاحظة'], notes));
+    }
+    if (tables.isEmpty || !mounted || generation != _generation) return;
+    final stamp = DateTime.now().toIso8601String().split('.').first.replaceAll(':','-');
+    final report = TimetableExport(school:widget.schoolName,year:'',logo:false);
+    final bytes = await report.excel(tables);
+    if (!mounted || generation != _generation) return;
+    final file = await EmisFileStorage.saveBytes(dialogTitle:'حفظ لقطة التسلسل',fileName:'notebook_order_'+stamp+'.xlsx',bytes:bytes);
+    if (file != null) _message('تم حفظ لقطة القائمة وخطة التسلسل؛ لم تتغير سجلات الموقع.');
   }
 
   Widget _nativePanel() => NotebookNativePanel(

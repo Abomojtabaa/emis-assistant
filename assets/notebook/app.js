@@ -29,7 +29,7 @@ function answerNative(id,value){
   if(value!==null&&(p.kind==='confirm'?value!==true:!p.options.includes(value)))return 'invalid';
   pendingPrompt=null;p.resolve(value);return 'ok';
 }
-let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false;
+let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false, auditedAt='';
 const sid=r=>str(r[13]);
 const validId=id=>/^\d{1,24}$/.test(id);
 const resolved=i=>audit.get(i)==='existing'||audit.get(i)==='saved';
@@ -39,7 +39,7 @@ window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
 window.emisNotebookActive=()=>busy||confirming||!!pendingPrompt;
 async function persistBeforeSave(){const value=checkpoint();await waitFor(()=>acknowledged===value,12000);}
-function invalidateAudit(){checked=false;audit.clear();groupLists.clear();activeScope='';lastPage=null;outside=[];}
+function invalidateAudit(){checked=false;auditedAt='';audit.clear();groupLists.clear();activeScope='';lastPage=null;outside=[];}
 function guardSession(){if(location.origin!=='https://edustd.ur.gov.iq'||!/^\/studentssch\/?$/.test(location.pathname)||!document.querySelector('a[href*="/logout" i],form[action*="/logout" i],button[formaction*="/logout" i]'))throw Error('انتهت الجلسة أو تغيرت الصفحة؛ أعد الدخول والفحص');}
 function validate(r,allowMissingSection=false){if(r.length<9||r.slice(0,6).some(v=>!str(v)))return 'اسم ناقص';if(!/^\d{4}$/.test(r[6]))return 'سنة تولد غير صالحة';if(!stage(r[7]))return 'صف غير مدعوم';if(!allowMissingSection&&!section(notebookSection(r)))return 'شعبة مفقودة';return '';}
 const host=document.createElement('div');host.id='emis-bridge-host';host.style.cssText='position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;direction:rtl;';document.documentElement.append(host);const root=host.attachShadow({mode:'open'});
@@ -216,7 +216,7 @@ $('loadOptions').onclick=async()=>{
   }catch(e){log('تعذر تحميل القوائم: '+e.message);}
   finally{running(false);$('progressPanel').hidden=true;refreshOptions();}
 };
-function listTable(){let tables=controls('table').filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes(norm('اسم الطالب'))&&h.includes(norm('اسم الأم'))&&h.includes(norm('الشعبة'));});let editable=tables.filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes('تعديل')&&h.includes('حذف');});let t=unique(editable.length?editable:tables,'جدول الطلاب');let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));let idx=x=>h.indexOf(norm(x));let a=idx('اسم الطالب'),b=idx('اسم الأم'),c=idx('التولد'),d=idx('الشعبة');if([a,b,c,d].some(i=>i<0))throw Error('عناوين جدول الدفتر غير مطابقة');return Array.from(t.querySelectorAll('tbody tr')).map(tr=>Array.from(tr.querySelectorAll('td'))).filter(td=>td.length>Math.max(a,b,c,d)).map(td=>({name:td[a].textContent,mother:td[b].textContent,year:digits(td[c].textContent),section:td[d].textContent}));}
+function listTable(){let tables=controls('table').filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes(norm('اسم الطالب'))&&h.includes(norm('اسم الأم'))&&h.includes(norm('الشعبة'));});let editable=tables.filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes('تعديل')&&h.includes('حذف');});let t=unique(editable.length?editable:tables,'جدول الطلاب');let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));let idx=x=>h.indexOf(norm(x));let a=idx('اسم الطالب'),b=idx('اسم الأم'),c=idx('التولد'),d=idx('الشعبة'),exam=h.filter(x=>x===norm('الرقم الامتحاني')).length===1?idx('الرقم الامتحاني'):-1;if([a,b,c,d].some(i=>i<0))throw Error('عناوين جدول الدفتر غير مطابقة');return Array.from(t.querySelectorAll('tbody tr')).map(tr=>Array.from(tr.querySelectorAll('td'))).filter(td=>td.length>Math.max(a,b,c,d)).map(td=>({name:td[a].textContent,mother:td[b].textContent,year:digits(td[c].textContent),section:td[d].textContent,exam:exam>=0&&td[exam]?digits(td[exam].textContent):''}));}
 function matches(r,rows=listTable(),year=r[6]){return rows.filter(x=>norm(x.name)===norm(full(r))&&norm(x.mother)===norm(mother(r))&&x.year===digits(year));}
 function sameName(r,rows){return rows.filter(x=>norm(x.name)===norm(full(r)));}
 function totalCount(){
@@ -358,7 +358,7 @@ async function preflight(){
     if(orderProblem){for(const i of ids)if(!resolved(i)&&audit.get(i)==='new'){audit.set(i,'conflict');status.set(i,orderProblem);}}
     if(!entering)render();
   }
-  checked=true;updateStats();
+  checked=true;auditedAt=new Date().toISOString();updateStats();
   log('اكتمل الفحص؛ لا يتم تجاوز سجل ناقص أو مختلف أو غير محدد.');
 }
 async function scanOnly(){if(busy||confirming||pendingPrompt||!students.length)return;cancelled=false;running(true);render();try{await preflight();}catch(e){checked=false;log('توقف الفحص: '+e.message);}finally{running(false);$('progressPanel').hidden=true;refreshOptions();render();}}
@@ -489,7 +489,7 @@ window.emisNotebookSnapshot=()=>{
     fields:fields.map(k=>({key:k,title:labels[k],options:liveOptions(k),label:config[k]?.label||'',fixed:config[k]?.fixed===true})),
     rows:students.map((r,i)=>({id:sid(r),name:full(r),year:r[6],section:r[8],target:notebookSection(r),selected:selected.has(i),aff:isAffiliated(r),resolved:resolved(i),status:status.get(i)||validate(r)||'لم يُفحص'}))});
 };
-window.emisNotebookOrderPreview=()=>{guardSession();return JSON.stringify({checked,groups:orderPreview(),incomplete:students.filter(r=>!!validate(r)).length,notice:'المقارنة بحسب الحقول الأربعة الأصلية. لا يوجد في التسجيل المتاح حقل ترتيب مستقل مثبت؛ لا تُبدل هويات السجلات.'});};
+window.emisNotebookOrderPreview=()=>{guardSession();return JSON.stringify({checked,scope:stageKey,auditedAt,groups:orderPreview(),incomplete:students.filter(r=>!!validate(r)).length,notice:'المقارنة بحسب الحقول الأربعة الأصلية. لا يوجد في التسجيل المتاح حقل ترتيب مستقل مثبت؛ لا تُبدل هويات السجلات.'});};
 window.emisNotebookCommand=cmd=>{
   guardSession();
   if(!cmd||typeof cmd!=='object')return 'invalid';

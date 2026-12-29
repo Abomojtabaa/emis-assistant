@@ -54,12 +54,24 @@ function createNotebookEngine(normalize) {
   };
   const same=(a,b)=>normalize(a.name)===normalize(b.name)&&normalize(a.mother)===normalize(b.mother)&&String(a.year)===String(b.year)&&normalize(a.section)===normalize(b.section);
   const appendConfirmed=(before,after,row)=>after.length===before.length+1&&before.every((x,i)=>same(x,after[i]))&&same(after[after.length-1],row);
+  // An empty/missing exam cell is not zero. The check is necessary,
+  // but never sufficient to authorize changing a student's identity.
+  const examGate=rows=>{
+    let zero=0,assigned=0,unknown=0;
+    for(const r of rows){
+      const value=String(r.exam??'').trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
+      if(/^0+$/.test(value))zero++;
+      else if(/^\d+$/.test(value))assigned++;
+      else unknown++;
+    }
+    return {zero,assigned,unknown,total:rows.length,allZero:rows.length>0&&zero===rows.length};
+  };
   // Read-only proposal: retain every actual record, flag ambiguous names,
   // and never describe a slot as a student ID or issue a write.
   const planOrder=(rows,candidates,strict=false)=>{
     const byName=index(rows),wanted=index(candidates),review=[];
     const {unknown,inversions}=orderIssues(rows,strict);
-    const items=rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,parts:r.parts,from:i+1,kind:'existing'}));
+    const items=rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',parts:r.parts,from:i+1,kind:'existing'}));
     for(const x of unknown)review.push({name:x.name,reason:'تعذر إثبات حقول الاسم في الموضع '+x.position});
 
     for(const c of candidates){
@@ -68,15 +80,15 @@ function createNotebookEngine(normalize) {
       if(hits.length===1){
         if(!same(hits[0],c))review.push({name:c.name,reason:'اختلاف في بيانات المطابقة'});
       }else{
-        items.push({name:c.name,mother:c.mother,year:c.year,section:c.section,parts:c.parts,from:null,kind:'missing'});
+        items.push({name:c.name,mother:c.mother,year:c.year,section:c.section,parts:c.parts,exam:'',from:null,kind:'missing'});
       }
     }
     const complete=!strict||items.every(x=>validParts(x.parts));
     if(complete)items.sort((x,y)=>compareRecords(x,y,strict)||(x.from??Number.MAX_SAFE_INTEGER)-(y.from??Number.MAX_SAFE_INTEGER));
     // No speculative positions when even one name cannot be resolved.
     const proposed=complete?items.map((x,i)=>({...x,to:i+1})):[];
-    return {current:rows.map((r,i)=>({name:r.name,section:r.section,from:i+1})),proposed,inversions,review,complete,unknown,
+    return {current:rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',from:i+1})),proposed,inversions,review,complete,unknown,examGate:examGate(rows),
       missing:items.filter(x=>x.kind==='missing').length,moved:complete?proposed.filter(x=>x.from!==null&&x.from!==x.to).length:null};
   };
-  return {compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,planOrder};
+  return {compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,examGate,planOrder};
 }
