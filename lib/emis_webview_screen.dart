@@ -955,8 +955,11 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     '/', '/studentssch', '/studentssch/', '/teachers', '/teachers/',
   }.contains(_path);
 
+  String get _lastNotebookStageKey => 'notebook_last_stage_v1_${widget.schoolId}';
+
   Future<void> _refreshStages() async {
     if (_loadingStages || _notebookActive || _notebookBatch) return;
+    final previous=_selected;
     setState(() {
       _loadingStages = true;
       _selected = null;
@@ -968,9 +971,12 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       final stages = await EmisStudentScan(
         schoolId: widget.schoolId, token: widget.token,
       ).academicStages();
+      final prefs=await SharedPreferences.getInstance();
+      final last=previous??prefs.getString(_lastNotebookStageKey);
       if (mounted) setState(() {
         _allStages = stages;
         _stages = _showAllStages ? stages : NotebookScreen.supportedStages(stages, schoolName: widget.schoolName);
+        if(_stages.any((item)=>geoOptionId(item)==last))_selected=last;
       });
     } catch (_) {
       if (mounted) setState(() => _catalogFailed = true);
@@ -1005,6 +1011,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
         _authenticated = false;
         _showOfficial = true;
         _schoolConfirmed = false;
+        _settingsOpen=false;
         _nativeRaw = '';
         _nativeData = const {};
         _nativeReadSerial++;
@@ -1328,6 +1335,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if (raw != _nativeRaw) setState(() {
       _nativeRaw = raw;
       _nativeData = Map<String,dynamic>.from(decoded);
+      if(decoded['setupNeeded']==true&&decoded['busy']!=true&&decoded['confirming']!=true)_settingsOpen=true;
     });
     final prompt = decoded['prompt'];
     if (prompt is Map && prompt['id'] is int && !_nativeDialogOpen &&
@@ -1412,7 +1420,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if(result!='ok'&&result!='missing') { _message('تعذر تغيير العرض.'); return; }
     setState(() { _showOfficial=target; _settingsOpen=false; if(target) _schoolConfirmed=false;
       _toolsOpen=false; _nativeRaw=''; _nativeData=const {}; });
-    if(!target) await _readNativeSnapshot(_generation);
+    if(!target){await _readNativeSnapshot(_generation);if(_selected!=null&&_selected==_loadedStageId&&_nativeData['scope']==_selected)await _nativeCommand({'action':'init'});}
   }
 
   Future<void> _confirmNotebookSchool() async {
@@ -1446,9 +1454,10 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     selectedStage:_selected,showAll:_showAllStages,
     loading:_working||_loadingStages||_loadingPage,sending:_nativeSending,
     catalogFailed:_catalogFailed,loadMessage:_progress,
-    onStage:_selectNotebookStage,
-    onShowAll:(v)=>setState((){_showAllStages=v;_selected=null;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;
-      _stages=v?_allStages:NotebookScreen.supportedStages(_allStages,schoolName:widget.schoolName);}),
+    onStage:(v)=>unawaited(_run(()=>_selectNotebookStage(v))),
+    onShowAll:(v)=>setState((){_showAllStages=v;
+      _stages=v?_allStages:NotebookScreen.supportedStages(_allStages,schoolName:widget.schoolName);
+      if(!_stages.any((item)=>geoOptionId(item)==_selected)){_selected=null;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;}}),
     onRefreshStages:()=>unawaited(_refreshStages()),
     onLoad:()=>unawaited(_run(_loadGrade)),
     onCommand:(cmd)=>unawaited(_nativeCommand(cmd)),
@@ -1459,15 +1468,33 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     onStaff:()=>unawaited(_run(_openOfficialStaff)),
   );
 
-  void _selectNotebookStage(String? value) {
-    if(_working||_nativeSending||_notebookActive||_notebookBatch||value==_selected)return;
+  Future<void> _selectNotebookStage(String? value) async {
+    if(_nativeSending||_notebookActive||value==_selected)return;
+    final generation=_generation;
+    if(_loadedStageId!=null){
+      if(await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'")!='ok')return;
+      if(_notebookBatch){
+        if(!mounted)return;
+        final confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+          title:const Text('تعليق الدفعة الحالية'),
+          content:const Text('ستُحفظ الدفعة وإعدادات هذا الصف منفصلة. يمكنك العودة إليه واستئنافها بعد المطابقة. هل تريد تغيير الصف؟'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('حفظ وانتقال'))],
+        ));
+        if(confirmed!=true||!mounted||generation!=_generation)return;
+      }
+      await _persistNotebookCheckpoint(generation);
+      final safe=await _evaluate("window.emisNotebookCanSwitch?.() ?? 'missing'");
+      if(safe!='ok'&&safe!='missing'){_message('تعذر تأكيد حفظ الدفعة؛ لم يتغير الصف.');return;}
+    }
+    if(!mounted||generation!=_generation)return;
     setState((){_selected=value;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
   }
 
   Future<void> _closeNotebookSettings() async {
     if(_notebookActive||_nativeSending)return;
+    if(_nativeData['settingsValid']!=true){_message('حمّل معلومات الطلبة وصحح القيم المثبتة أولاً.');return;}
     setState(()=>_settingsOpen=false);
-    if(_selected==_loadedStageId&&_nativeData['checked']!=true)await _nativeCommand({'action':'scan','autoSelect':true});
+    if(_selected==_loadedStageId)await _nativeCommand({'action':'finishSettings'});
   }
 
   Future<void> _loadGrade() async {
@@ -1526,10 +1553,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       _message('تغيّر الاختيار أو انتهت الجلسة. أعد الجلب.');
       return;
     }
-    if (_loadedStageId != null && _loadedStageId != id &&
-        await _evaluate("window.emisNotebookBusy?.() ? 'busy' : 'ok'") == 'busy') {
-      _message('أنه الدفعة الحالية قبل اختيار صف آخر.'); return;
-    }
     final rows = records.map((row) => [...NotebookScreen.studentRow(row, stageLabel),
       row['id']?.toString() ?? '']).toList();
     if (_loadedStageId != null) await _persistNotebookCheckpoint(_generation);
@@ -1543,20 +1566,23 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
         'a[href*="/logout" i], form[action*="/logout" i], button[formaction*="/logout" i]')) return 'wrong';
       $engine
       $app
-      const result=window.emisNotebookImport(${jsonEncode(rows)}, ${jsonEncode(id)}, JSON.parse(${jsonEncode(saved ?? 'null')}), ${jsonEncode(stageLabel)});
+      const result=window.emisNotebookImport(${jsonEncode(rows)}, ${jsonEncode(id)}, JSON.parse(${jsonEncode(saved ?? 'null')}), ${jsonEncode(stageLabel)}, ${jsonEncode(widget.schoolName)});
       if(result==='ok') window.emisNotebookSetNativeMode(${!_showOfficial});
       return result;
     })()''');
     if (result == 'ok' && mounted) {
       _loadedStageId = id; _lastCheckpoint = '';
+      await prefs.setString(_lastNotebookStageKey,id);
+      if(!mounted)return;
       setState(() { _toolsOpen = false; _reportReady = true; _settingsOpen=false; });
       await _persistNotebookCheckpoint(_generation);
       if (!_showOfficial) {
         await _readNativeSnapshot(_generation);
-        await _nativeCommand({'action':'scan','autoSelect':true});
+        await _nativeCommand({'action':'init'});
       }
     }
     if (result != 'ok') {
+      if (result == 'unsaved') { _message('لم يثبت حفظ إعدادات ودفعة الصف السابق؛ أعد المحاولة.'); return; }
       if (result == 'invalid') { _message('تعذر إثبات الصف المنتهي أو معرّفات سجلاته؛ لم يُسمح بالحفظ.'); return; }
       _message(result == 'duplicate'
           ? 'توجد سجلات متطابقة. راجع بيانات الصف في EMIS قبل النقل.'
