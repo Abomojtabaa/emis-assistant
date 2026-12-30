@@ -217,6 +217,7 @@
     },
     "lib/oral_exam_screen.dart": {
       "engines": [
+        "dropdown",
         "network",
         "data",
         "oral",

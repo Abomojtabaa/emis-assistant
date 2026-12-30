@@ -15,6 +15,42 @@ import 'oral_exam_export.dart';
 import 'exam_card_export.dart';
 import 'oral_exam_models.dart';
 
+String? cardStageId(String stage, Iterable<String> rosterIds,
+    List<Map<String, dynamic>> catalog) {
+  final ids =
+      rosterIds.where((id) => RegExp(r'^[1-9]\d*$').hasMatch(id)).toSet();
+  if (ids.isEmpty) {
+    for (final item in catalog) {
+      final name = oralFirst(
+          item, ['name', 'stageName', 'title', 'label', 'displayName', 'text']);
+      final id = oralFirst(item, ['id', 'stageId', 'value']);
+      if (name == stage && RegExp(r'^[1-9]\d*$').hasMatch(id)) ids.add(id);
+    }
+  }
+  return ids.length == 1 ? ids.single : null;
+}
+
+List<String> cardSubjectLabels(List<dynamic> data) {
+  final options = EmisOptions.parseList(data, valueKeys: const [
+    'subjectId',
+    'id',
+    'value'
+  ], labelKeys: const [
+    'subjectName',
+    'displayName',
+    'label',
+    'name',
+    'text',
+    'title'
+  ]);
+  return options
+      .where((e) => !EmisOptions.isPlaceholderOption(e))
+      .map((e) => oralText(e['displayName']))
+      .where((s) => s.isNotEmpty && !RegExp(r'^[0-9٠-٩]+$').hasMatch(s))
+      .toSet()
+      .toList();
+}
+
 class OralExamScreen extends StatefulWidget {
   final String token, schoolId, schoolName;
   final List<dynamic> allStudents;
@@ -508,12 +544,96 @@ class _OralExamScreenState extends State<OralExamScreen> {
   final _cardTemplates = <String, List<String>>{};
   final _alphabetical = <String, Set<String>>{};
   String? _cardStudent;
-  List<String> get _cardSubjects {
+  final _sources = <String, String>{};
+  final _updatedSubjects = <String, List<String>>{};
+  String? get _stageId {
+    if (widget.guest || _stage == null) return null;
+    return cardStageId(
+        _stage!,
+        [
+          for (final student in _students)
+            if (student.stage == _stage)
+              oralFirst(
+                  _rawById[student.id] ?? {}, ['stageId', 'studentStageId'])
+        ],
+        AppCore.sessionSchoolStages);
+  }
+
+  List<String> get _liveSubjects {
+    if (widget.guest) return [];
+    final fresh = _updatedSubjects[_stage];
+    if (fresh != null) return fresh;
+    final id = _stageId;
+    return id == null ? [] : cardSubjectLabels(AppCore.getSessionSubjects(id));
+  }
+
+  List<String> get _defaults {
     final preset = examSubjects(_stage ?? '');
-    return _cardTemplates[_stage] ??
-        (widget.guest && preset.isEmpty
-            ? oralSubjects.take(5).toList()
-            : preset);
+    return widget.guest && preset.isEmpty
+        ? oralSubjects.take(5).toList()
+        : preset;
+  }
+
+  String get _source =>
+      _sources[_stage] ??
+      (_cardTemplates.containsKey(_stage)
+          ? 'manual'
+          : widget.guest
+              ? 'default'
+              : 'emis');
+  List<String> get _cardSubjects {
+    if (_source == 'manual') return _cardTemplates[_stage] ?? [];
+    if (_source == 'default') return _defaults;
+    final live = _liveSubjects;
+    return live.isEmpty ? _defaults : live;
+  }
+
+  String _sourceKey(String stage) => 'source:${_cardKey(stage)}';
+  Future<void> _selectSource(String source) async {
+    final stage = _stage!;
+    setState(() => _sources[stage] = source);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setString(_sourceKey(stage), source)) {
+        throw StateError('save');
+      }
+    } catch (_) {
+      _message('تعذر حفظ اختيار المصدر.');
+    }
+  }
+
+  Future<void> _refreshSubjects() async {
+    final id = _stageId;
+    if (widget.guest || _busy || id == null) return;
+    final stage = _stage!;
+    setState(() => _busy = true);
+    try {
+      final uri = Uri.https(
+          'emis.moedu.gov.iq',
+          '/api/subject/getsubjectsselect',
+          {'stageId': id, 'schoolId': widget.schoolId});
+      final response = await http
+          .get(uri, headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200)
+        throw StateError('HTTP ${response.statusCode}');
+      final data =
+          EmisOptions.unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
+      if (data is! List) throw const FormatException();
+      final labels = cardSubjectLabels(data);
+      if (!mounted || stage != _stage || id != _stageId) return;
+      if (labels.isEmpty) {
+        _message('لم تُرجع المنصة مواد صالحة. بقيت القائمة السابقة.');
+        return;
+      }
+      setState(() => _updatedSubjects[stage] = labels);
+      await _selectSource('emis');
+      _message('تم تحديث مواد $stage من EMIS.');
+    } catch (_) {
+      _message('تعذر تحديث المواد من EMIS. بقيت القائمة السابقة.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Set<String> get _sortedRooms =>
@@ -529,6 +649,12 @@ class _OralExamScreenState extends State<OralExamScreen> {
       if (!mounted) return;
       setState(() {
         for (final stage in _stages) {
+          final mode = prefs.getString(_sourceKey(stage));
+          if (mode == 'manual' ||
+              mode == 'default' ||
+              (mode == 'emis' && !widget.guest)) {
+            _sources.putIfAbsent(stage, () => mode!);
+          }
           final saved = prefs.getStringList(_cardKey(stage));
           if (saved != null && saved.isNotEmpty && saved.length <= 20) {
             _cardTemplates.putIfAbsent(stage, () => saved);
@@ -542,10 +668,31 @@ class _OralExamScreenState extends State<OralExamScreen> {
 
   Future<void> _setSubjects(List<String> subjects) async {
     final stage = _stage!;
-    setState(() => _cardTemplates[stage] = subjects);
+    if (_source != 'manual' && _cardTemplates.containsKey(stage)) {
+      final replace = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+                  title: const Text('استبدال تخصيص المواد؟'),
+                  content: Text(
+                      'سيحل هذا الترتيب محل قائمتك اليدوية المحفوظة للصف $stage.'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('إلغاء')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('استبدال')),
+                  ]));
+      if (replace != true || !mounted || _stage != stage) return;
+    }
+    setState(() {
+      _cardTemplates[stage] = subjects;
+      _sources[stage] = 'manual';
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (!await prefs.setStringList(_cardKey(stage), subjects)) {
+      if (!await prefs.setStringList(_cardKey(stage), subjects) ||
+          !await prefs.setString(_sourceKey(stage), 'manual')) {
         throw StateError('save');
       }
     } catch (_) {
@@ -602,6 +749,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
 
   Future<void> _exportCards(bool preview) async {
     if (_busy || _loading || _stage == null) return;
+    if (_cardSubjects.length > 20) {
+      _message('الحد الأقصى ٢٠ مادة.');
+      return;
+    }
     if ([_principal, _school, _year].any((c) => c.text.trim().isEmpty) ||
         _cardSubjects.isEmpty) {
       _message('أكمل بيانات المدرسة والمدير والسنة والمواد.');
@@ -737,6 +888,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
     final rooms = _room == null ? _rooms : [_room!];
     final roster = _ordered.where((s) => rooms.contains(s.room)).toList();
     void move(int i, int j) {
+      if (subjects.length > 20) {
+        _message("عدّل القائمة إلى ٢٠ مادة أولاً.");
+        return;
+      }
       final next = [...subjects];
       final item = next.removeAt(i);
       next.insert(j, item);
@@ -853,7 +1008,52 @@ class _OralExamScreenState extends State<OralExamScreen> {
                         }
                       }),
                     ),
-                    if (widget.guest && examSubjects(_stage!).isEmpty)
+                    const Text('مصدر المواد الدراسية'),
+                    DropdownButton<String>(
+                        value: _source,
+                        isExpanded: true,
+                        items: [
+                          if (!widget.guest)
+                            const DropdownMenuItem(
+                                value: 'emis',
+                                child: Text('مواد EMIS تلقائيًا')),
+                          const DropdownMenuItem(
+                              value: 'default',
+                              child: Text('المواد الافتراضية')),
+                          const DropdownMenuItem(
+                              value: 'manual', child: Text('التخصيص اليدوي')),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          if (v == 'manual' &&
+                              !_cardTemplates.containsKey(_stage)) {
+                            _editSubjects();
+                            return;
+                          }
+                          _selectSource(v);
+                        }),
+                    if (!widget.guest && _source == 'emis') ...[
+                      if (_liveSubjects.isEmpty)
+                        Text(subjects.isEmpty
+                            ? 'لم تتوفر مواد الصف في الجلسة.'
+                            : 'لم تتوفر مواد الصف في الجلسة. تظهر المواد الافتراضية مؤقتًا.'),
+                      if (_stageId == null)
+                        const Text(
+                            'تعذر تحديد معرّف صف واحد. تحقق من بيانات الصف.')
+                      else
+                        TextButton.icon(
+                            onPressed: _refreshSubjects,
+                            icon: const Icon(Icons.sync),
+                            label: const Text('تحديث المواد من EMIS')),
+                    ],
+                    if (_source != 'manual')
+                      const Text(
+                          'تعديل المواد أو ترتيبها يحفظ قائمة يدوية لهذا الصف.'),
+                    if (subjects.length > 20)
+                      const Text('تجاوزت القائمة ٢٠ مادة. عدّلها قبل التصدير.'),
+                    if (_source == 'default' &&
+                        widget.guest &&
+                        examSubjects(_stage!).isEmpty)
                       const Text('مواد تجريبية قابلة للتعديل.'),
                     if (!widget.guest && subjects.isEmpty)
                       const Text('أضف مواد هذا الصف من تعديل المواد.'),
@@ -882,8 +1082,9 @@ class _OralExamScreenState extends State<OralExamScreen> {
                           Expanded(
                             child: Text(
                               subjects[i],
-                              style:
-                                  const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.bold),
                             ),
                           ),
                           IconButton(
