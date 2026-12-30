@@ -55,4 +55,20 @@ void main() {
     expect(find.text('معلومات الطلبة'),findsNothing);
     expect(tester.takeException(),isNull);
   });
+  testWidgets('Ready roster has persistent search and start footer', (tester) async {
+    final commands=<Map<String,dynamic>>[];
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:NotebookNativePanel(
+      school:'مدرسة اختبار',data:const {'scope':'3','checked':true,'selected':1,
+        'rows':[{'id':'1','name':'طالب تجريبي','year':'2010','section':'أ','target':'أ','kind':'new','selected':true}]},
+      schoolConfirmed:true,stages:const [MapEntry('3','الثالث المتوسط')],
+      selectedStage:'3',showAll:false,loading:false,sending:false,catalogFailed:false,loadMessage:'',
+      onStage:(_){},onShowAll:(_){},onRefreshStages:(){},onLoad:(){},onCommand:commands.add,
+      onExport:(_){},onOfficial:(){},onStaff:(){},
+    ))));
+    expect(find.byType(TextField),findsOneWidget);
+    expect(find.text('بدء إدخال 1 طالباً'),findsOneWidget);
+    await tester.tap(find.text('بدء إدخال 1 طالباً'));
+    expect(commands,[{'action':'start'}]);
+    expect(tester.takeException(),isNull);
+  });
 }

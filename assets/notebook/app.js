@@ -35,7 +35,7 @@ const sid=r=>str(r[13]);
 const validId=id=>/^\d{1,24}$/.test(id);
 const resolved=i=>audit.get(i)==='existing'||audit.get(i)==='saved';
 const ruleSnapshot=()=>engine.genderRule(config,mixedSchool);
-function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnapshot(),plan:batch?[...batch.ids.map(i=>sid(students[i])),...missingIds]:[],aff:students.filter(isAffiliated).map(sid),uncertain:[...new Set([...students.filter(r=>uncertain.has(key(r))).map(sid),...orphanUncertain])],inFlight});}
+function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnapshot(),plan:batch?[...batch.ids.map(i=>sid(students[i])),...missingIds]:[],aff:students.filter(isAffiliated).map(sid),confirmed:students.filter(r=>finished.has(key(r))).map(sid),uncertain:[...new Set([...students.filter(r=>uncertain.has(key(r))).map(sid),...orphanUncertain])],inFlight});}
 window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
 window.emisNotebookActive=()=>busy||confirming||!!pendingPrompt;
@@ -129,7 +129,7 @@ function clearOptionScope(){loadedOptionsKey='';loadedOptions=Object.create(null
 function settingsReady(){return !!stageKey&&!!config.sex?.label&&!!config.branch?.label&&loadedOptionsKey===engine.optionScope(stageKey,config.sex.label,config.branch.label);}
 function settingsValid(){return settingsReady()&&!!findLabel(settingOptions('sex'),config.sex.label,'sex')&&!!findLabel(settingOptions('branch'),config.branch.label,'branch')&&fields.every(k=>!config[k]?.fixed||!!findLabel(settingOptions(k),config[k].label,k))&&engine.branchCompatible(stageLabel,config.branch.label);}
 function settingOptions(k){if(k==='sex'){const expected=engine.rosterGender(students,schoolLabel);return liveOptions(k).filter(v=>!expected||engine.genderFamily(v)===expected);}if(k==='branch')return liveOptions(k).filter(v=>engine.branchCompatible(stageLabel,v));return settingsReady()?(loadedOptions[k]||[]):[];}
-function checkScope(r,sex,branch){if(!stageKey||norm(r[7])!==norm(stageLabel)||!engine.branchCompatible(stageLabel,branch))throw Error('فرع الدفتر لا يطابق الصف المختار: '+stageLabel+' / '+branch+'؛ لم يتم الحفظ.');const expected=engine.genderFamily(r[9]),actual=engine.genderFamily(sex);if((mixedSchool&&!expected)||!actual||(expected&&actual!==expected))throw Error('الجنس المختار لا يطابق بيانات الطالب في EMIS؛ لم يتم الحفظ.');}
+function checkScope(r,sex,branch){if(!stageKey||norm(r[7])!==norm(stageLabel)||!engine.branchCompatible(stageLabel,branch)||norm(config.branch?.label)!==norm(branch))throw Error('فرع الدفتر لا يطابق الصف المختار: '+stageLabel+' / '+branch+'؛ لم يتم الحفظ.');const expected=engine.genderFamily(r[9]),actual=engine.genderFamily(sex);if((mixedSchool&&!expected)||!actual||(expected&&actual!==expected))throw Error('الجنس المختار لا يطابق بيانات الطالب في EMIS؛ لم يتم الحفظ.');}
 function checkFixedFields(){for(const k of fields){const rule=config[k];if(rule?.fixed&&!(k==='sex'&&mixedSchool)&&(!rule.label||!findLabel(liveOptions(k),rule.label,k)))throw Error('القيمة المثبتة غير متاحة لحقل '+labels[k]+' — افتح إعدادات الصف وصححها قبل الاستئناف.');}}
 function liveOptions(k){
   try{
@@ -195,6 +195,11 @@ async function resolveField(r,k){
     if(!value)throw Error('القيمة الخاصة بالطالب غير متاحة لحقل '+labels[k]+' ('+str(source)+') — '+full(r)+'؛ راجع بيانات EMIS وخيارات الموقع. لم يتم الحفظ.');
     return value;
   }
+  if(k==='branch'){
+    const target=engine.exactBranch(stageLabel,config.branch?.label,options);
+    if(!target)throw Error('الفرع المعتمد للصف غير متاح في الموقع؛ راجع إعدادات الصف.');
+    return target;
+  }
   if(k==='sex'){
     const family=engine.genderFamily(r[9]);
     if(family){
@@ -215,20 +220,6 @@ async function resolveField(r,k){
   }
   const source=sourceValue(r,k);
   let value=findLabel(options,source,k);
-  // Preserve real EMIS values whenever they match the live notebook list.
-  if(k==='branch'){
-    const compatible=options.filter(x=>engine.branchCompatible(stageLabel,x));
-    if(!compatible.length)throw Error('لا يوجد فرع مطابق للصف '+stageLabel+'؛ لم يتم الحفظ.');
-    if(value&&compatible.includes(value))return value;
-    const preferred=findLabel(compatible,rule.label,k);
-    if(preferred)return preferred;
-    if(compatible.length===1)return compatible[0];
-    return await pickValue(r,k,compatible,'');
-  }
-  if(k==='sex'&&!value){
-    const family=engine.genderFamily(source),same=options.filter(x=>family&&engine.genderFamily(x)===family);
-    if(same.length===1)return same[0];
-  }
   if(value)return value;
   return await pickValue(r,k,options,findLabel(options,rule.label,k));
 }
@@ -241,13 +232,13 @@ async function resolveScope(r){
 function verifyForm(r,ex){checkScope(r,ex.sex,ex.branch);for(const [k,label] of Object.entries(ex)){let el=selectFor(k),selectedOpt=el.selectedOptions[0];if(!selectedOpt||(k==='section'?section(selectedOpt.textContent)!==section(label):norm(selectedOpt.textContent)!==norm(label)))throw Error('قيمة غير مطابقة قبل الحفظ: '+labels[k]);}for(let i=0;i<6;i++)if(textFor(i).value!==r[i])throw Error('أحد حقول الاسم لم يثبت بعد التعبئة');if(checkbox().checked!==isAffiliated(r))throw Error('حالة الانتساب غير مطابقة');}
 function applyRule(k,label,fixed){
   if(!fields.includes(k)||typeof label!=='string'||typeof fixed!=='boolean')return 'invalid';
-  if(batch&&k==='branch')return 'busy';
+  if(batch&&(k==='branch'||k==='sex'&&!mixedSchool))return 'busy';
   if(k==='sex'&&mixedSchool)fixed=false;
   if(!scopeFields.includes(k)&&!settingsReady())return 'unavailable';
   if(label&&!settingOptions(k).includes(label)){if(fixed)return 'invalid';label='';}
   if(k==='branch'&&label&&!engine.branchCompatible(stageLabel,label))return 'invalid';
   const changed=config[k]?.label!==label;
-  config[k]={label,fixed:!!label&&fixed};setupNeeded=true;
+  config[k]={label,fixed:!!label&&(k==='branch'||fixed)};setupNeeded=true;
   if(scopeFields.includes(k)&&changed){clearOptionScope();settingsMessage='اضغط معلومات الطلبة بعد تحديد الجنس والفرع.';}
   scopeCache.clear();invalidateAudit();refreshOptions();render();return 'ok';
 }
@@ -264,7 +255,7 @@ async function loadPresetOptions(){
     if(!findLabel([selectFor('sex').selectedOptions[0]?.textContent],sex,'sex')||!findLabel([selectFor('branch').selectedOptions[0]?.textContent],branch,'branch'))throw Error('لم يثبت الجنس والفرع');
     const values=Object.create(null);
     for(const k of fields.filter(k=>!scopeFields.includes(k))){values[k]=liveOptions(k);if(!values[k].length)throw Error('لم تظهر خيارات '+labels[k]);}
-    loadedOptions=values;loadedOptionsKey=engine.optionScope(stageKey,sex,branch);
+    config.branch={label:branch,fixed:true};loadedOptions=values;loadedOptionsKey=engine.optionScope(stageKey,sex,branch);
     settingsMessage='تم تحميل القيم الخاصة بالصف والجنس والفرع المحددة.';return true;
   }catch(e){clearOptionScope();settingsMessage='تعذر تحميل معلومات الطلبة: '+e.message;return false;}
   finally{operation='idle';running(false);$('progressPanel').hidden=true;refreshOptions();}
@@ -429,6 +420,8 @@ async function run(){
   try{
     await preflight(true);abort();
     const pending=ids.filter(i=>!resolved(i));
+    const conflict=pending.find(i=>audit.get(i)!=='new'&&!engine.canDefer(audit.get(i),validate(students[i]),uncertain.has(key(students[i])),finished.has(key(students[i]))));
+    if(conflict!==undefined)throw Error(full(students[conflict])+' — '+(status.get(conflict)||'يحتاج مراجعة')+'؛ راجع المطابقة قبل التسجيل.');
     if(!pending.length){lastCompletedIds=ids;batch=null;tick(ids.length,ids.length);log('جميع الطلاب المحددين مسجلون ومطابقون.');return;}
     const groups=new Map();
     for(const i of pending){const s=scopeCache.get(key(students[i]));if(s){const label=s.sex+' / '+s.branch;groups.set(label,(groups.get(label)||0)+1);}}
@@ -436,7 +429,7 @@ async function run(){
     const fixed=fields.filter(k=>config[k]?.fixed).map(k=>labels[k]+': '+config[k].label).join('، ')||'لا توجد قيم مثبتة';
     const ready=pending.filter(i=>audit.get(i)==='new').length;
     operation='confirm';confirming=true;
-    const approved=await ask('الصف: '+stageLabel+'\nالوجهة في الدفتر: '+([...groups].map(([k,n])=>k+' — '+n).join('، ')||'لا توجد وجهة مؤكدة')+'\nالمحددون غير المطابقين: '+pending.length+' | جاهزون: '+ready+' | للمراجعة: '+(pending.length-ready)+'\nمنتسب: '+aff+' | غير منتسب: '+(pending.length-aff)+'\nالقيم المثبتة: '+fixed+'\nتم فحص القيم المثبتة للمجموعات المكتملة. سنة التولد والشعبة من EMIS. هل تؤكد بدء التسجيل؟');
+    const approved=await ask('المدرسة: '+schoolLabel+'\nالصف: '+stageLabel+'\nالوجهة في الدفتر: '+([...groups].map(([k,n])=>k+' — '+n).join('، ')||'لا توجد وجهة مؤكدة')+'\nالمحددون غير المطابقين: '+pending.length+' | جاهزون: '+ready+' | للمراجعة: '+(pending.length-ready)+'\nمنتسب: '+aff+' | غير منتسب: '+(pending.length-aff)+'\nالقيم المثبتة: '+fixed+'\nتم فحص القيم المثبتة للمجموعات المكتملة. سنة التولد والشعبة من EMIS. هل تؤكد بدء التسجيل؟');
     confirming=false;
     if(!approved){log('أُلغي التأكيد؛ لم يُرسل أي طلب حفظ.');return;}
     abort();batch={ids};operation='register';batchProgress();
@@ -497,6 +490,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
     Object.assign(config,engine.presetRules(previous.config));
     if(mixedSchool&&config.sex)config.sex.fixed=false;
     const byId=new Map(students.map((r,i)=>[sid(r),i]));
+    for(const id of Array.isArray(previous.confirmed)?previous.confirmed:[])if(byId.has(id))finished.add(key(students[byId.get(id)]));
     for(const id of Array.isArray(previous.aff)?previous.aff:[])if(byId.has(id))affiliated.add(key(students[byId.get(id)]));
     for(const id of [...new Set([...(Array.isArray(previous.uncertain)?previous.uncertain:[]),previous.inFlight])].filter(validId)){if(byId.has(id))uncertain.add(key(students[byId.get(id)]));else orphanUncertain.push(id);}
     if(Array.isArray(previous.plan)&&previous.plan.length){

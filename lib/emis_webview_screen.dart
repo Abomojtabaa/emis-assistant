@@ -1609,8 +1609,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final data = jsonDecode(raw);
     if (data is! Map || data['v'] != 1 || data['scope'] != id) return;
     final clean = <String, dynamic>{'v': 1, 'scope': id};
-    for (final key in ['plan','aff','uncertain']) {
-      final value = data[key];
+    for (final key in ['plan','aff','uncertain','confirmed']) {
+      final value = key=='confirmed'?(data[key]??[]):data[key];
       if (value is! List || value.any((x) => x is! String || !RegExp(r'^\d{1,24}$').hasMatch(x))) return;
       clean[key] = value;
     }

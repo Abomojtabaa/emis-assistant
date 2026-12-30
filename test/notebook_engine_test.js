@@ -104,5 +104,15 @@ assert.equal(e.rosterGender([Array(9).fill('').concat('')],'مدرسة للبن�
 assert.ok(app.includes("if(cmd.action==='allReady')"));
 assert.ok(app.includes("const expected=engine.rosterGender(students,schoolLabel)"));
 assert.ok(app.includes("if(sex&&!findLabel(settingOptions('sex'),sex,'sex'))"));
+assert.equal(e.exactBranch('السادس العلمي','علمي',['علمي','متوسط']),'علمي');
+assert.equal(e.exactBranch('السادس العلمي','متوسط',['علمي','متوسط']),'');
+assert.equal(e.exactBranch('السادس العلمي','علمي',['علمي تطبيقي']),'');
+assert.equal(e.exactBranch('السادس العلمي','علمي',['علمي','علمي']),'');
+assert.equal(e.exactBranch('الخامس العلمي','علمي',['علمي']),'');
+assert.ok(app.includes('engine.exactBranch(stageLabel,config.branch?.label,options)'));
+assert.ok(app.includes('norm(config.branch?.label)!==norm(branch)'));
+assert.ok(app.includes('previous.confirmed'));
+assert.ok(app.includes('confirmed:students.filter(r=>finished.has(key(r))).map(sid)'));
+assert.ok(app.includes("const conflict=pending.find"));
 new Function(source+'\n'+app);
 console.log('Notebook engine safety tests passed');

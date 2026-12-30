@@ -43,6 +43,11 @@ function createNotebookEngine(normalize) {
     const f=branchFamily(grade),n=gradeNumber(branch);
     return terminalGrade(grade)&&!!f&&f===branchFamily(branch)&&(!n||n===gradeNumber(grade));
   };
+  const exactBranch=(grade,chosen,options)=>{
+    if(!chosen||!branchCompatible(grade,chosen))return '';
+    const hits=options.filter(v=>branchCompatible(grade,v)&&normalize(v)===normalize(chosen));
+    return hits.length===1?hits[0]:'';
+  };
   const genderFamily=value=>{
     const n=normalize(value);
     if(/^(ذكر|ذكور|بنين|طالب)$/.test(n))return 'male';
@@ -103,5 +108,5 @@ function createNotebookEngine(normalize) {
   // Only an incomplete record that was never confirmed or sent can be
   // deferred. Ambiguous saves and mismatched identities remain blocking.
   const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
-  return {presetFields,presetRules,branchFamily,terminalGrade,branchCompatible,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
+  return {presetFields,presetRules,branchFamily,terminalGrade,branchCompatible,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
 }

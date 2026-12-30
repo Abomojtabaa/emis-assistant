@@ -144,7 +144,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
           items:[const DropdownMenuItem(value:'',child:Text('بدون اختيار')),for(final x in shown)DropdownMenuItem(value:x,child:Text(x,overflow:TextOverflow.ellipsis))],
           onChanged:enabled&&shown.isNotEmpty?(x)=>widget.onCommand({'action':'rule','key':key,'label':x??'','fixed':!(mixed&&key=='sex')&&f['fixed']==true}):null,
         ),
-        if(!(mixed&&key=='sex'))CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,value:f['fixed']==true,title:const Text('تثبيت للصف'),
+        if(key!='branch'&&!(mixed&&key=='sex'))CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,value:f['fixed']==true,title:const Text('تثبيت للصف'),
           onChanged:enabled&&label.isNotEmpty?(x)=>widget.onCommand({'action':'rule','key':key,'label':label,'fixed':x??false}):null),
       ]);
     }
@@ -274,7 +274,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
           ]else const Padding(padding:EdgeInsets.all(12),child:Text('اختر الصف ثم اجلب طلابه. يتم التحقق من الإعدادات والمطابقة تلقائياً.')),
         ],
       ])),
-      if(showStudents&&!batch&&!setupNeeded)SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),
+      if(showStudents&&!batch&&!setupNeeded&&MediaQuery.viewInsetsOf(context).bottom==0)SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),
         child:SizedBox(width:double.infinity,child:FilledButton.icon(
           onPressed:blocked||selected==0||!widget.schoolConfirmed?null:()=>send('start'),
           icon:const Icon(Icons.play_arrow),label:Text('بدء إدخال '+selected.toString()+' طالباً'))))),
