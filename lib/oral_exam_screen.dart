@@ -12,14 +12,16 @@ import 'emis_options.dart';
 import 'emis_page_design.dart';
 import 'emis_roster_requests.dart';
 import 'oral_exam_export.dart';
+import 'exam_card_export.dart';
 import 'oral_exam_models.dart';
 
 class OralExamScreen extends StatefulWidget {
   final String token, schoolId, schoolName;
   final List<dynamic> allStudents;
   final bool guest;
+  final bool examCards;
   const OralExamScreen({super.key, required this.token, required this.schoolId,
-    required this.schoolName, required this.allStudents, this.guest = false});
+    required this.schoolName, required this.allStudents, this.examCards = false, this.guest = false});
 
   @override
   State<OralExamScreen> createState() => _OralExamScreenState();
@@ -86,7 +88,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
       }
     }
     _parse(widget.allStudents);
-    _loadTemplates();
+    if(widget.examCards){_loadCards();}else{_loadTemplates();}
     if(!widget.guest) _refresh();
   }
 
@@ -145,9 +147,10 @@ class _OralExamScreenState extends State<OralExamScreen> {
         for(final entry in AppCore.sessionRoomsByStageSubject.entries)
           if(entry.key.startsWith('$sid:')) ...entry.value,
       ];
-      final room=_resolve(raw,['_classRoomName','classRoomName','classroomName',
+      var room=_resolve(raw,['_classRoomName','classRoomName','classroomName',
         'classRoom','classroom','room','sectionName','section','classRoomId','classroomId'],
         roomCatalog);
+      if(widget.examCards&&room.isEmpty)room='غير محددة';
       final name=oralStudentName(raw);
       final id=oralFirst(raw,['id','studentId','studentID']);
       if(stage.isEmpty||room.isEmpty||name.isEmpty||id.isEmpty) { missing++; continue; }
@@ -240,6 +243,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
           };
         }).toList());
       });
+      if(widget.examCards&&mounted)await _loadCards();
       if(data.length>=5000) errors.add('بلغت القائمة حد 5000؛ تحقق من اكتمالها.');
     } catch(_) { errors.add('تعذر تحديث الطلاب؛ تعرض بيانات الجلسة الحالية.'); }
     if(mounted) setState((){_loading=false;_status=errors.join('\n');});
@@ -395,7 +399,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
           _rawById[student.id]=combined;
           if(oralStructuredNameParts(combined).length==3) {
             _checkedNameDetails.add(student.id);
-            replacements[student.id]=OralStudent(student.id,oralStudentName(combined),
+            replacements[student.id]=OralStudent(student.id,_cardNames[student.id]??oralStudentName(combined),
               student.stage,student.room);
           } else {
             unresolved++;
@@ -501,8 +505,420 @@ class _OralExamScreenState extends State<OralExamScreen> {
   Widget _check(String text,bool value,ValueChanged<bool> change)=>
     CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(text),value:value,onChanged:(v)=>setState(()=>change(v??false)));
 
+  final _cardTemplates = <String, List<String>>{};
+  final _alphabetical = <String, Set<String>>{};
+  String? _cardStudent;
+  List<String> get _cardSubjects {
+    final preset = examSubjects(_stage ?? '');
+    return _cardTemplates[_stage] ??
+        (widget.guest && preset.isEmpty
+            ? oralSubjects.take(5).toList()
+            : preset);
+  }
+
+  Set<String> get _sortedRooms =>
+      _alphabetical.putIfAbsent(_stage ?? '', () => <String>{});
+  List<OralStudent> get _ordered =>
+      examRoster(_students, _stage ?? '', _sortedRooms);
+  String _cardKey(String stage) =>
+      jsonEncode(['exam-cards', widget.schoolId, stage]);
+
+  Future<void> _loadCards() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        for (final stage in _stages) {
+          final saved = prefs.getStringList(_cardKey(stage));
+          if (saved != null && saved.isNotEmpty && saved.length <= 20) {
+            _cardTemplates.putIfAbsent(stage, () => saved);
+          }
+        }
+      });
+    } catch (_) {
+      _message('تعذر استرجاع ترتيب المواد.');
+    }
+  }
+
+  Future<void> _setSubjects(List<String> subjects) async {
+    final stage = _stage!;
+    setState(() => _cardTemplates[stage] = subjects);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!await prefs.setStringList(_cardKey(stage), subjects)) {
+        throw StateError('save');
+      }
+    } catch (_) {
+      _message('تغيّر الترتيب لهذه الجلسة فقط.');
+    }
+  }
+
+  Future<void> _editSubjects() async {
+    var value = _cardSubjects.join('\n');
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('مواد $_stage'),
+        content: TextFormField(
+          initialValue: value,
+          minLines: 4,
+          maxLines: 15,
+          onChanged: (v) => value = v,
+          decoration: const InputDecoration(
+            helperText: 'مادة في كل سطر، حتى ٢٠ مادة',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          if (examSubjects(_stage!).isNotEmpty)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, examSubjects(_stage!)),
+              child: const Text('استعادة الأصل'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              value
+                  .split('\n')
+                  .map((s) => s.trim())
+                  .where((s) => s.isNotEmpty)
+                  .toList(),
+            ),
+            child: const Text('اعتماد'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    if (result.isEmpty || result.length > 20) {
+      _message('أدخل من مادة واحدة إلى ٢٠ مادة.');
+      return;
+    }
+    await _setSubjects(result);
+  }
+
+  Future<void> _exportCards(bool preview) async {
+    if (_busy || _loading || _stage == null) return;
+    if ([_principal, _school, _year].any((c) => c.text.trim().isEmpty) ||
+        _cardSubjects.isEmpty) {
+      _message('أكمل بيانات المدرسة والمدير والسنة والمواد.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _prepareSelectedNames();
+      if (!mounted) return;
+      final roster = _ordered;
+      final numbers = <String, int>{
+        if (_numberCards)
+          for (var i = 0; i < roster.length; i++) roster[i].id: i + 1,
+      };
+      final groups = <String, List<OralStudent>>{};
+      for (final s in roster) {
+        if ((_room == null || s.room == _room) &&
+            (_cardStudent == null || s.id == _cardStudent)) {
+          (groups[s.room] ??= []).add(s);
+        }
+      }
+      if (groups.isEmpty) {
+        _message('لا توجد بطاقات ضمن الاختيار.');
+        return;
+      }
+      var saved = 0;
+      for (final entry in groups.entries) {
+        if (!mounted) return;
+        final filename =
+            'بطاقات_${_stage}_${entry.key}${_cardStudent == null ? "" : "_فردية"}.pdf'
+                .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+        final bytes = await examCardsPdf(
+          students: entry.value,
+          subjects: _cardSubjects,
+          school: _school.text.trim(),
+          principal: _printedPrincipal,
+          year: oralAcademicYear(_year.text),
+          numbers: numbers,
+        );
+        if (!mounted) return;
+        if (preview) {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: Text('معاينة الشعبة ${entry.key}')),
+                body: PdfPreview(
+                  build: (_) => bytes,
+                  canChangePageFormat: false,
+                  canChangeOrientation: false,
+                  pdfFileName: filename,
+                ),
+              ),
+            ),
+          );
+        } else {
+          final path = await EmisFileStorage.saveBytes(
+            dialogTitle: 'حفظ بطاقات الشعبة ${entry.key}',
+            fileName: filename,
+            bytes: bytes,
+          );
+          if (path == null) break;
+          saved++;
+        }
+      }
+      if (!preview) _message('تم حفظ $saved من ${groups.length} ملف.');
+    } catch (e) {
+      _message('تعذر إنشاء البطاقات: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  final _cardNames = <String, String>{};
+
+  Future<void> _correctCard() async {
+    final student = _students.firstWhere((s) => s.id == _cardStudent);
+    var name = _cardNames[student.id] ?? student.name;
+    var room = student.room;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تصحيح البطاقة لهذه الجلسة فقط'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: name,
+                onChanged: (v) => name = v.trim(),
+                decoration: const InputDecoration(labelText: 'الاسم الثلاثي'),
+              ),
+              TextFormField(
+                initialValue: room,
+                onChanged: (v) => room = v.trim(),
+                decoration: const InputDecoration(labelText: 'الشعبة'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('اعتماد'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (name.isEmpty || room.isEmpty) {
+      _message('أدخل الاسم والشعبة.');
+      return;
+    }
+    setState(() {
+      if (name != student.name) _cardNames[student.id] = name;
+      _students[_students.indexOf(student)] = OralStudent(
+        student.id,
+        name,
+        student.stage,
+        room,
+      );
+      if (_room != null) _room = room;
+    });
+  }
+
+  bool _numberCards = false;
+  Widget _cardsPage() {
+    final subjects = _cardSubjects;
+    final rooms = _room == null ? _rooms : [_room!];
+    final roster = _ordered.where((s) => rooms.contains(s.room)).toList();
+    void move(int i, int j) {
+      final next = [...subjects];
+      final item = next.removeAt(i);
+      next.insert(j, item);
+      _setSubjects(next);
+    }
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: EmisPageScaffold(
+        appBar: EmisPageAppBar(
+          icon: Icons.assignment_outlined,
+          title: const Text('البطاقات الامتحانية'),
+          actions: [
+            if (!widget.guest)
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: _loading || _busy
+                    ? null
+                    : () {
+                        _cardStudent = null;
+                        _cardNames.clear();
+                        _refresh();
+                      },
+              ),
+          ],
+        ),
+        body: Material(
+            type: MaterialType.transparency,
+            child: AbsorbPointer(
+              absorbing: _busy || _loading,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_loading || _busy) const LinearProgressIndicator(),
+                  if (_status.isNotEmpty) Text(_status),
+                  if (_missing > 0)
+                    Text('سجلات مستبعدة لنقص بيانات الطالب أو الصف: $_missing'),
+                  _input(_school, 'اسم المدرسة'),
+                  _input(_principal, 'اسم المدير الثلاثي'),
+                  _input(_year, 'السنة الدراسية'),
+                  if (_stage == null && !_loading)
+                    const Text('لا توجد صفوف متاحة.'),
+                  if (_stage != null) ...[
+                    const Text('الصف الدراسي'),
+                    DropdownButton<String>(
+                      value: _stage,
+                      isExpanded: true,
+                      items: [
+                        for (final g in _stages)
+                          DropdownMenuItem(value: g, child: Text(g)),
+                      ],
+                      onChanged: (v) => setState(() {
+                        _stage = v;
+                        _room = null;
+                        _cardStudent = null;
+                      }),
+                    ),
+                    DropdownButton<String>(
+                      value: _room ?? '',
+                      isExpanded: true,
+                      items: [
+                        const DropdownMenuItem(
+                            value: '', child: Text('كل الشعب')),
+                        for (final r in _rooms)
+                          DropdownMenuItem(value: r, child: Text('شعبة $r')),
+                      ],
+                      onChanged: (v) => setState(() {
+                        _room = v == '' ? null : v;
+                        _cardStudent = null;
+                      }),
+                    ),
+                    DropdownButton<String>(
+                      value: _cardStudent ?? '',
+                      isExpanded: true,
+                      items: [
+                        DropdownMenuItem(
+                          value: '',
+                          child: Text('كل الطلاب (${roster.length})'),
+                        ),
+                        for (final s in roster)
+                          DropdownMenuItem(
+                            value: s.id,
+                            child: Text('${s.name} — ${s.room}'),
+                          ),
+                      ],
+                      onChanged: (v) =>
+                          setState(() => _cardStudent = v == '' ? null : v),
+                    ),
+                    if (_cardStudent != null)
+                      TextButton.icon(
+                        onPressed: _correctCard,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('تصحيح الاسم والشعبة للبطاقة'),
+                      ),
+                    _check(
+                      'ترقيم متصل لشعب الصف',
+                      _numberCards,
+                      (v) => _numberCards = v,
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      tristate: true,
+                      title: const Text('ترتيب أبجدي داخل كل شعبة محددة'),
+                      value: rooms.every(_sortedRooms.contains)
+                          ? true
+                          : rooms.any(_sortedRooms.contains)
+                              ? null
+                              : false,
+                      onChanged: (_) => setState(() {
+                        if (rooms.every(_sortedRooms.contains)) {
+                          _sortedRooms.removeAll(rooms);
+                        } else {
+                          _sortedRooms.addAll(rooms);
+                        }
+                      }),
+                    ),
+                    if (widget.guest && examSubjects(_stage!).isEmpty)
+                      const Text('مواد تجريبية قابلة للتعديل.'),
+                    if (!widget.guest && subjects.isEmpty)
+                      const Text('أضف مواد هذا الصف من تعديل المواد.'),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('مواد $_stage (${subjects.length})'),
+                      trailing: TextButton(
+                        onPressed: _editSubjects,
+                        child: const Text('تعديل المواد'),
+                      ),
+                    ),
+                    for (var i = 0; i < subjects.length; i++)
+                      Row(
+                        children: [
+                          DropdownButton<int>(
+                            value: i,
+                            items: [
+                              for (var j = 0; j < subjects.length; j++)
+                                DropdownMenuItem(
+                                    value: j, child: Text('${j + 1}')),
+                            ],
+                            onChanged: (j) {
+                              if (j != null) move(i, j);
+                            },
+                          ),
+                          Expanded(
+                            child: Text(
+                              subjects[i],
+                              style:
+                                  const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'رفع',
+                            onPressed: i == 0 ? null : () => move(i, i - 1),
+                            icon: const Icon(Icons.arrow_upward),
+                          ),
+                          IconButton(
+                            tooltip: 'خفض',
+                            onPressed: i + 1 == subjects.length
+                                ? null
+                                : () => move(i, i + 1),
+                            icon: const Icon(Icons.arrow_downward),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => _exportCards(true),
+                      child: const Text('معاينة وطباعة حسب الشعبة'),
+                    ),
+                    FilledButton(
+                      onPressed: () => _exportCards(false),
+                      child: const Text('حفظ PDF مستقل لكل شعبة'),
+                    ),
+                  ],
+                ],
+              ),
+            )),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Directionality(textDirection:TextDirection.rtl,
+  Widget build(BuildContext context) => widget.examCards?_cardsPage():Directionality(textDirection:TextDirection.rtl,
     child:EmisPageScaffold(appBar:EmisPageAppBar(icon:Icons.record_voice_over,
       title:const Text('كشوف الامتحانات الشفوية'),actions:[
         if(!widget.guest)IconButton(icon:const Icon(Icons.refresh),onPressed:_loading||_busy?null:_refresh),

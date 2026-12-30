@@ -272,6 +272,16 @@ class AdministrativeHubScreen extends StatelessWidget {
               )),
             ),
             toolCard(
+              title: 'البطاقات الامتحانية',
+              subtitle: 'ترتيب المواد والطلاب ومعاينة بطاقات A4 وحفظ ملف PDF لكل شعبة.',
+              icon: Icons.assignment_outlined,
+              accent: const Color(0xFF086864),
+              onTap: () => open(OralExamScreen(
+                token: token, schoolId: schoolId, schoolName: schoolName,
+                allStudents: allStudents, examCards: true,
+              )),
+            ),
+            toolCard(
               title: 'كشوف الامتحانات الشفوية',
               subtitle: 'نماذج نصف السنة والدور الأول، وتوزيع الدرجات، وتصدير PDF وExcel مع شعار الوزارة.',
               icon: Icons.record_voice_over,

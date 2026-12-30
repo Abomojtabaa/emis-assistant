@@ -630,6 +630,17 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
     final card = _find(widget.students, _cardPerson);
     final award = _find(widget.students, _awardPerson);
     return ListView(padding: const EdgeInsets.all(16), children: [
+      FilledButton.icon(
+        icon: const Icon(Icons.assignment_outlined),
+        label: const Text('البطاقات الامتحانية'),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(
+          builder: (_) => OralExamScreen(
+            token: '', schoolId: 'guest', schoolName: 'مدرسة الرافدين التجريبية',
+            allStudents: widget.students, guest: true, examCards: true,
+          ),
+        )),
+      ),
+      const SizedBox(height: 16),
       const Text('بطاقات معلومات الطلاب', style: TextStyle(fontFamily: 'Cairo', fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
       const Text('يمكن اختيار طالب واحد أو مجموعة طلاب، وتحديد الحقول المطلوبة والقالب واللون قبل المعاينة والتصدير.'),
