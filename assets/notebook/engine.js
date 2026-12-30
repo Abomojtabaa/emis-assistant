@@ -2,6 +2,13 @@
 function createNotebookEngine(normalize) {
   const collator=new Intl.Collator('ar',{usage:'sort',sensitivity:'base',numeric:false});
   const compare=(a,b)=>collator.compare(normalize(a),normalize(b));
+  // Birth year and section are individual student data, never batch presets.
+  const presetFields=Object.freeze(['sex','branch','nation','eligible','religion','lang','vision','fail']);
+  const presetRules=source=>Object.fromEntries(presetFields.flatMap(k=>{
+    const rule=source?.[k];
+    return rule&&typeof rule.label==='string'&&rule.label.length<=160
+      ? [[k,{label:rule.label.trim(),fixed:rule.fixed===true}]] : [];
+  }));
   // A space inside an original name field is not a field separator.
   // Never reconstruct the four official fields by splitting the display name.
   const validParts=p=>Array.isArray(p)&&p.length===4&&p.every(x=>typeof x==='string'&&normalize(x).length>0);
@@ -116,5 +123,5 @@ function createNotebookEngine(normalize) {
     return {current:rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',from:i+1})),proposed,inversions,review,complete,unknown,examGate:examGate(rows),
       missing:items.filter(x=>x.kind==='missing').length,moved:complete?proposed.filter(x=>x.from!==null&&x.from!==x.to).length:null};
   };
-  return {compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,insertionConfirmed,canDefer,examGate,planOrder};
+  return {presetFields,presetRules,compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,insertionConfirmed,canDefer,examGate,planOrder};
 }

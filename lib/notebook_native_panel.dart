@@ -102,10 +102,10 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
   ]);
 
   Widget optionsPanel() {
-    final fields=maps(data['fields']);
+    final fields=maps(data['fields']).where((f)=>f['key']!='year'&&f['key']!='section').toList();
     return panel([
-      heading('القيم الإجبارية والإعدادات المسبقة'),
-      const Text('تُقرأ الخيارات من النموذج الرسمي. تثبيت القيمة يطبقها على الدفعة، وإلا تُستخدم بيانات الطالب أو يُطلب اختيار صريح.'),
+      heading('القيم المثبتة والإعدادات المسبقة'),
+      const Text('سنة التولد والشعبة من بيانات كل طالب في EMIS، والشعبة ض للمنتسبين؛ لا يمكن تثبيتهما للدفعة. بقية القيم تُقرأ من خيارات الموقع.'),
       action('تحميل خيارات النموذج',Icons.sync,ready&&!locked?()=>send('loadOptions'):null),
       for(final f in fields) ...[
         const SizedBox(height:8),

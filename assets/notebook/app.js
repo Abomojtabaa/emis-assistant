@@ -8,12 +8,12 @@ const norm=s=>digits(s).normalize('NFKC').replace(/[\u0640\u064b-\u065f\u0670\u2
 const stage=s=>norm(s);
 const section=s=>norm(s).replace(/^شعب[ةه]\s*/,'').replace(/^\s*[(:-]\s*|\s*[)]\s*$/g,'').replace(/ه‍/g,'ه').trim();
 const isAffiliated=r=>affiliated.has(key(r));
-const notebookSection=r=>isAffiliated(r)?'ض':(config.section?.fixed?config.section.label:r[8]);
+const notebookSection=r=>isAffiliated(r)?'ض':r[8];
 const cmp=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
 const engine=createNotebookEngine(norm);
 const full=r=>r.slice(0,4).join(' '), mother=r=>r.slice(4,6).join(' '), key=r=>[norm(full(r)),norm(mother(r)),r[6],stage(r[7])].join('|');
 const partsOf=r=>r.slice(0,4).map(str);
-const orderRecord=r=>({name:full(r),parts:partsOf(r),mother:mother(r),year:config.year?.fixed?config.year.label:r[6],section:notebookSection(r)});
+const orderRecord=r=>({name:full(r),parts:partsOf(r),mother:mother(r),year:r[6],section:notebookSection(r)});
 function compareStudent(a,b){const x=partsOf(a),y=partsOf(b);return engine.validParts(x)&&engine.validParts(y)?engine.compareParts(x,y):engine.compare(full(a),full(b));}
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let confirming=false,cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
@@ -33,7 +33,7 @@ let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=
 const sid=r=>str(r[13]);
 const validId=id=>/^\d{1,24}$/.test(id);
 const resolved=i=>audit.get(i)==='existing'||audit.get(i)==='saved';
-const ruleSnapshot=()=>Object.fromEntries(Object.entries(config).map(([k,v])=>[k,{label:str(v.label),fixed:v.fixed===true}]));
+const ruleSnapshot=()=>engine.presetRules(config);
 function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnapshot(),plan:batch?[...batch.ids.map(i=>sid(students[i])),...missingIds]:[],aff:students.filter(isAffiliated).map(sid),uncertain:[...new Set([...students.filter(r=>uncertain.has(key(r))).map(sid),...orphanUncertain])],inFlight});}
 window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
@@ -121,7 +121,7 @@ function optFor(el,label,isSection=false){let n=isSection?section(label):norm(la
 async function choose(k,label){abort();let el=await waitFor(()=>{let e=selectFor(k);return enabled(e)&&e;});let o=optFor(el,label,k==='section');if(el.value!==o.value){setNative(el,o.value);}let stable=0;await waitFor(()=>{abort();let e=selectFor(k);if(!enabled(e)||e.value!==optFor(e,label,k==='section').value){stable=0;return false;}if(!stable)stable=Date.now();return Date.now()-stable>=480;},7000);}
 async function fill(i,val){abort();let el=await waitFor(()=>{let e=textFor(i);return enabled(e)&&e;});if(el.value!==val){setNative(el,val);}let stable=0;await waitFor(()=>{abort();if(textFor(i).value!==val){stable=0;return false;}if(!stable)stable=Date.now();return Date.now()-stable>=240;},7000);}
 const labels={sex:'الجنس',branch:'الفرع',year:'سنة التولد',nation:'الجنسية',eligible:'أهلية الاشتراك',religion:'الديانة',lang:'اللغة',vision:'البصر',fail:'الرسوب',section:'الشعبة'};
-const fields=Object.keys(labels);
+const fields=engine.presetFields;
 function liveOptions(k){
   try{
     const e=selectFor(k);
@@ -178,10 +178,13 @@ function pickValue(r,k,options,suggestion){
   });
 }
 async function resolveField(r,k){
-  abort();const options=liveOptions(k), rule=config[k]||{};
+  abort();const options=liveOptions(k), rule=fields.includes(k)?config[k]||{}:{};
   if(!options.length)throw Error('لا توجد خيارات حية لحقل '+labels[k]);
-  if(k==='section'&&isAffiliated(r)){
-    const value=findLabel(options,'ض',k);if(!value)throw Error('شعبة الانتساب غير متاحة');return value;
+  if(k==='year'||k==='section'){
+    const source=k==='year'?r[6]:notebookSection(r);
+    const value=findLabel(options,source,k);
+    if(!value)throw Error('القيمة الخاصة بالطالب غير متاحة لحقل '+labels[k]+' ('+str(source)+') — '+full(r)+'؛ راجع بيانات EMIS وخيارات الموقع. لم يتم الحفظ.');
+    return value;
   }
   if(rule.fixed){
     const value=findLabel(options,rule.label,k);
@@ -274,7 +277,7 @@ function annotateOrder(rows,scope,confirmed=null){
   for(const r of students){
     const s=scopeCache.get(key(r));
     if(!s||JSON.stringify([s.sex,s.branch])!==scope||!engine.validParts(partsOf(r)))continue;
-    const id=JSON.stringify([norm(full(r)),norm(mother(r)),digits(config.year?.fixed?config.year.label:r[6])]);
+    const id=JSON.stringify([norm(full(r)),norm(mother(r)),digits(r[6])]);
     if(!candidates.has(id))candidates.set(id,[]);candidates.get(id).push(r);
   }
   return rows.map(row=>{
@@ -301,7 +304,7 @@ async function openList(r,allowCache=false){
 }
 function classify(i,rows,byName=engine.index(rows)){
   const r=students[i],k=key(r),same=byName.get(norm(full(r)))||[];
-  const exact=matches(r,same,config.year?.fixed?config.year.label:r[6]);
+  const exact=matches(r,same,r[6]);
   let type='new',message='غير مسجل — جاهز';
   if(exact.length===1&&same.length===1){
     if(section(exact[0].section)!==section(notebookSection(r))){type='difference';message='اختلاف الشعبة — يحتاج مراجعة قبل المتابعة';}
@@ -385,7 +388,7 @@ async function run(){
   if(!batch){let ids=[...selected].sort((a,b)=>a-b),aff=ids.filter(i=>isAffiliated(students[i])).length;
     for(const k of fields)if(config[k]?.fixed&&!config[k].label){log('اختر قيمة للحقل المثبت: '+labels[k]);return;}
     const fixed=fields.filter(k=>config[k]?.fixed).map(k=>labels[k]+': '+config[k].label).join('، ')||'لا توجد قيم مثبتة';
-    if(!await ask(`سيُفحص جميع طلاب الصف ثم تُضاف السجلات غير الموجودة من بين ${ids.length} طالباً (${students[ids[0]][7]}). منتسب: ${aff}، غير منتسب: ${ids.length-aff}. القيم المثبتة: ${fixed}. تأكد من أن حساب الدفتر والمدرسة والفرع صحيحون. الموقع يرتب الأسماء تلقائياً. السجلات الناقصة التي لم تُحفظ ستؤجل ويمكن استكمالها لاحقاً. هل تريد المتابعة؟`))return;
+    if(!await ask(`سيُفحص جميع طلاب الصف ثم تُضاف السجلات غير الموجودة من بين ${ids.length} طالباً (${students[ids[0]][7]}). منتسب: ${aff}، غير منتسب: ${ids.length-aff}. القيم المثبتة: ${fixed}. سنة التولد والشعبة من بيانات كل طالب في EMIS (شعبة ض للمنتسب). تأكد من أن حساب الدفتر والمدرسة والفرع صحيحون. الموقع يرتب الأسماء تلقائياً. السجلات الناقصة التي لم تُحفظ ستؤجل ويمكن استكمالها لاحقاً. هل تريد المتابعة؟`))return;
     batch={ids};
   }else if(!await ask('استئناف الدفعة في الحساب والمدرسة نفسيهما؟ سيُعاد فحص المسجلين قبل أي حفظ.'))return;
   }finally{confirming=false;}
@@ -446,7 +449,7 @@ window.emisNotebookImport = (rows,scope,saved) => {
   scopeCache.clear();
   students=rows.sort((a,b)=>compareStudent(a,b)||cmp.compare(mother(a),mother(b))||cmp.compare(sid(a),sid(b)));
   if(previous?.v===1&&previous.scope===scope){
-    for(const k of fields){const rule=previous.config?.[k];if(rule&&typeof rule.label==='string'&&rule.label.length<=160)config[k]={label:rule.label,fixed:rule.fixed===true};}
+    Object.assign(config,engine.presetRules(previous.config));
     const byId=new Map(students.map((r,i)=>[sid(r),i]));
     for(const id of Array.isArray(previous.aff)?previous.aff:[])if(byId.has(id))affiliated.add(key(students[byId.get(id)]));
     for(const id of [...new Set([...(Array.isArray(previous.uncertain)?previous.uncertain:[]),previous.inFlight])].filter(validId)){if(byId.has(id))uncertain.add(key(students[byId.get(id)]));else orphanUncertain.push(id);}

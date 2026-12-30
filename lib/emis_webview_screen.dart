@@ -1641,7 +1641,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final config = data['config'];
     if (config is! Map) return;
     final rules = <String, dynamic>{};
-    for (final key in ['sex','branch','year','nation','eligible','religion','lang','vision','fail','section']) {
+    for (final key in ['sex','branch','nation','eligible','religion','lang','vision','fail']) {
       final rule = config[key]; if (rule == null) continue;
       if (rule is! Map || rule['label'] is! String || (rule['label'] as String).length > 160 || rule['fixed'] is! bool) return;
       rules[key] = {'label': rule['label'], 'fixed': rule['fixed']};
