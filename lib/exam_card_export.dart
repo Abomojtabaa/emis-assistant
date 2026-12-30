@@ -66,6 +66,7 @@ Future<Uint8List> examCardsPdf({
   required String principal,
   required String year,
   required Map<String, int> numbers,
+  Future<void> Function(int index)? beforePage,
 }) async {
   if (students.isEmpty || subjects.isEmpty || subjects.length > 20) {
     throw ArgumentError('بيانات البطاقة غير مكتملة');
@@ -84,7 +85,9 @@ Future<Uint8List> examCardsPdf({
     'معدل\nالنصف الأول',
   ];
   final step = 556 / subjects.length;
-  for (final student in students) {
+  for (var index = 0; index < students.length; index++) {
+    if (beforePage != null) await beforePage(index);
+    final student = students[index];
     final number = numbers[student.id];
     doc.addPage(
       pw.Page(

@@ -215,9 +215,14 @@
       "required_modules": ["lib/emis_file_storage.dart", "lib/oral_exam_models.dart"],
       "required_calls": ["EmisFileStorage.arabicPdfFontBytes"]
     },
+    "lib/exam_card_screen.dart": {
+      "engines": ["ui", "dropdown", "network", "data", "batch", "documents"],
+      "tests": ["test/exam_card_screen_test.dart", "test/exam_card_test.dart", "test/emis_student_scan_test.dart"],
+      "required_modules": ["lib/emis_page_design.dart", "lib/emis_student_scan.dart", "lib/emis_batch_control.dart", "lib/exam_card_export.dart"],
+      "required_calls": ["StudentScanScope.fromCatalogs", "EmisBatchControl", "EmisStudentScan", "EmisFileStorage.saveBytes"]
+    },
     "lib/oral_exam_screen.dart": {
       "engines": [
-        "dropdown",
         "network",
         "data",
         "oral",
@@ -225,13 +230,10 @@
       ],
       "tests": [
         "test/emis_roster_requests_test.dart",
-        "test/exam_card_test.dart",
-        "test/exam_card_screen_test.dart",
         "test/oral_exam_test.dart"
       ],
       "required_modules": [
         "lib/emis_roster_requests.dart",
-        "lib/exam_card_export.dart",
         "lib/oral_exam_export.dart"
       ],
       "required_calls": [
@@ -1274,6 +1276,7 @@
     "lib/national_id_nfc_test_screen.dart": "engine_bound_feature",
     "lib/official_letters_screen.dart": "engine_bound_feature",
     "lib/optional_subjects_screen.dart": "engine_bound_feature",
+    "lib/exam_card_screen.dart": "engine_bound_feature",
     "lib/exam_card_export.dart": "engine_bound_feature",
     "lib/oral_exam_export.dart": "engine_bound_feature",
     "lib/oral_exam_models.dart": "engine_or_support_service",

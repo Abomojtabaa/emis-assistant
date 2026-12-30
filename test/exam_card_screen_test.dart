@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iraq_emis/oral_exam_screen.dart';
+import 'package:iraq_emis/exam_card_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -34,9 +34,8 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       const page = MaterialApp(
-        home: OralExamScreen(
+        home: ExamCardScreen(
           guest: true,
-          examCards: true,
           token: '',
           schoolId: 'demo',
           schoolName: 'مدرسة تجريبية',

@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import '../lib/emis_student_scan.dart';
 import '../lib/emis_options.dart';
+import '../lib/emis_batch_control.dart';
 
 // Mock the real UTF-8 JSON response, including Arabic labels.
 http.Response _jsonResponse(String body, int statusCode) =>
@@ -11,6 +12,49 @@ http.Response _jsonResponse(String body, int statusCode) =>
       headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  test('exam cards reuse a roster, pause before details and restrict selected IDs', () async {
+    final fetched = <String>[];
+    var pages = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/getstudents')) {
+        pages++;
+        return _jsonResponse(jsonEncode(pages == 1 ? [
+          {'id': 1, 'stageId': 20, 'classRoomId': 3},
+          {'id': 2, 'stageId': 20, 'classRoomId': 3},
+          {'id': 3, 'stageId': 20, 'classRoomId': 4},
+        ] : []), 200);
+      }
+      final id = request.url.pathSegments.last;
+      fetched.add(id);
+      return _jsonResponse(jsonEncode({'id': id, 'stageId': 20, 'classRoomId': 3}), 200);
+    });
+    addTearDown(client.close);
+    final scan = EmisStudentScan(schoolId: '12', token: 'test', client: client);
+    final roster = await scan.rosterForScan(cancelled: () => false);
+    expect(roster.length, 3);
+    final revision = scan.revision;
+    final control = EmisBatchControl()..pause();
+    StudentScanReport? report;
+    final pending = scan.scan(
+      scope: const StudentScanScope(stageId: '20', roomId: '3'),
+      studentIds: {'2', '3'}, reuseRoster: true, control: control,
+      onReport: (value) => report = value,
+      onProgress: (_, __) {}, cancelled: () => false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(fetched, isEmpty);
+    control.resume();
+    expect((await pending).single['id'], '2');
+    expect(fetched, ['2']);
+    expect(pages, 2);
+    expect(report?.loaded, 1);
+    expect(report?.failed, 0);
+    expect(scan.isCurrentRoster(revision), isTrue);
+    scan.clearRosterCache();
+    expect(scan.isCurrentRoster(revision), isFalse);
+  });
+
+
   test('academic placement writes once, preserves fields and confirms new room', () async {
     var record = <String,dynamic>{'id':1,'schoolId':12,'stageId':3,'classRoomId':4,
       'address':{'closestLocation':'fixture'}};

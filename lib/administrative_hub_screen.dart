@@ -1,3 +1,4 @@
+import 'exam_card_screen.dart';
 import 'emis_page_design.dart';
 import 'oral_exam_screen.dart';
 import 'timetable_screen.dart';
@@ -276,9 +277,9 @@ class AdministrativeHubScreen extends StatelessWidget {
               subtitle: 'ترتيب المواد والطلاب ومعاينة بطاقات A4 وحفظ ملف PDF لكل شعبة.',
               icon: Icons.assignment_outlined,
               accent: const Color(0xFF086864),
-              onTap: () => open(OralExamScreen(
+              onTap: () => open(ExamCardScreen(
                 token: token, schoolId: schoolId, schoolName: schoolName,
-                allStudents: allStudents, examCards: true,
+                allStudents: allStudents,
               )),
             ),
             toolCard(

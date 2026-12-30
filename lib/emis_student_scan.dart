@@ -5,6 +5,7 @@ import 'emis_options.dart';
 import 'emis_api_client.dart';
 import 'emis_data_engine.dart';
 import 'emis_batch_control.dart';
+import 'emis_roster_requests.dart';
 
 String studentAuditPhoneReason(Object? value) {
   const arabic = '٠١٢٣٤٥٦٧٨٩', eastern = '۰۱۲۳۴۵۶۷۸۹';
@@ -311,6 +312,34 @@ class EmisStudentScan {
   final http.Client? client;
   final EmisApiClient _transport = EmisApiClient.shared;
   late final EmisDataEngine _data = client == null ? _transport.data : EmisDataEngine();
+  int get revision => _data.revision;
+  bool isCurrentRoster(int? generation) => generation == revision &&
+      _data.pendingWrites == 0 &&
+      (client != null || identical(_transport, EmisApiClient.shared));
+
+  /// Share only complete school summaries with the subsequent scoped scan.
+  Future<List<Map<String, dynamic>>> rosterForScan({
+    required bool Function() cancelled, bool fresh = false,
+  }) async {
+    if (client != null) {
+      return (await _loadRoster(cancelled: cancelled, reuseRoster: !fresh)).values.toList();
+    }
+    final generation = revision;
+    final cached = fresh ? null : _data.studentSnapshot(schoolId, headers);
+    if (cancelled()) throw StateError('تم إلغاء الفحص');
+    if (cached != null) return cached.values.toList();
+    final rows = await EmisRosterRequests.readAll(
+      schoolId: schoolId, headers: headers, cancelled: cancelled, fresh: fresh,
+    );
+    if (cancelled() || generation != revision || !identical(_transport, EmisApiClient.shared)) {
+      throw StateError('تغيّرت بيانات المدرسة. أعد الفحص.');
+    }
+    _data.storeStudentSnapshot(schoolId, headers, {
+      for (final row in rows) row['id'].toString(): row,
+    }, generation);
+    return rows;
+  }
+
   void clearRosterCache() => _data.invalidate();
   EmisStudentScan({required this.schoolId, required String token, this.client})
       : headers = {
@@ -526,6 +555,7 @@ class EmisStudentScan {
   Future<List<Map<String, dynamic>>> scan({
     StudentScanScope scope = const StudentScanScope(),
     bool reuseRoster = false,
+    Set<String>? studentIds,
     required void Function(int completed, int total) onProgress,
     required bool Function() cancelled,
     EmisBatchControl? control,
@@ -550,7 +580,9 @@ class EmisStudentScan {
       rethrow;
     }
     ensureCurrent();
-    final ids = summaries.keys.where((id) => scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
+    final ids = summaries.keys.where((id) =>
+        (studentIds == null || studentIds.contains(id)) &&
+        scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
       final ai = int.tryParse(a), bi = int.tryParse(b);
       if (ai != null && bi != null) return ai.compareTo(bi);
       return a.compareTo(b);

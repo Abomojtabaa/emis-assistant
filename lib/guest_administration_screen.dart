@@ -1,3 +1,4 @@
+import 'exam_card_screen.dart';
 import 'emis_page_design.dart';
 import 'oral_exam_screen.dart';
 import 'dart:convert';
@@ -634,9 +635,9 @@ class _GuestAdministrationScreenState extends State<GuestAdministrationScreen>
         icon: const Icon(Icons.assignment_outlined),
         label: const Text('البطاقات الامتحانية'),
         onPressed: () => Navigator.push(context, MaterialPageRoute(
-          builder: (_) => OralExamScreen(
+          builder: (_) => ExamCardScreen(
             token: '', schoolId: 'guest', schoolName: 'مدرسة الرافدين التجريبية',
-            allStudents: widget.students, guest: true, examCards: true,
+            allStudents: widget.students, guest: true,
           ),
         )),
       ),
