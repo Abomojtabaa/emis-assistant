@@ -9,6 +9,34 @@ function createNotebookEngine(normalize) {
     return rule&&typeof rule.label==='string'&&rule.label.length<=160
       ? [[k,{label:rule.label.trim(),fixed:rule.fixed===true}]] : [];
   }));
+  // Do not route a source grade into a different official branch.
+  const branchFamily=value=>{
+    const n=normalize(value);
+    if(/صناع/.test(n))return 'industrial';
+    if(/زراع/.test(n))return 'agricultural';
+    if(/تجار/.test(n))return 'commercial';
+    if(/فنون/.test(n))return 'arts';
+    if(/حاسوب/.test(n))return 'computing';
+    if(/سياح|فندق/.test(n))return 'hospitality';
+    if(/مهني|تطبيق/.test(n)&&!/علمي/.test(n))return 'vocational';
+    if(/ابتدائ/.test(n))return 'primary';
+    if(/متوسط/.test(n))return 'middle';
+    if(/علمي/.test(n))return 'science';
+    if(/ادبي|أدبي/.test(n))return 'literary';
+    return '';
+  };
+  const branchCompatible=(grade,branch)=>{
+    const f=branchFamily(grade);
+    return !!f&&f===branchFamily(branch);
+  };
+  const genderFamily=value=>{
+    const n=normalize(value);
+    if(/^(ذكر|ذكور|بنين|طالب)$/.test(n))return 'male';
+    if(/^(انثي|انثى|أنثى|اناث|إناث|بنات|طالبة|انثي)$/.test(n))return 'female';
+    return '';
+  };
+  const scopedRows=(rows,grade)=>Array.isArray(rows)&&rows.length>0&&!!normalize(grade)&&rows.every(r=>Array.isArray(r)&&normalize(r[7])===normalize(grade));
+  const optionScope=(scope,sex,branch)=>JSON.stringify([String(scope),normalize(sex),normalize(branch)]);
   // A space inside an original name field is not a field separator.
   // Never reconstruct the four official fields by splitting the display name.
   const validParts=p=>Array.isArray(p)&&p.length===4&&p.every(x=>typeof x==='string'&&normalize(x).length>0);
@@ -123,5 +151,5 @@ function createNotebookEngine(normalize) {
     return {current:rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',from:i+1})),proposed,inversions,review,complete,unknown,examGate:examGate(rows),
       missing:items.filter(x=>x.kind==='missing').length,moved:complete?proposed.filter(x=>x.from!==null&&x.from!==x.to).length:null};
   };
-  return {presetFields,presetRules,compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,insertionConfirmed,canDefer,examGate,planOrder};
+  return {presetFields,presetRules,branchFamily,branchCompatible,genderFamily,scopedRows,optionScope,compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,insertionConfirmed,canDefer,examGate,planOrder};
 }

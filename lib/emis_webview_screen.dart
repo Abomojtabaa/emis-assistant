@@ -792,6 +792,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     setState(() {
       _error = null;
       _loadingPage = true;
+      _settingsOpen=false;
       _nativeReadSerial++;
       _nativeRaw = '';
       _nativeData = const {};
@@ -936,6 +937,9 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   bool _toolsOpen = false;
   bool _showOfficial = true;
   bool _schoolConfirmed = false;
+  bool _settingsOpen = false;
+  bool get _notebookActive => _nativeData['busy']==true || _nativeData['confirming']==true;
+  bool get _notebookBatch => _nativeData['batch']==true;
   bool _nativeSending = false;
   int _nativeReadSerial = 0;
   int? _nativePromptId;
@@ -952,10 +956,12 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   }.contains(_path);
 
   Future<void> _refreshStages() async {
-    if (_loadingStages) return;
+    if (_loadingStages || _notebookActive || _notebookBatch) return;
     setState(() {
       _loadingStages = true;
       _selected = null;
+      _settingsOpen = false;
+      _nativeData=const {}; _nativeRaw=''; _nativeReadSerial++;
       _catalogFailed = false;
     });
     try {
@@ -1318,7 +1324,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
     if (raw.length > 3000000) { _message('قائمة كبيرة؛ استخدم الموقع الرسمي.'); return; }
     final decoded = jsonDecode(raw);
-    if (decoded is! Map || decoded['scope'] != _loadedStageId) return;
+    if (decoded is! Map || decoded['scope'] != _loadedStageId || _selected != _loadedStageId) return;
     if (raw != _nativeRaw) setState(() {
       _nativeRaw = raw;
       _nativeData = Map<String,dynamic>.from(decoded);
@@ -1360,7 +1366,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
           ],
         )));
       if (!mounted || generation != _generation || !_signedInPage) return;
-      final result=await _evaluate("(window.emisNotebookCommand?.("+jsonEncode({'action':'answer','id':id,'value':answer})+") ?? 'missing')")
+      final result=await _evaluate("(window.emisNotebookCommand?.("+jsonEncode({'action':'answer','id':id,'value':answer,'scope':_loadedStageId})+") ?? 'missing')")
           .timeout(const Duration(seconds:5));
       if(mounted&&generation==_generation&&result!='ok') _message('لم يعد هذا التأكيد صالحاً؛ أعد الفحص.');
     } catch (_) {
@@ -1376,14 +1382,14 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if (cmd['action'] == 'start' && !_schoolConfirmed) {
       _message('تحقق من المدرسة في الموقع الرسمي واعتمدها قبل بدء الحفظ.'); return;
     }
-    if (_selected != _loadedStageId && cmd['action'] != 'stop') {
+    if (_loadedStageId == null || _selected != _loadedStageId) {
       _message('اجلب الصف المختار قبل تنفيذ العملية.'); return;
     }
     setState(()=>_nativeSending=true);
     final generation = _generation;
     try {
       if (!NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) return;
-      final result = await _evaluate("window.emisNotebookCommand?.("+jsonEncode(cmd)+") ?? 'missing'")
+      final result = await _evaluate("window.emisNotebookCommand?.("+jsonEncode({...cmd,'scope':_loadedStageId})+") ?? 'missing'")
           .timeout(const Duration(seconds:5));
       if (!mounted || generation != _generation) return;
       if (result != 'ok') _message('العملية غير متاحة حالياً؛ تحقق من الصف والدفعة والخيارات.');
@@ -1404,7 +1410,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if (!mounted) return;
     if(result=='busy') { _message('أوقف العملية أو أكمل التأكيد أولاً.'); return; }
     if(result!='ok'&&result!='missing') { _message('تعذر تغيير العرض.'); return; }
-    setState(() { _showOfficial=target; if(target) _schoolConfirmed=false;
+    setState(() { _showOfficial=target; _settingsOpen=false; if(target) _schoolConfirmed=false;
       _toolsOpen=false; _nativeRaw=''; _nativeData=const {}; });
     if(!target) await _readNativeSnapshot(_generation);
   }
@@ -1434,103 +1440,35 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     await _open(NotebookPage.staff);
   }
 
-  Future<void> _showOrderPlan() async {
-    if (!_signedInPage || _selected != _loadedStageId) return;
-    if(await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'")=='busy')return;
-    final raw=await _evaluate("window.emisNotebookOrderPreview?.() ?? ''");
-    if(raw.isEmpty){_message('افحص الصف أولاً.');return;}
-    final data=jsonDecode(raw);
-    if(data is! Map || data['checked']!=true || data['groups'] is! List || !mounted){
-      _message('أكمل فحص المطابقة أولاً.');return;
-    }
-    final action=await showDialog<String>(context:context,builder:(context)=>NotebookOrderPreview(data:Map<String,dynamic>.from(data)));
-    if(!mounted)return;
-    if(action=='official'&&!_showOfficial) await _toggleOfficial();
-    if(action=='export') await _saveOrderPlan(raw);
-  }
-
-  Future<void> _saveOrderPlan(String reviewed) async {
-    final generation = _generation;
-    if (!_signedInPage || _selected != _loadedStageId) return;
-    if (await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'") != 'ok') return;
-    final raw = await _evaluate("window.emisNotebookOrderPreview?.() ?? ''");
-    if (raw != reviewed || generation != _generation || !mounted) {
-      _message('تغيرت نتيجة الفحص؛ افتح المعاينة مجدداً.'); return;
-    }
-    final data = jsonDecode(raw);
-    if (data is! Map || data['checked'] != true || data['scope'] != _loadedStageId || data['groups'] is! List) return;
-    final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: const Text('حفظ خطة التسلسل'),
-      content: const Text('يتضمن الملف أسماء الطلاب والمواليد وأسماء الأمهات والأرقام الامتحانية المقروءة. احفظه في مكان آمن. هذه لقطة من القائمة المعروضة وليست نسخة احتياطية كاملة لقاعدة البيانات ولا تنفذ أي تعديل.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حفظ Excel')),
-      ],
-    ));
-    if (confirm != true || !mounted || generation != _generation || _selected != _loadedStageId) return;
-    if (await _evaluate("window.emisNotebookOrderPreview?.() ?? ''") != raw) {
-      _message('تغيرت نتيجة الفحص؛ أعد المعاينة.'); return;
-    }
-    String cell(dynamic value) => value?.toString() ?? '';
-    final tables = <TimetableTable>[];
-    for (final item in data['groups'] as List) {
-      if (item is! Map || item['current'] is! List || item['proposed'] is! List) return;
-      final label = cell(item['scope']);
-      final gate = item['examGate'];
-      final zero = gate is Map && gate['allZero'] == true;
-      final current = <List<String>>[];
-      final proposed = <List<String>>[];
-      for (final row in item['current'] as List) {
-        if (row is! Map) return;
-        current.add([cell(row['from']), cell(row['name']), cell(row['mother']), cell(row['year']), cell(row['section']), cell(row['exam']).isEmpty ? 'غير مؤكد' : cell(row['exam'])]);
-      }
-      for (final row in item['proposed'] as List) {
-        if (row is! Map) return;
-        proposed.add([cell(row['to']), cell(row['name']), cell(row['mother']), cell(row['year']), cell(row['section']), row['from'] == null ? 'مفقود' : cell(row['from'])]);
-      }
-      tables.add(TimetableTable('القائمة الحالية — '+label, ['الموضع','اسم الطالب','اسم الأم','التولد','الشعبة','الامتحاني'], current));
-      if (proposed.isNotEmpty) tables.add(TimetableTable('ترتيب مقترح — '+label, ['الموضع المقترح','اسم الطالب','اسم الأم','التولد','الشعبة','الموضع الحالي'], proposed));
-      final notes = <List<String>>[
-        ['تاريخ الفحص', cell(data['auditedAt'])],
-        ['الأرقام الامتحانية', zero ? 'جميعها صفر — للتدقيق فقط' : 'توجد أرقام مخصصة أو غير مؤكدة — للتدقيق فقط'],
-        ['نطاق اللقطة', 'الحقول المعروضة فقط؛ لا تشمل كامل قاعدة البيانات'],
-        ['حالة التنفيذ', 'معاينة فقط — لم يرسل أي تعديل'],
-        ['سجلات ناقصة', cell(data['incomplete'])],
-        if (gate is Map) ['صفر / مخصصة / غير مؤكدة', cell(gate['zero'])+' / '+cell(gate['assigned'])+' / '+cell(gate['unknown'])],
-      ];
-      if (item['review'] is List) {
-        for (final row in item['review'] as List) {
-          if (row is Map) notes.add([cell(row['name']), cell(row['reason'])]);
-        }
-      }
-      tables.add(TimetableTable('ضوابط وملاحظات — '+label, ['البند','الملاحظة'], notes));
-    }
-    if (tables.isEmpty || !mounted || generation != _generation) return;
-    final stamp = DateTime.now().toIso8601String().split('.').first.replaceAll(':','-');
-    final report = TimetableExport(school:widget.schoolName,year:'',logo:false);
-    final bytes = await report.excel(tables);
-    if (!mounted || generation != _generation) return;
-    final file = await EmisFileStorage.saveBytes(dialogTitle:'حفظ لقطة التسلسل',fileName:'notebook_order_'+stamp+'.xlsx',bytes:bytes);
-    if (file != null) _message('تم حفظ لقطة القائمة وخطة التسلسل؛ لم تتغير سجلات الموقع.');
-  }
-
   Widget _nativePanel() => NotebookNativePanel(
     school:widget.schoolName,data:_nativeData,schoolConfirmed:_schoolConfirmed,
     stages:[for(final item in _stages) MapEntry(geoOptionId(item),geoOptionLabel(item))],
     selectedStage:_selected,showAll:_showAllStages,
     loading:_working||_loadingStages||_loadingPage,sending:_nativeSending,
     catalogFailed:_catalogFailed,loadMessage:_progress,
-    onStage:(v)=>setState(()=>_selected=v),
-    onShowAll:(v)=>setState((){_showAllStages=v;_selected=null;
+    onStage:_selectNotebookStage,
+    onShowAll:(v)=>setState((){_showAllStages=v;_selected=null;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;
       _stages=v?_allStages:NotebookScreen.supportedStages(_allStages,schoolName:widget.schoolName);}),
     onRefreshStages:()=>unawaited(_refreshStages()),
     onLoad:()=>unawaited(_run(_loadGrade)),
     onCommand:(cmd)=>unawaited(_nativeCommand(cmd)),
-    onPlan:()=>unawaited(_run(_showOrderPlan)),
+    settingsOpen:_settingsOpen,
+    onCloseSettings:()=>unawaited(_closeNotebookSettings()),
     onExport:(pdf)=>unawaited(_run(()=>_exportNotebookReport(pdf))),
     onOfficial:()=>unawaited(_run(_toggleOfficial)),
     onStaff:()=>unawaited(_run(_openOfficialStaff)),
   );
+
+  void _selectNotebookStage(String? value) {
+    if(_working||_nativeSending||_notebookActive||_notebookBatch||value==_selected)return;
+    setState((){_selected=value;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
+  }
+
+  Future<void> _closeNotebookSettings() async {
+    if(_notebookActive||_nativeSending)return;
+    setState(()=>_settingsOpen=false);
+    if(_selected==_loadedStageId&&_nativeData['checked']!=true)await _nativeCommand({'action':'scan','autoSelect':true});
+  }
 
   Future<void> _loadGrade() async {
     final id = _selected;
@@ -1602,15 +1540,18 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
         'a[href*="/logout" i], form[action*="/logout" i], button[formaction*="/logout" i]')) return 'wrong';
       $engine
       $app
-      const result=window.emisNotebookImport(${jsonEncode(rows)}, ${jsonEncode(id)}, JSON.parse(${jsonEncode(saved ?? 'null')}));
+      const result=window.emisNotebookImport(${jsonEncode(rows)}, ${jsonEncode(id)}, JSON.parse(${jsonEncode(saved ?? 'null')}), ${jsonEncode(stageLabel)});
       if(result==='ok') window.emisNotebookSetNativeMode(${!_showOfficial});
       return result;
     })()''');
     if (result == 'ok' && mounted) {
       _loadedStageId = id; _lastCheckpoint = '';
-      setState(() { _toolsOpen = true; _reportReady = true; });
+      setState(() { _toolsOpen = false; _reportReady = true; _settingsOpen=false; });
       await _persistNotebookCheckpoint(_generation);
-      if (!_showOfficial) await _readNativeSnapshot(_generation);
+      if (!_showOfficial) {
+        await _readNativeSnapshot(_generation);
+        await _nativeCommand({'action':'scan','autoSelect':true});
+      }
     }
     if (result != 'ok') {
       if (result == 'invalid') { _message('تعذر إثبات معرّفات سجلات الصف؛ لم يُسمح بالحفظ.'); return; }
@@ -1666,7 +1607,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final raw = await _evaluate("window.emisNotebookReport?.() ?? ''");
     if (raw.isEmpty) { _message('اجلب الصف وافحصه أولاً.'); return; }
     final data = jsonDecode(raw);
-    if (data is! Map || data['checked'] != true) { _message('أكمل فحص المطابقة أولاً.'); return; }
+    if (data is! Map || data['checked'] != true || data['scope'] != _loadedStageId) { _message('أكمل فحص المطابقة للصف المختار أولاً.'); return; }
     if (!mounted) return;
     final year = TextEditingController();
     final principal = TextEditingController();
@@ -1720,14 +1661,12 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final showPicker = _signedInPage;
     final native = _ready && _signedInPage && !_showOfficial && _error == null;
     // Avoid the ambient gradients and nested Stack around the platform view.
     // This is the same plain Scaffold used by the EMIS login screen.
     return Scaffold(
       appBar: EmisPageAppBar(
-        title: const Text('الدفتر الإلكتروني'),
+        title: const FittedBox(fit:BoxFit.scaleDown,alignment:AlignmentDirectional.centerStart,child:Text('الدفتر الإلكتروني',maxLines:1)),
         icon: Icons.menu_book_rounded,
         actions: [
           if (!_authenticated) IconButton(
@@ -1741,96 +1680,28 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
               onPressed: _working || _starting ? null : () => _run(_changeRendering),
               icon: const Icon(Icons.layers_outlined),
             ),
-          if (_signedInPage)
-            IconButton(
-              tooltip: native ? 'إظهار الموقع الرسمي' : 'واجهة الدفتر داخل التطبيق',
-              onPressed: _working || _loadingPage || _nativeSending ? null : () => _run(_toggleOfficial),
-              icon: Icon(native ? Icons.visibility_outlined : Icons.dashboard_outlined),
-            ),
-          if (_signedInPage && _showOfficial)
-            IconButton(
-              tooltip: 'تأكيد حساب المدرسة والعودة للأدوات',
-              onPressed: _working || _loadingPage ? null : () => _run(_confirmNotebookSchool),
-              icon: const Icon(Icons.verified_user_outlined),
-            ),
+          if (native)
+            IconButton(tooltip:'إعدادات الصف',onPressed:_working||_loadingPage||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId?null:()=>setState(()=>_settingsOpen=true),icon:const Icon(Icons.settings_outlined)),
           if (_ready)
-            IconButton(
-              tooltip: 'إعادة تحميل الدفتر',
-              onPressed: _working ? null : () => _run(_retryPage),
-              icon: const Icon(Icons.refresh_rounded),
+            PopupMenuButton<String>(
+              tooltip:'خيارات الدفتر',
+              enabled:!_working&&!_loadingPage&&!_nativeSending&&!_notebookActive,
+              onSelected:(value){
+                if(value=='official')unawaited(_run(_toggleOfficial));
+                if(value=='confirm')unawaited(_run(_confirmNotebookSchool));
+                if(value=='staff')unawaited(_run(_openOfficialStaff));
+                if(value=='refresh')unawaited(_run(_retryPage));
+              },
+              itemBuilder:(context)=>[
+                if(_signedInPage)PopupMenuItem(value:'official',child:Text(native?'الموقع الرسمي':'واجهة التطبيق')),
+                if(_signedInPage&&_showOfficial)const PopupMenuItem(value:'confirm',child:Text('تأكيد حساب المدرسة والعودة')),
+                if(_signedInPage&&!_notebookBatch)const PopupMenuItem(value:'staff',child:Text('الكادر — الموقع الرسمي')),
+                const PopupMenuItem(value:'refresh',child:Text('إعادة تحميل الدفتر')),
+              ],
             ),
         ],
       ),
       body: SafeArea(child: Column(children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          alignment: Alignment.topCenter,
-          child: !native && _toolsOpen && _signedInPage && !_loadingPage && _error == null
-          ? ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .38),
-            child: SingleChildScrollView(child: Container(
-              constraints: const BoxConstraints(maxWidth: 720),
-              margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              padding: const EdgeInsets.all(14),
-              decoration: EmisDesign.panelDecoration(dark),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  const Icon(Icons.school_outlined, color: EmisDesign.purple),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(widget.schoolName, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800))),
-                  if (showPicker) IconButton(
-                    tooltip: 'تحديث الصفوف',
-                    onPressed: _working || _loadingStages ? null : _refreshStages,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ]),
-                if (showPicker) ...[
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    key: ValueKey(_selected),
-                    initialValue: _selected,
-                    decoration: const InputDecoration(
-                      labelText: 'الصف الدراسي', border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(14))),
-                    ),
-                    hint: Text(_loadingStages ? 'جارٍ تحميل الصفوف…' :
-                        _catalogFailed ? 'تعذر التحميل، اضغط تحديث' :
-                        _stages.isEmpty ? 'لا توجد صفوف متوافقة' : 'اختر الصف الدراسي'),
-                    items: [for (final item in _stages)
-                      DropdownMenuItem(value: geoOptionId(item),
-                        child: Text(geoOptionLabel(item), overflow: TextOverflow.ellipsis))],
-                    onChanged: _working || _loadingStages ? null :
-                        (value) => setState(() => _selected = value),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(width: double.infinity, child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF7E22CE),
-                      minimumSize: const Size(0, 46)),
-                    onPressed: _selected == null || _working ? null : () => _run(_loadGrade),
-                    icon: const Icon(Icons.group_add_outlined),
-                    label: Text(_progress.isEmpty ? 'جلب طلاب الصف المختار' : _progress,
-                      style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
-                  )),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: const Text('إظهار الصفوف الأخرى في دليل المدرسة'),
-                    value: _showAllStages,
-                    onChanged: _working ? null : (value) => setState(() {
-                      _showAllStages = value ?? false;
-                      _selected = null;
-                      _stages = _showAllStages ? _allStages : NotebookScreen.supportedStages(_allStages, schoolName: widget.schoolName);
-                    }),
-                  ),
-                  const Text('اختر الصف المنتهي بحسب نوع المدرسة، ثم اختر الفرع الفعلي في الدفتر.',
-                    style: TextStyle(fontFamily: 'Cairo', fontSize: 11)),
-                ],
-              ]),
-            )),
-          ) : const SizedBox.shrink(),
-        ),
         if (_working || _loadingPage)
           LinearProgressIndicator(
             value: _working || _loadProgress <= 0 || _loadProgress >= 100

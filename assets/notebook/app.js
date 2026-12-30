@@ -29,6 +29,7 @@ function answerNative(id,value){
   if(value!==null&&(p.kind==='confirm'?value!==true:!p.options.includes(value)))return 'invalid';
   pendingPrompt=null;p.resolve(value);return 'ok';
 }
+let stageLabel='', loadedOptionsKey='', loadedOptions=Object.create(null), settingsMessage='';
 let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false, auditedAt='';
 const sid=r=>str(r[13]);
 const validId=id=>/^\d{1,24}$/.test(id);
@@ -95,13 +96,13 @@ function render(){
   }
   for(const id of ['all','none','affAll','affNone'])$(id).disabled=locked;
   $('scan').disabled=busy||confirming||!students.length;$('audit').disabled=busy||confirming||!students.length;$('resetPrefs').disabled=locked;
-  $('resetBatch').hidden=!batch;$('resetBatch').disabled=busy;$('loadOptions').disabled=locked;for(const e of $('options').querySelectorAll('input,select'))e.disabled=locked;
+  $('resetBatch').hidden=!batch;$('resetBatch').disabled=busy;$('loadOptions').disabled=busy||confirming||!stageKey;for(const e of $('options').querySelectorAll('input,select'))e.disabled=locked;
   $('run').disabled=busy||(!batch&&!selected.size);$('run').textContent=batch?'استئناف الإضافة':'إضافة الطلاب المختارين';
   updateStats();$('info').textContent=students.length?`الصف: ${students[0][7]} | العدد: ${students.length} | المحدد: ${selected.size} | المنتسبون المحددون: ${[...selected].filter(i=>isAffiliated(students[i])).length} | المسجلون: ${students.filter(r=>finished.has(key(r))).length} | للمراجعة: ${students.filter(r=>blocked.has(key(r))||uncertain.has(key(r))).length}`:'اختر الصف من الشريط العلوي.';
 }
 $('search').oninput=render;
 $('audit').onclick=()=>scanOnly();
-$('resetPrefs').onclick=async()=>{if(busy||batch||!await ask('مسح القيم المثبتة لهذا الصف؟'))return;for(const k of Object.keys(config))delete config[k];scopeCache.clear();invalidateAudit();refreshOptions();render();};
+$('resetPrefs').onclick=async()=>{if(busy||batch||!await ask('مسح القيم المثبتة لهذا الصف؟'))return;for(const k of Object.keys(config))delete config[k];clearOptionScope();settingsMessage='';scopeCache.clear();invalidateAudit();refreshOptions();render();};
 $('all').onclick=()=>{if(busy||batch)return;students.forEach((r,i)=>{if(!resolved(i))selected.add(i);});render();};
 $('none').onclick=()=>{if(busy||batch)return;selected.clear();render();};
 function bulkAffiliation(v){if(busy||batch)return;students.forEach((r,i)=>{if(!resolved(i))setRowAff(i,v);});render();}
@@ -122,6 +123,12 @@ async function choose(k,label){abort();let el=await waitFor(()=>{let e=selectFor
 async function fill(i,val){abort();let el=await waitFor(()=>{let e=textFor(i);return enabled(e)&&e;});if(el.value!==val){setNative(el,val);}let stable=0;await waitFor(()=>{abort();if(textFor(i).value!==val){stable=0;return false;}if(!stable)stable=Date.now();return Date.now()-stable>=240;},7000);}
 const labels={sex:'الجنس',branch:'الفرع',year:'سنة التولد',nation:'الجنسية',eligible:'أهلية الاشتراك',religion:'الديانة',lang:'اللغة',vision:'البصر',fail:'الرسوب',section:'الشعبة'};
 const fields=engine.presetFields;
+const scopeFields=['sex','branch'];
+function clearOptionScope(){loadedOptionsKey='';loadedOptions=Object.create(null);}
+function settingsReady(){return !!stageKey&&!!config.sex?.label&&!!config.branch?.label&&loadedOptionsKey===engine.optionScope(stageKey,config.sex.label,config.branch.label);}
+function settingOptions(k){if(k==='sex')return liveOptions(k);if(k==='branch')return liveOptions(k).filter(v=>engine.branchCompatible(stageLabel,v));return settingsReady()?(loadedOptions[k]||[]):[];}
+function checkScope(r,sex,branch){if(!stageKey||norm(r[7])!==norm(stageLabel)||!engine.branchCompatible(stageLabel,branch))throw Error('فرع الدفتر لا يطابق الصف المختار: '+stageLabel+' / '+branch+'؛ لم يتم الحفظ.');const expected=engine.genderFamily(r[9]),actual=engine.genderFamily(sex);if(expected&&actual!==expected)throw Error('الجنس المختار لا يطابق بيانات الطالب في EMIS؛ لم يتم الحفظ.');}
+function checkFixedFields(){for(const k of fields){const rule=config[k];if(rule?.fixed&&(!rule.label||!findLabel(liveOptions(k),rule.label,k)))throw Error('القيمة المثبتة غير متاحة لحقل '+labels[k]+' — افتح إعدادات الصف وصححها قبل الاستئناف.');}}
 function liveOptions(k){
   try{
     const e=selectFor(k);
@@ -130,7 +137,7 @@ function liveOptions(k){
 }
 function refreshOptions(){
   for(const k of fields){
-    const options=liveOptions(k), row=$('option_'+k), saved=config[k]||{label:'',fixed:false};
+    const options=settingOptions(k), row=$('option_'+k), saved=config[k]||{label:'',fixed:false};
     row.replaceChildren();
     const title=document.createElement('strong');title.textContent=labels[k];row.append(title);
     const select=document.createElement('select');select.setAttribute('aria-label',labels[k]);
@@ -141,7 +148,7 @@ function refreshOptions(){
     select.value=saved.label;select.disabled=busy||!!batch;
     const fixed=document.createElement('input');fixed.type='checkbox';fixed.checked=saved.fixed;fixed.disabled=busy||!!batch;
     const caption=document.createElement('label');caption.append(fixed,document.createTextNode(' تثبيت للدفعة'));
-    const changed=()=>{config[k]={label:select.value,fixed:fixed.checked};scopeCache.clear();invalidateAudit();render();};
+    const changed=()=>{applyRule(k,select.value,fixed.checked);};
     select.onchange=changed;fixed.onchange=changed;row.append(select,caption);
   }
 }
@@ -188,35 +195,62 @@ async function resolveField(r,k){
   }
   if(rule.fixed){
     const value=findLabel(options,rule.label,k);
-    if(!value)throw Error('القيمة المثبتة غير متاحة لحقل '+labels[k]);return value;
+    if(!value)throw Error('القيمة المثبتة غير متاحة لحقل '+labels[k]);
+    if(k==='branch'&&!engine.branchCompatible(stageLabel,value))throw Error('الفرع المثبت لا يطابق الصف '+stageLabel);
+    return value;
   }
   const source=sourceValue(r,k);
   let value=findLabel(options,source,k);
   // Preserve real EMIS values whenever they match the live notebook list.
-  if(!value&&k==='branch'){
-    const name=norm(source);
-    const suggested=name.includes('متوسط')?'متوسط':name.includes('ابتدائي')?'ابتدائي':name.includes('علمي')?'علمي':name.includes('ادبي')?'أدبي':'';
-    value=findLabel(options,suggested,k);
+  if(k==='branch'){
+    const compatible=options.filter(x=>engine.branchCompatible(stageLabel,x));
+    if(!compatible.length)throw Error('لا يوجد فرع مطابق للصف '+stageLabel+'؛ لم يتم الحفظ.');
+    if(value&&compatible.includes(value))return value;
+    const preferred=findLabel(compatible,rule.label,k);
+    if(preferred)return preferred;
+    if(compatible.length===1)return compatible[0];
+    return await pickValue(r,k,compatible,'');
+  }
+  if(k==='sex'&&!value){
+    const family=engine.genderFamily(source),same=options.filter(x=>family&&engine.genderFamily(x)===family);
+    if(same.length===1)return same[0];
   }
   if(value)return value;
   return await pickValue(r,k,options,findLabel(options,rule.label,k));
 }
 async function resolveScope(r){
-  const id=key(r);if(scopeCache.has(id))return scopeCache.get(id);
+  const id=key(r);if(scopeCache.has(id)){const cached=scopeCache.get(id);checkScope(r,cached.sex,cached.branch);return cached;}
   const sex=await resolveField(r,'sex');await choose('sex',sex);
-  const branch=await resolveField(r,'branch');await choose('branch',branch);
+  const branch=await resolveField(r,'branch');checkScope(r,sex,branch);await choose('branch',branch);
   const scope={sex,branch};scopeCache.set(id,scope);return scope;
 }
-function verifyForm(r,ex){for(const [k,label] of Object.entries(ex)){let el=selectFor(k),selectedOpt=el.selectedOptions[0];if(!selectedOpt||(k==='section'?section(selectedOpt.textContent)!==section(label):norm(selectedOpt.textContent)!==norm(label)))throw Error('قيمة غير مطابقة قبل الحفظ: '+labels[k]);}for(let i=0;i<6;i++)if(textFor(i).value!==r[i])throw Error('أحد حقول الاسم لم يثبت بعد التعبئة');if(checkbox().checked!==isAffiliated(r))throw Error('حالة الانتساب غير مطابقة');}
+function verifyForm(r,ex){checkScope(r,ex.sex,ex.branch);for(const [k,label] of Object.entries(ex)){let el=selectFor(k),selectedOpt=el.selectedOptions[0];if(!selectedOpt||(k==='section'?section(selectedOpt.textContent)!==section(label):norm(selectedOpt.textContent)!==norm(label)))throw Error('قيمة غير مطابقة قبل الحفظ: '+labels[k]);}for(let i=0;i<6;i++)if(textFor(i).value!==r[i])throw Error('أحد حقول الاسم لم يثبت بعد التعبئة');if(checkbox().checked!==isAffiliated(r))throw Error('حالة الانتساب غير مطابقة');}
+function applyRule(k,label,fixed){
+  if(!fields.includes(k)||typeof label!=='string'||typeof fixed!=='boolean')return 'invalid';
+  if(batch&&scopeFields.includes(k))return 'busy';
+  if(!scopeFields.includes(k)&&!settingsReady())return 'unavailable';
+  if(label&&!settingOptions(k).includes(label))return 'invalid';
+  if(k==='branch'&&label&&!engine.branchCompatible(stageLabel,label))return 'invalid';
+  const changed=config[k]?.label!==label;
+  config[k]={label,fixed:!!label&&fixed};
+  if(scopeFields.includes(k)&&changed){clearOptionScope();settingsMessage='اضغط معلومات الطلبة بعد تحديد الجنس والفرع.';}
+  scopeCache.clear();invalidateAudit();refreshOptions();render();return 'ok';
+}
 $('loadOptions').onclick=async()=>{
-  if(busy||batch)return;
+  if(busy||confirming||!stageKey)return;
+  const sex=config.sex?.label,branch=config.branch?.label;
+  clearOptionScope();
+  if(!sex||!branch){settingsMessage='اختر الجنس والفرع أولاً.';return;}
+  if(!engine.branchCompatible(stageLabel,branch)){settingsMessage='الفرع غير مطابق للصف المختار.';return;}
   try{
-    const sex=config.sex?.label,branch=config.branch?.label;
-    if(sex&&branch){
-      cancelled=false;running(true);await choose('sex',sex);await choose('branch',branch);
-      await openForm();refreshOptions();
-    }else{refreshOptions();log('اختر الجنس والفرع أولاً ثم حمّل القوائم التابعة لهما.');}
-  }catch(e){log('تعذر تحميل القوائم: '+e.message);}
+    cancelled=false;settingsMessage='جارٍ جلب معلومات الطلبة…';running(true);
+    await choose('sex',sex);await choose('branch',branch);await openForm();abort();
+    if(!findLabel([selectFor('sex').selectedOptions[0]?.textContent],sex,'sex')||!findLabel([selectFor('branch').selectedOptions[0]?.textContent],branch,'branch'))throw Error('لم يثبت الجنس والفرع');
+    const values=Object.create(null);
+    for(const k of fields.filter(k=>!scopeFields.includes(k))){values[k]=liveOptions(k);if(!values[k].length)throw Error('لم تظهر خيارات '+labels[k]);}
+    loadedOptions=values;loadedOptionsKey=engine.optionScope(stageKey,sex,branch);
+    settingsMessage='تم تحميل القيم الخاصة بالصف والجنس والفرع المحددة.';
+  }catch(e){clearOptionScope();settingsMessage='تعذر تحميل معلومات الطلبة: '+e.message;}
   finally{running(false);$('progressPanel').hidden=true;refreshOptions();}
 };
 function listTable(){let tables=controls('table').filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes(norm('اسم الطالب'))&&h.includes(norm('اسم الأم'))&&h.includes(norm('الشعبة'));});let editable=tables.filter(t=>{let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));return h.includes('تعديل')&&h.includes('حذف');});let t=unique(editable.length?editable:tables,'جدول الطلاب');let h=Array.from(t.querySelectorAll('thead th')).map(x=>norm(x.textContent));let idx=x=>h.indexOf(norm(x));let a=idx('اسم الطالب'),b=idx('اسم الأم'),c=idx('التولد'),d=idx('الشعبة'),exam=h.filter(x=>x===norm('الرقم الامتحاني')).length===1?idx('الرقم الامتحاني'):-1;if([a,b,c,d].some(i=>i<0))throw Error('عناوين جدول الدفتر غير مطابقة');return Array.from(t.querySelectorAll('tbody tr')).map(tr=>Array.from(tr.querySelectorAll('td'))).filter(td=>td.length>Math.max(a,b,c,d)).map(td=>({name:td[a].textContent,mother:td[b].textContent,year:digits(td[c].textContent),section:td[d].textContent,exam:exam>=0&&td[exam]?digits(td[exam].textContent):''}));}
@@ -321,7 +355,7 @@ function updateStats(){
   const counts={existing:0,saved:0,new:0,difference:0,conflict:0,uncertain:0,incomplete:0};
   for(const type of audit.values())if(type in counts)counts[type]++;
   const ok=counts.existing+counts.saved,total=students.length;
-  $('stats').textContent=total?('EMIS: '+total+' | مطابق: '+ok+' | غير مسجل: '+counts.new+' | اختلاف: '+counts.difference+' | تشابه: '+counts.conflict+' | ناقص: '+counts.incomplete+' | غير مؤكد: '+counts.uncertain+' | خارج قائمة EMIS المقارنة: '+outside.length+' | الإنجاز: '+Math.round(ok*100/total)+'%'+(checked?' | مجموعات تحتاج تدقيق الفرز: '+orderWarningCount():' — يلزم فحص حديث')):'لم يُجلب صف بعد';
+  $('stats').textContent=total?('EMIS: '+total+' | مطابق: '+ok+' | غير مسجل: '+counts.new+' | اختلاف: '+counts.difference+' | تشابه: '+counts.conflict+' | ناقص: '+counts.incomplete+' | غير مؤكد: '+counts.uncertain+' | خارج قائمة EMIS المقارنة: '+outside.length+' | الإنجاز: '+Math.round(ok*100/total)+'%'+(checked?'':' — يلزم فحص حديث')):'لم يُجلب صف بعد';
   const sections=new Map();students.forEach((r,i)=>{const label=notebookSection(r)||'بلا شعبة';const row=sections.get(label)||[0,0];row[0]++;if(resolved(i))row[1]++;sections.set(label,row);});
   $('sectionStats').textContent=[...sections.entries()].sort((a,b)=>cmp.compare(a[0],b[0])).map(([name,[n,ok]])=>'شعبة '+name+': '+ok+'/'+n+' ('+Math.round(ok*100/n)+'%)').join('\n');
   updateMetrics();
@@ -338,9 +372,8 @@ function requireSafeBatch(){
   if(orphanUncertain.length)throw Error('يوجد حفظ غير مؤكد لطالب لم يعد في قائمة الصف؛ راجع إدارة الدفتر قبل أي إدخال');
   if(restoreBlocked)throw Error('تغيرت قائمة الدفعة المستعادة؛ راجع الصف وأنهِ الدفعة قبل بدء دفعة جديدة');
 }
-function orderWarningCount(){return [...groupLists.values()].filter(rows=>!!engine.describeOrder(rows,true)).length;}
-async function preflight(){
-  abort();invalidateAudit();log('فحص جميع طلاب الصف وترتيب الأسماء؛ لن يتم الحفظ أثناء الفحص.');
+async function preflight(forSave=false){
+  abort();invalidateAudit();log('مطابقة طلاب الصف مع الدفتر؛ لن يتم الحفظ أثناء الفحص.');
   const groups=new Map();
   for(let i=0;i<students.length;i++){
     const r=students[i];const problem=validate(r);
@@ -349,7 +382,7 @@ async function preflight(){
     if(!groups.has(id))groups.set(id,[]);groups.get(id).push(i);
   }
   for(const [group,ids] of groups){
-    const rows=await openList(students[ids[0]]);abort();
+    const rows=await openList(students[ids[0]]);abort();if(forSave)checkFixedFields();
     const names=new Set(ids.map(i=>norm(full(students[i]))));
     outside.push(...rows.filter(row=>!names.has(norm(row.name))).map(row=>({...row,scope:group})));
     const byName=engine.index(rows);
@@ -359,9 +392,9 @@ async function preflight(){
     if(!entering)render();
   }
   checked=true;auditedAt=new Date().toISOString();updateStats();
-  log('اكتمل الفحص. يرتب الموقع الأسماء تلقائياً؛ السجلات الناقصة تؤجل للمراجعة، والاختلافات والحفظ غير المؤكد لا يعاد إرسالها.'+(orderWarningCount()?' | مجموعات تحتاج تدقيق الفرز: '+orderWarningCount():''));
+  log('اكتمل الفحص. يرتب الموقع الأسماء تلقائياً؛ السجلات الناقصة تؤجل للمراجعة، والاختلافات والحفظ غير المؤكد لا يعاد إرسالها.');
 }
-async function scanOnly(){if(busy||confirming||pendingPrompt||!students.length)return;cancelled=false;running(true);render();try{await preflight();}catch(e){checked=false;log('توقف الفحص: '+e.message);}finally{running(false);$('progressPanel').hidden=true;refreshOptions();render();}}
+async function scanOnly(autoSelect=false){if(busy||confirming||pendingPrompt||!students.length)return;cancelled=false;running(true);render();try{await preflight();if(autoSelect===true&&!batch&&!selected.size)students.forEach((r,i)=>{if(audit.get(i)==='new')selected.add(i);});}catch(e){checked=false;log('توقف الفحص: '+e.message);}finally{running(false);$('progressPanel').hidden=true;refreshOptions();render();}}
 $('scan').onclick=scanOnly;
 async function setAffiliation(wanted){abort();let cb=checkbox();if(cb.checked!==wanted){if(!enabled(cb))throw Error('زر الانتساب غير متاح');cb.click();await delay(1000);}await waitFor(()=>checkbox().checked===wanted,7000);}
 async function prepare(r){
@@ -394,7 +427,7 @@ async function run(){
   }finally{confirming=false;}
   cancelled=false;startedAt=Date.now();entering=true;$('studentName').textContent='';collapseCurtain();running(true);batchProgress();let active=-1,saveClicked=false;
   try{
-    await preflight();batchProgress();abort();
+    await preflight(true);batchProgress();abort();
     for(const i of batch.ids){
       abort();active=i;saveClicked=false;let r=students[i],k=key(r);
       requireSafeBatch();
@@ -423,24 +456,24 @@ async function run(){
       if(remaining.some(i=>{const r=students[i];return !engine.canDefer(audit.get(i),validate(r),uncertain.has(key(r)),finished.has(key(r)));}))throw Error('لم يؤكد الفحص النهائي كل السجلات؛ لا تُغلق الدفعة');
       for(const i of remaining)status.set(i,'مؤجل لنقص البيانات — '+validate(students[i]));
       batchProgress();$('studentName').textContent='';
-      log('اكتملت إضافة السجلات الجاهزة. بقي '+remaining.length+' طالباً مؤجلاً لنقص البيانات. صحح بياناتهم في EMIS ثم حدّث طلاب الصف واستأنف الدفعة.'+(orderWarningCount()?' | مجموعات تحتاج تدقيق الفرز: '+orderWarningCount():''));
+      log('اكتملت إضافة السجلات الجاهزة. بقي '+remaining.length+' طالباً مؤجلاً لنقص البيانات. صحح بياناتهم في EMIS ثم حدّث طلاب الصف واستأنف الدفعة.');
       return;
     }
     let count=batch.ids.length,saved=batch.ids.filter(i=>status.get(i)?.startsWith('حُفظ')).length,existing=batch.ids.filter(i=>finished.has(key(students[i]))&&!status.get(i)?.startsWith('حُفظ')).length;
-    batchProgress();lastCompletedIds=[...batch.ids];batch=null;$('studentName').textContent='';log(`انتهت الدفعة: ${count} | حُفظ ${saved} | موجود مسبقاً ${existing} | للمراجعة أو غير مؤكد ${count-saved-existing}. ${orderWarningCount()?'توجد مجموعات تحتاج تدقيق الفرز المحلي.':''}`);
+    batchProgress();lastCompletedIds=[...batch.ids];batch=null;$('studentName').textContent='';log(`انتهت الدفعة: ${count} | حُفظ ${saved} | موجود مسبقاً ${existing} | للمراجعة أو غير مؤكد ${count-saved-existing}.`);
   }catch(e){
     checked=false;
     if(active>=0){let k=key(students[active]);if(saveClicked){uncertain.add(k);audit.set(active,'uncertain');status.set(active,'نتيجة حفظ غير مؤكدة — راجع الموقع');}else if(selected.has(active)&&!finished.has(k))status.set(active,'متوقف — '+e.message);}
     batchProgress();log(`${cancelled?'إيقاف مؤقت':'توقف'}: ${e.message} | متبقٍ ${selected.size}. اضغط استئناف الإضافة لإعادة الفحص ومتابعة الدفعة.${saveClicked?' الحفظ غير المؤكد لن يُعاد تلقائياً.':''}`);
   }finally{if(!saveClicked&&inFlight){inFlight='';}entering=false;running(false);render();$('progressPanel').hidden=nativeMode;}
 }
-window.emisNotebookImport = (rows,scope,saved) => {
+window.emisNotebookImport = (rows,scope,saved,gradeLabel) => {
   if(busy||confirming||pendingPrompt)return 'busy';
-  if(!scope||!Array.isArray(rows)||!rows.length||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
+  if(!scope||!engine.scopedRows(rows,gradeLabel)||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(batch&&stageKey!==scope)return 'busy';
   const previous=stageKey===scope?JSON.parse(checkpoint()):saved;
-  stageKey=scope;batch=null;lastCompletedIds=[];orphanUncertain=[];restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
+  stageKey=scope;stageLabel=gradeLabel;clearOptionScope();settingsMessage='اختر الجنس والفرع ثم اضغط معلومات الطلبة.';batch=null;lastCompletedIds=[];orphanUncertain=[];restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
   finished.clear();uncertain.clear();for(const k of Object.keys(config))delete config[k];invalidateAudit();
   selected.clear();
   affiliated.clear();
@@ -468,42 +501,31 @@ window.emisNotebookImport = (rows,scope,saved) => {
   refreshOptions();render();window.emisNotebookShowTools();
   return 'ok';
 };
-window.emisNotebookReport=()=>JSON.stringify({checked,rows:students.map((r,i)=>[full(r),mother(r),r[6],r[8],notebookSection(r),status.get(i)||validate(r)||'لم يُفحص']),outside:outside.map(r=>[r.name,r.mother,r.year,r.section,'','موجود في الدفتر خارج قائمة EMIS المقارنة'])});
+window.emisNotebookReport=()=>JSON.stringify({checked,scope:stageKey,rows:students.map((r,i)=>[full(r),mother(r),r[6],r[8],notebookSection(r),status.get(i)||validate(r)||'لم يُفحص']),outside:outside.map(r=>[r.name,r.mother,r.year,r.section,'','موجود في الدفتر خارج قائمة EMIS المقارنة'])});
 // Explicit allowlisted actions for the native Flutter overlay. There is no
 // generic JavaScript, edit, delete, swap or record-identity mutation action.
 window.emisNotebookSetNativeMode=value=>{
   guardSession();
   if(typeof value!=='boolean')return 'invalid';
   if(busy||confirming||pendingPrompt)return 'busy';
-  if(nativeMode!==value){nativeMode=value;invalidateAudit();scopeCache.clear();render();}
+  if(nativeMode!==value){nativeMode=value;clearOptionScope();invalidateAudit();scopeCache.clear();render();}
   if(nativeMode){$('panel').hidden=true;$('progressPanel').hidden=true;}
   else {$('panel').hidden=true;$('progressPanel').hidden=true;}
   return 'ok';
 };
-function orderPreview(){
-  if(!checked)return [];
-  const groups=[];
-  for(const [scope,rows] of groupLists){
-    const candidates=students.filter(r=>{const s=scopeCache.get(key(r));return s&&JSON.stringify([s.sex,s.branch])===scope&&!validate(r);}).map(orderRecord);
-    const p=engine.planOrder(rows,candidates,true);
-    groups.push({scope:JSON.parse(scope).join(' — '),...p});
-  }
-  return groups;
-}
 window.emisNotebookSnapshot=()=>{
   guardSession();
-  return JSON.stringify({scope:stageKey,checked,busy,confirming:confirming||!!pendingPrompt,entering,batch:!!batch,
+  return JSON.stringify({scope:stageKey,stageLabel,settingsReady:settingsReady(),settingsMessage,checked,busy,confirming:confirming||!!pendingPrompt,entering,batch:!!batch,
     selected:selected.size,progress:Number($('progress').value),total:Number($('progress').max),
     current:$('studentName').textContent,log:$('log').textContent,metrics:$('metrics').textContent,
     stats:$('stats').textContent,sections:$('sectionStats').textContent,
     prompt:pendingPrompt?{id:pendingPrompt.id,kind:pendingPrompt.kind,message:pendingPrompt.message,options:pendingPrompt.options,suggestion:pendingPrompt.suggestion}:null,
-    fields:fields.map(k=>({key:k,title:labels[k],options:liveOptions(k),label:config[k]?.label||'',fixed:config[k]?.fixed===true})),
-    rows:students.map((r,i)=>({id:sid(r),name:full(r),year:r[6],section:r[8],target:notebookSection(r),selected:selected.has(i),aff:isAffiliated(r),resolved:resolved(i),status:status.get(i)||validate(r)||'لم يُفحص'}))});
+    fields:fields.map(k=>({key:k,title:labels[k],options:settingOptions(k),label:config[k]?.label||'',fixed:config[k]?.fixed===true})),
+    rows:students.map((r,i)=>({id:sid(r),name:full(r),year:r[6],section:r[8],target:notebookSection(r),selected:selected.has(i),aff:isAffiliated(r),resolved:resolved(i),kind:audit.get(i)|| (validate(r)?'incomplete':'unchecked'),status:status.get(i)||validate(r)||'لم يُفحص'}))});
 };
-window.emisNotebookOrderPreview=()=>{guardSession();return JSON.stringify({checked,scope:stageKey,auditedAt,groups:orderPreview(),incomplete:students.filter(r=>!!validate(r)).length,notice:'الموقع يرتب الأسماء تلقائياً بعد الحفظ. المقارنة المحلية بحسب حقول الاسم الأربعة للتدقيق فقط؛ لا تُبدل هويات السجلات.'});};
 window.emisNotebookCommand=cmd=>{
   guardSession();
-  if(!cmd||typeof cmd!=='object')return 'invalid';
+  if(!cmd||typeof cmd!=='object'||!stageKey||cmd.scope!==stageKey)return 'invalid';
   if(cmd.action==='answer')return answerNative(cmd.id,cmd.value);
   if(cmd.action==='stop'){
     if(pendingPrompt)answerNative(pendingPrompt.id,null);
@@ -512,6 +534,8 @@ window.emisNotebookCommand=cmd=>{
   }
   if(busy||confirming||pendingPrompt)return 'busy';
   if(!nativeMode)return 'visible';
+  if(cmd.action==='scan'&&cmd.autoSelect===true){scanOnly(true);return 'ok';}
+  if(cmd.action==='rule')return applyRule(cmd.key,cmd.label,cmd.fixed);
   const buttons={scan:'scan',start:'run',loadOptions:'loadOptions',resetPrefs:'resetPrefs',resetBatch:'resetBatch',all:'all',none:'none',affAll:'affAll',affNone:'affNone'};
   if(Object.prototype.hasOwnProperty.call(buttons,cmd.action)){
     const b=$(buttons[cmd.action]);if(!b||b.disabled)return 'unavailable';
@@ -523,12 +547,6 @@ window.emisNotebookCommand=cmd=>{
     if(cmd.field==='selected'){if(cmd.value)selected.add(i);else selected.delete(i);}
     else if(cmd.field==='aff')setRowAff(i,cmd.value);else return 'invalid';
     render();return 'ok';
-  }
-  if(cmd.action==='rule'){
-    if(!fields.includes(cmd.key)||typeof cmd.label!=='string'||typeof cmd.fixed!=='boolean')return 'invalid';
-    if(cmd.label&&!liveOptions(cmd.key).includes(cmd.label)&&cmd.label!==config[cmd.key]?.label)return 'invalid';
-    config[cmd.key]={label:cmd.label,fixed:cmd.fixed};
-    scopeCache.clear();invalidateAudit();refreshOptions();render();return 'ok';
   }
   return 'invalid';
 };

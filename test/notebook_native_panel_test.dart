@@ -14,7 +14,7 @@ void main() {
       selectedStage: '3', showAll: false,
       loading: false, sending: false, catalogFailed: false, loadMessage: '',
       onStage: (_) {}, onShowAll: (_) {}, onRefreshStages: () {}, onLoad: () {},
-      onCommand: commands.add, onPlan: () {}, onExport: (_) {},
+      onCommand: commands.add, onExport: (_) {},
       onOfficial: () {}, onStaff: () {},
     ))));
     expect(find.text('طالب اختبار'), findsOneWidget);
