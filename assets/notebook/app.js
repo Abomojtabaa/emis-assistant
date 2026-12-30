@@ -28,7 +28,7 @@ function answerNative(id,value){
   if(value!==null&&(p.kind==='confirm'?value!==true:!p.options.includes(value)))return 'invalid';
   pendingPrompt=null;p.resolve(value);return 'ok';
 }
-let mixedSchool=false, setupNeeded=true, operation='idle', history=[];
+let mixedSchool=false, schoolLabel='', setupNeeded=true, operation='idle', history=[];
 let stageLabel='', loadedOptionsKey='', loadedOptions=Object.create(null), settingsMessage='';
 let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false, auditedAt='';
 const sid=r=>str(r[13]);
@@ -81,7 +81,7 @@ function ask(message){
 let status=new Map();
 const canAff=i=>{let r=students[i],k=key(r);return !validate(r,true)&&!finished.has(k)&&!uncertain.has(k)&&!blocked.has(k);};
 const eligible=i=>canAff(i)&&!validate(students[i],isAffiliated(students[i]));
-function setRowAff(i,v){let r=students[i],k=key(r);if(v)affiliated.add(k);else affiliated.delete(k);invalidateAudit();if(!finished.has(k)&&!blocked.has(k)&&!uncertain.has(k))status.delete(i);}
+function setRowAff(i,v){let r=students[i],k=key(r);if(v)affiliated.add(k);else affiliated.delete(k);checked=false;auditedAt='';audit.delete(i);if(!finished.has(k)&&!blocked.has(k)&&!uncertain.has(k))status.delete(i);}
 function render(){
   const q=norm($('search').value),body=$('rows'),locked=busy||!!batch;body.replaceChildren();
   for(let i=0;i<students.length;i++){
@@ -127,8 +127,8 @@ const fields=engine.presetFields;
 const scopeFields=['sex','branch'];
 function clearOptionScope(){loadedOptionsKey='';loadedOptions=Object.create(null);setupNeeded=true;}
 function settingsReady(){return !!stageKey&&!!config.sex?.label&&!!config.branch?.label&&loadedOptionsKey===engine.optionScope(stageKey,config.sex.label,config.branch.label);}
-function settingsValid(){return settingsReady()&&fields.every(k=>!config[k]?.fixed||!!findLabel(settingOptions(k),config[k].label,k))&&engine.branchCompatible(stageLabel,config.branch.label);}
-function settingOptions(k){if(k==='sex')return liveOptions(k);if(k==='branch')return liveOptions(k).filter(v=>engine.branchCompatible(stageLabel,v));return settingsReady()?(loadedOptions[k]||[]):[];}
+function settingsValid(){return settingsReady()&&!!findLabel(settingOptions('sex'),config.sex.label,'sex')&&!!findLabel(settingOptions('branch'),config.branch.label,'branch')&&fields.every(k=>!config[k]?.fixed||!!findLabel(settingOptions(k),config[k].label,k))&&engine.branchCompatible(stageLabel,config.branch.label);}
+function settingOptions(k){if(k==='sex'){const expected=engine.rosterGender(students,schoolLabel);return liveOptions(k).filter(v=>!expected||engine.genderFamily(v)===expected);}if(k==='branch')return liveOptions(k).filter(v=>engine.branchCompatible(stageLabel,v));return settingsReady()?(loadedOptions[k]||[]):[];}
 function checkScope(r,sex,branch){if(!stageKey||norm(r[7])!==norm(stageLabel)||!engine.branchCompatible(stageLabel,branch))throw Error('فرع الدفتر لا يطابق الصف المختار: '+stageLabel+' / '+branch+'؛ لم يتم الحفظ.');const expected=engine.genderFamily(r[9]),actual=engine.genderFamily(sex);if((mixedSchool&&!expected)||!actual||(expected&&actual!==expected))throw Error('الجنس المختار لا يطابق بيانات الطالب في EMIS؛ لم يتم الحفظ.');}
 function checkFixedFields(){for(const k of fields){const rule=config[k];if(rule?.fixed&&!(k==='sex'&&mixedSchool)&&(!rule.label||!findLabel(liveOptions(k),rule.label,k)))throw Error('القيمة المثبتة غير متاحة لحقل '+labels[k]+' — افتح إعدادات الصف وصححها قبل الاستئناف.');}}
 function liveOptions(k){
@@ -209,6 +209,7 @@ async function resolveField(r,k){
   if(rule.fixed){
     const value=findLabel(options,rule.label,k);
     if(!value)throw Error('القيمة المثبتة غير متاحة لحقل '+labels[k]);
+    if(k==='sex'){const known=engine.rosterGender(students,schoolLabel);if(known&&engine.genderFamily(value)!==known)throw Error('الجنس المثبت غير مطابق للصف');}
     if(k==='branch'&&!engine.branchCompatible(stageLabel,value))throw Error('الفرع المثبت لا يطابق الصف '+stageLabel);
     return value;
   }
@@ -254,6 +255,7 @@ async function loadPresetOptions(){
   if(busy||confirming||!stageKey)return false;
   const sex=config.sex?.label,branch=config.branch?.label;
   clearOptionScope();
+  if(sex&&!findLabel(settingOptions('sex'),sex,'sex')){settingsMessage='الجنس المحفوظ لا يطابق بيانات الصف أو خيارات الموقع.';return false;}
   if(!sex||!branch){settingsMessage='اختر الجنس والفرع أولاً.';return false;}
   if(!engine.branchCompatible(stageLabel,branch)){settingsMessage='الفرع غير مطابق للصف المختار.';return false;}
   try{
@@ -483,7 +485,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(stageKey&&stageKey!==scope&&acknowledged!==checkpoint())return 'unsaved';
   const previous=stageKey===scope?JSON.parse(checkpoint()):saved;
-  stageKey=scope;stageLabel=gradeLabel;mixedSchool=engine.mixedRoster(rows,schoolName);history=[];operation='idle';clearOptionScope();settingsMessage='اختر الجنس والفرع ثم اضغط معلومات الطلبة.';batch=null;lastCompletedIds=[];orphanUncertain=[];restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
+  stageKey=scope;stageLabel=gradeLabel;schoolLabel=schoolName||'';mixedSchool=engine.mixedRoster(rows,schoolLabel);history=[];operation='idle';clearOptionScope();settingsMessage='اختر الجنس والفرع ثم اضغط معلومات الطلبة.';batch=null;lastCompletedIds=[];orphanUncertain=[];restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
   finished.clear();uncertain.clear();for(const k of Object.keys(config))delete config[k];invalidateAudit();
   selected.clear();
   affiliated.clear();
@@ -550,6 +552,7 @@ window.emisNotebookCommand=cmd=>{
   if(cmd.action==='finishSettings'){finishSettings();return 'ok';}
   if(cmd.action==='scan'&&cmd.autoSelect===true){scanOnly(true);return 'ok';}
   if(cmd.action==='rule')return applyRule(cmd.key,cmd.label,cmd.fixed);
+  if(cmd.action==='allReady'){if(batch)return 'busy';selected.clear();students.forEach((r,i)=>{if(audit.get(i)==='new')selected.add(i);});render();return 'ok';}
   const buttons={scan:'scan',start:'run',loadOptions:'loadOptions',resetPrefs:'resetPrefs',resetBatch:'resetBatch',all:'all',none:'none',affAll:'affAll',affNone:'affNone'};
   if(Object.prototype.hasOwnProperty.call(buttons,cmd.action)){
     const b=$(buttons[cmd.action]);if(!b||b.disabled)return 'unavailable';

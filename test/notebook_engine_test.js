@@ -98,5 +98,11 @@ assert.ok(app.indexOf('await preflight(true);abort()')<app.indexOf("operation='c
 assert.ok(app.includes("if(mixedSchool&&config.sex)config.sex.fixed=false"));
 assert.ok(app.includes("if(mixedSchool)throw Error"));
 assert.ok(app.includes('await loadPresetOptions()&&settingsValid()'));
+assert.equal(e.rosterGender([Array(9).fill('').concat('ذكر')],'مدرسة اختبار'),'male');
+assert.equal(e.rosterGender([Array(9).fill('').concat('ذكر')],'مدرسة مختلطة'),'');
+assert.equal(e.rosterGender([Array(9).fill('').concat('')],'مدرسة للبنات'),'female');
+assert.ok(app.includes("if(cmd.action==='allReady')"));
+assert.ok(app.includes("const expected=engine.rosterGender(students,schoolLabel)"));
+assert.ok(app.includes("if(sex&&!findLabel(settingOptions('sex'),sex,'sex'))"));
 new Function(source+'\n'+app);
 console.log('Notebook engine safety tests passed');

@@ -938,6 +938,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   bool _showOfficial = true;
   bool _schoolConfirmed = false;
   bool _settingsOpen = false;
+  bool _settingsDismissed = false;
   bool get _notebookActive => _nativeData['busy']==true || _nativeData['confirming']==true;
   bool get _notebookBatch => _nativeData['batch']==true;
   bool _nativeSending = false;
@@ -1335,7 +1336,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if (raw != _nativeRaw) setState(() {
       _nativeRaw = raw;
       _nativeData = Map<String,dynamic>.from(decoded);
-      if(decoded['setupNeeded']==true&&decoded['busy']!=true&&decoded['confirming']!=true)_settingsOpen=true;
+      if(['match','confirm','register'].contains(decoded['operation']))_settingsOpen=false;
+      else if(!_settingsDismissed&&decoded['setupNeeded']==true&&decoded['busy']!=true&&decoded['confirming']!=true)_settingsOpen=true;
     });
     final prompt = decoded['prompt'];
     if (prompt is Map && prompt['id'] is int && !_nativeDialogOpen &&
@@ -1463,10 +1465,17 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     onCommand:(cmd)=>unawaited(_nativeCommand(cmd)),
     settingsOpen:_settingsOpen,
     onCloseSettings:()=>unawaited(_closeNotebookSettings()),
+    onBackSettings:()=>setState((){_settingsDismissed=true;_settingsOpen=false;}),
+    onOpenSettings:_openNotebookSettings,
     onExport:(pdf)=>unawaited(_run(()=>_exportNotebookReport(pdf))),
     onOfficial:()=>unawaited(_run(_toggleOfficial)),
     onStaff:()=>unawaited(_run(_openOfficialStaff)),
   );
+
+  void _openNotebookSettings(){
+    if(_working||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId||_nativeData['scope']!=_selected)return;
+    setState((){_settingsDismissed=false;_settingsOpen=true;});
+  }
 
   Future<void> _selectNotebookStage(String? value) async {
     if(_nativeSending||_notebookActive||value==_selected)return;
@@ -1487,13 +1496,13 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       if(safe!='ok'&&safe!='missing'){_message('تعذر تأكيد حفظ الدفعة؛ لم يتغير الصف.');return;}
     }
     if(!mounted||generation!=_generation)return;
-    setState((){_selected=value;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
+    setState((){_selected=value;_settingsOpen=false;_settingsDismissed=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
   }
 
   Future<void> _closeNotebookSettings() async {
     if(_notebookActive||_nativeSending)return;
     if(_nativeData['settingsValid']!=true){_message('حمّل معلومات الطلبة وصحح القيم المثبتة أولاً.');return;}
-    setState(()=>_settingsOpen=false);
+    setState((){_settingsOpen=false;_settingsDismissed=false;});
     if(_selected==_loadedStageId)await _nativeCommand({'action':'finishSettings'});
   }
 
@@ -1574,7 +1583,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       _loadedStageId = id; _lastCheckpoint = '';
       await prefs.setString(_lastNotebookStageKey,id);
       if(!mounted)return;
-      setState(() { _toolsOpen = false; _reportReady = true; _settingsOpen=false; });
+      setState(() { _toolsOpen = false; _reportReady = true; _settingsOpen=false; _settingsDismissed=false; });
       await _persistNotebookCheckpoint(_generation);
       if (!_showOfficial) {
         await _readNativeSnapshot(_generation);
@@ -1629,6 +1638,42 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
   }
 
+  void _showNotebookOperations() {
+    final history=_nativeData['history'];
+    final items=history is List?history.whereType<Map>().toList().reversed.toList():<Map>[];
+    showDialog<void>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('سجل عمليات الصف الحالي'),
+      content:SizedBox(width:540,height:360,child:items.isEmpty?const Text('لا توجد عمليات مسجلة في هذه الجلسة.'):
+        ListView.separated(itemCount:items.length,separatorBuilder:(_,__)=>const Divider(),itemBuilder:(context,i){
+          final item=items[i];final time=DateTime.tryParse(item['at']?.toString()??'')?.toLocal();
+          return ListTile(dense:true,title:Text(item['message']?.toString()??''),subtitle:Text(time?.toString().split('.').first??''));
+        })),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إغلاق'))],
+    ));
+  }
+  void _showNotebookHelp() {
+    showDialog<void>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('خطوات استخدام الدفتر'),
+      content:const SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+        Text('١. تحقق من حساب المدرسة، واختر صفاً منتهياً واجلب بياناته.'),
+        Text('٢. اختر الجنس والفرع واضغط معلومات الطلبة. احفظ إعدادات الصف.'),
+        Text('٣. تتم المطابقة آلياً، ثم حدد الطلاب والانتساب.'),
+        Text('٤. راجع ملخص التسجيل وأكد الوجهة. يمكنك الإيقاف والاستئناف.'),
+        Text('٥. راجع النتائج وصدّر التقرير، وصحح السجلات الناقصة في EMIS.'),
+        Text('في المدرسة المختلطة يؤخذ جنس الطالب من بياناته. لا يتم تعديل هوية أي سجل سابق.'),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إغلاق'))],
+    ));
+  }
+  Future<void> _chooseNotebookReport() async {
+    final pdf=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('تصدير تقرير المطابقة والإدخال'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+        OutlinedButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Excel')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('PDF'))],
+    ));
+    if(pdf!=null&&mounted)await _run(()=>_exportNotebookReport(pdf));
+  }
   Future<void> _exportNotebookReport(bool pdf) async {
     if (!_signedInPage || !_reportReady || !NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) return;
     if (await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'") == 'busy') { _message('أوقف العملية أولاً.'); return; }
@@ -1641,7 +1686,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final year = TextEditingController();
     final principal = TextEditingController();
     final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: const Text('تصدير تقرير مطابقة داخلي'),
+      title: const Text('تصدير تقرير مطابقة وإدخال'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: year, decoration: const InputDecoration(labelText: 'العام الدراسي')),
         TextField(controller: principal, decoration: const InputDecoration(labelText: 'اسم مدير المدرسة')),
@@ -1661,7 +1706,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
     if (rows.isEmpty) return;
     final report = TimetableExport(school: widget.schoolName, year: y, principal: p, logo: false);
-    final tables = [TimetableTable('تقرير داخلي لمطابقة الدفتر الإلكتروني',
+    final gradeLabel=_nativeData['stageLabel']?.toString()??'';
+    final tables = [TimetableTable('تقرير داخلي لمطابقة الدفتر الإلكتروني — '+gradeLabel,
       ['اسم الطالب','اسم الأم','التولد','شعبة المصدر','الشعبة المطلوبة','الحالة'], rows)];
     final bytes = pdf ? await report.pdfBytes(tables) : await report.excel(tables);
     final file = await EmisFileStorage.saveBytes(dialogTitle: 'حفظ تقرير الدفتر الإلكتروني',
@@ -1710,7 +1756,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
               icon: const Icon(Icons.layers_outlined),
             ),
           if (native)
-            IconButton(tooltip:'إعدادات الصف',onPressed:_working||_loadingPage||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId||_nativeData['scope']!=_selected?null:()=>setState(()=>_settingsOpen=true),icon:const Icon(Icons.settings_outlined)),
+            IconButton(tooltip:'إعدادات الصف',onPressed:_working||_loadingPage||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId||_nativeData['scope']!=_selected?null:_openNotebookSettings,icon:const Icon(Icons.settings_outlined)),
           if (_ready)
             PopupMenuButton<String>(
               tooltip:'خيارات الدفتر',
@@ -1720,12 +1766,18 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
                 if(value=='confirm')unawaited(_run(_confirmNotebookSchool));
                 if(value=='staff')unawaited(_run(_openOfficialStaff));
                 if(value=='refresh')unawaited(_run(_retryPage));
+                if(value=='log')_showNotebookOperations();
+                if(value=='report')unawaited(_chooseNotebookReport());
+                if(value=='help')_showNotebookHelp();
               },
               itemBuilder:(context)=>[
                 if(_signedInPage)PopupMenuItem(value:'official',child:Text(native?'الموقع الرسمي':'واجهة التطبيق')),
                 if(_signedInPage&&_showOfficial)const PopupMenuItem(value:'confirm',child:Text('تأكيد حساب المدرسة والعودة')),
                 if(_signedInPage&&!_notebookBatch)const PopupMenuItem(value:'staff',child:Text('الكادر — الموقع الرسمي')),
                 const PopupMenuItem(value:'refresh',child:Text('إعادة تحميل الدفتر')),
+                if(native&&_selected==_loadedStageId&&_nativeData['scope']==_selected)const PopupMenuItem(value:'log',child:Text('سجل العمليات')),
+                if(native&&_selected==_loadedStageId&&_nativeData['checked']==true)const PopupMenuItem(value:'report',child:Text('التقارير')),
+                const PopupMenuItem(value:'help',child:Text('تعليمات الاستخدام')),
               ],
             ),
         ],

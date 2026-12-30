@@ -51,6 +51,12 @@ function createNotebookEngine(normalize) {
   };
   // A mixed roster must use the gender of each individual student.
   const mixedRoster=(rows,school)=>/مختلط/.test(normalize(school))||new Set(rows.map(r=>genderFamily(r[9])).filter(Boolean)).size>1;
+  const rosterGender=(rows,school)=>{
+    const known=[...new Set(rows.map(r=>genderFamily(r[9])).filter(Boolean))];
+    if(mixedRoster(rows,school))return '';
+    const named=/للبنين|للذكور/.test(normalize(school))?'male':/للبنات|للاناث/.test(normalize(school))?'female':'';
+    return known.length===1?known[0]:named;
+  };
   const genderRule=(rules, mixed)=>{
     const clean=presetRules(rules);
     if(mixed&&clean.sex)clean.sex.fixed=false;
@@ -97,5 +103,5 @@ function createNotebookEngine(normalize) {
   // Only an incomplete record that was never confirmed or sent can be
   // deferred. Ambiguous saves and mismatched identities remain blocking.
   const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
-  return {presetFields,presetRules,branchFamily,terminalGrade,branchCompatible,genderFamily,mixedRoster,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
+  return {presetFields,presetRules,branchFamily,terminalGrade,branchCompatible,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
 }
