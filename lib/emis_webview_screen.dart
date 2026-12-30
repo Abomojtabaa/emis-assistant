@@ -1492,7 +1492,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       if (proposed.isNotEmpty) tables.add(TimetableTable('ترتيب مقترح — '+label, ['الموضع المقترح','اسم الطالب','اسم الأم','التولد','الشعبة','الموضع الحالي'], proposed));
       final notes = <List<String>>[
         ['تاريخ الفحص', cell(data['auditedAt'])],
-        ['الأرقام الامتحانية', zero ? 'جميعها صفر — لا يثبت عدم وجود ارتباطات' : 'شرط الصفر غير متحقق'],
+        ['الأرقام الامتحانية', zero ? 'جميعها صفر — للتدقيق فقط' : 'توجد أرقام مخصصة أو غير مؤكدة — للتدقيق فقط'],
         ['نطاق اللقطة', 'الحقول المعروضة فقط؛ لا تشمل كامل قاعدة البيانات'],
         ['حالة التنفيذ', 'معاينة فقط — لم يرسل أي تعديل'],
         ['سجلات ناقصة', cell(data['incomplete'])],

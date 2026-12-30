@@ -54,6 +54,32 @@ function createNotebookEngine(normalize) {
   };
   const same=(a,b)=>normalize(a.name)===normalize(b.name)&&normalize(a.mother)===normalize(b.mother)&&String(a.year)===String(b.year)&&normalize(a.section)===normalize(b.section);
   const appendConfirmed=(before,after,row)=>after.length===before.length+1&&before.every((x,i)=>same(x,after[i]))&&same(after[after.length-1],row);
+  // The server automatically sorts the roster. Verify its contents, not
+  // positions. Preserve multiplicities and all visible record fields,
+  // including a known exam number. Name normalization is for matching only,
+  // not for proving that existing records have remained unchanged.
+  const cell=v=>String(v??'').normalize('NFC').replace(/\s+/g,' ').trim();
+  const recordKey=r=>JSON.stringify([r.name,r.mother,r.year,r.section,r.exam].map(cell));
+  const insertionConfirmed=(before,after,row)=>{
+    if(after.length!==before.length+1||!cell(row.name))return false;
+    const targetName=normalize(row.name);
+    if(before.some(r=>normalize(r.name)===targetName))return false;
+    const hits=after.filter(r=>normalize(r.name)===targetName);
+    if(hits.length!==1||recordKey(hits[0])!==recordKey(row))return false;
+    const expected=new Map();
+    for(const r of [...before,row]){
+      const k=recordKey(r);expected.set(k,(expected.get(k)||0)+1);
+    }
+    for(const r of after){
+      const k=recordKey(r),n=expected.get(k)||0;
+      if(!n)return false;
+      if(n===1)expected.delete(k);else expected.set(k,n-1);
+    }
+    return expected.size===0;
+  };
+  // Only an incomplete record that was never confirmed or sent can be
+  // deferred. Ambiguous saves and mismatched identities remain blocking.
+  const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
   // An empty/missing exam cell is not zero. The check is necessary,
   // but never sufficient to authorize changing a student's identity.
   const examGate=rows=>{
@@ -90,5 +116,5 @@ function createNotebookEngine(normalize) {
     return {current:rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',from:i+1})),proposed,inversions,review,complete,unknown,examGate:examGate(rows),
       missing:items.filter(x=>x.kind==='missing').length,moved:complete?proposed.filter(x=>x.from!==null&&x.from!==x.to).length:null};
   };
-  return {compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,examGate,planOrder};
+  return {compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,insertionConfirmed,canDefer,examGate,planOrder};
 }

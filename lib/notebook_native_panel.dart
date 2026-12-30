@@ -136,6 +136,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
       (text(r['name'])+' '+text(r['section'])+' '+text(r['status'])).contains(query)).toList();
     return panel([
       heading('طلاب الصف — بالتسلسل الأبجدي'),
+      const Text('يمكن إضافة الطالب المكتمل في أي موضع؛ يرتب الموقع القائمة. الطالب الناقص يؤجل ويمكن تسجيله بعد تحديث بياناته.'),
       Text('المحدد: '+text(data['selected']??0)),
       Wrap(spacing:6,runSpacing:6,children:[
         action('تحديد الكل',Icons.select_all,ready&&!locked?()=>send('all'):null),
@@ -165,9 +166,9 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
   }
   Widget auditPanel() => panel([
     heading('المزامنة ومدقق التسلسل الأبجدي'),
-    const Text('تُقارن حقول الاسم الأربعة من EMIS مع السجلات المطابقة، دون تقسيم الأسماء المركبة. يمكنك إعادة الفحص ومعاينة التسلسل أثناء توقف الدفعة.'),
+    const Text('يرتب الموقع الأسماء تلقائياً. المقارنة المحلية للأسماء المركبة للتدقيق فقط، ولا تمنع إضافة طالب مكتمل. يمكن إعادة الفحص أثناء توقف الدفعة.'),
     action('فحص البيانات والتسلسل من جديد',Icons.fact_check_outlined,ready&&!busy&&!widget.loading&&!widget.sending?()=>send('scan'):null),
-    action('معاينة التسلسل وخطة التصحيح',Icons.sort_by_alpha,checked&&!busy&&!widget.loading&&!widget.sending?widget.onPlan:null),
+    action('تدقيق التسلسل والمواضع المقترحة',Icons.sort_by_alpha,checked&&!busy&&!widget.loading&&!widget.sending?widget.onPlan:null),
     Text(text(data['stats'])),
     Text(text(data['sections'])),
     Text(text(data['log'])),
@@ -235,7 +236,7 @@ class _NotebookOrderPreviewState extends State<NotebookOrderPreview> {
     final showProposed=proposed&&g['complete']!=false;
     final rows=maps(g[showProposed?'proposed':'current']);
     return AlertDialog(
-      title:const Text('خطة معالجة التسلسل — الإدخال الأولي'),
+      title:const Text('تدقيق التسلسل والمطابقة'),
       content:SizedBox(width:600,child:SingleChildScrollView(child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
           const Text('المقارنة بحسب حقول الاسم الأصلية. المواضع المعروضة ليست معرّفات قاعدة البيانات؛ لا يتم تبديل هويات الطلاب.'),
@@ -249,7 +250,7 @@ class _NotebookOrderPreviewState extends State<NotebookOrderPreview> {
             Builder(builder:(context){
               final gate=g['examGate'];
               if(gate is! Map)return const Text('تعذر التحقق من الأرقام الامتحانية.');
-              return Text('الأرقام الامتحانية: صفر '+str(gate['zero'])+' | مخصصة '+str(gate['assigned'])+' | غير مؤكدة '+str(gate['unknown'])+'\n'+(gate['allZero']==true?'جميع الأرقام في هذه المجموعة صفر. هذا لا يثبت عدم وجود ارتباطات أخرى.':'شرط الأرقام الصفرية غير متحقق؛ لا تعتمد خطة تعديل التسلسل في مرحلة الإدخال الأولي.'));
+              return Text('الأرقام الامتحانية: صفر '+str(gate['zero'])+' | مخصصة '+str(gate['assigned'])+' | غير مؤكدة '+str(gate['unknown'])+'\n'+(gate['allZero']==true?'جميع الأرقام في هذه المجموعة صفر.':'توجد أرقام مخصصة أو غير مؤكدة؛ للعلم فقط. لا تُعدل الأرقام أو الهويات بواسطة المدقق.'));
             }),
             Text('أخطاء ترتيب متجاورة: '+maps(g['inversions']).length.toString()+
               ' | طلاب غير موجودين: '+str(g['missing'])+' | مواضع متأثرة: '+(g['complete']==false?'غير محسومة':str(g['moved']))),
@@ -271,7 +272,7 @@ class _NotebookOrderPreviewState extends State<NotebookOrderPreview> {
             ),
             if(rows.length>limit)TextButton(onPressed:()=>setState(()=>limit+=50),child:const Text('عرض المزيد')),
           ],
-          const Text('احفظ نسخة من القائمة المقروءة وخطة المعالجة قبل أي تغيير. النسخة لا تشمل بيانات الخادم غير المعروضة ولا تضمن الاسترجاع. التصحيح الآلي للهوية غير متاح؛ بعد معالجة السجل نفسه أو استخدام وظيفة ترتيب رسمية، أعد الفحص قبل الاستئناف.'),
+          const Text('الموقع يرتب السجلات تلقائياً. المقترح للمقارنة فقط؛ لا يلزم إزاحة أي سجل. يمكن حفظ لقطة من القائمة، أو فتح الموقع لتصحيح بيانات الطالب نفسه ثم إعادة الفحص.'),
         ],
       ))),
       actions:[TextButton(onPressed:()=>Navigator.pop(context,'close'),child:const Text('إغلاق')),
