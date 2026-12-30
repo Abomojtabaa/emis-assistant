@@ -121,7 +121,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel> {
           initialValue:label.isEmpty?null:label,isExpanded:true,
           decoration:InputDecoration(labelText:text(f['title']),border:const OutlineInputBorder()),
           hint:const Text('اختر قيمة'),
-          items:options.map((v)=>DropdownMenuItem(value:v,child:Text(v,overflow:TextOverflow.ellipsis))).toList(),
+          items:[const DropdownMenuItem(value:'',child:Text('بدون اختيار')),for(final v in options)DropdownMenuItem(value:v,child:Text(v,overflow:TextOverflow.ellipsis))],
           onChanged:enabled&&options.isNotEmpty?(v)=>widget.onCommand({'action':'rule','key':key,'label':v??'','fixed':f['fixed']==true}):null,
         ),
         CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,

@@ -25,9 +25,23 @@ function createNotebookEngine(normalize) {
     if(/ادبي|أدبي/.test(n))return 'literary';
     return '';
   };
+  const gradeNumber=value=>{
+    const n=normalize(value).replace(/^(الصف|المرحلة|المرحله|صف|مرحله)\s+/,'');
+    if(/^(الثالث|الثالثة|الثالثه|ثالث|ثالثة|3|٣|۳)(\s|$)/.test(n))return 3;
+    if(/^(الخامس|الخامسة|الخامسه|خامس|خامسة|5|٥|۵)(\s|$)/.test(n))return 5;
+    if(/^(السادس|السادسة|السادسه|سادس|سادسة|6|٦|۶)(\s|$)/.test(n))return 6;
+    return 0;
+  };
+  const terminalGrade=grade=>{
+    const family=branchFamily(grade),n=gradeNumber(grade);
+    if(['primary','science','literary'].includes(family))return n===6;
+    if(family==='middle')return n===3;
+    if(family==='arts')return n===3||n===5;
+    return ['industrial','agricultural','commercial','computing','hospitality','vocational'].includes(family)&&n===3;
+  };
   const branchCompatible=(grade,branch)=>{
-    const f=branchFamily(grade);
-    return !!f&&f===branchFamily(branch);
+    const f=branchFamily(grade),n=gradeNumber(branch);
+    return terminalGrade(grade)&&!!f&&f===branchFamily(branch)&&(!n||n===gradeNumber(grade));
   };
   const genderFamily=value=>{
     const n=normalize(value);
@@ -45,50 +59,11 @@ function createNotebookEngine(normalize) {
     for(let i=0;i<4;i++){const c=compare(a[i],b[i]);if(c)return c;}
     return 0;
   };
-  const compareRecords=(a,b,strict=false)=>{
-    if(validParts(a.parts)&&validParts(b.parts))return compareParts(a.parts,b.parts);
-    if(strict)throw Error('Unverified name components');
-    return compare(a.name,b.name);
-  };
-  const orderIssues=(rows,strict=false)=>{
-    const unknown=rows.flatMap((r,i)=>strict&&!validParts(r.parts)?[{position:i+1,name:r.name}]:[]);
-    const inversions=[];
-    for(let i=1;i<rows.length;i++){
-      const a=rows[i-1],b=rows[i];
-      if(strict&&(!validParts(a.parts)||!validParts(b.parts)))continue;
-      if(compareRecords(a,b,strict)>0)inversions.push({before:i,after:i+1,first:a.name,second:b.name});
-    }
-    return {unknown,inversions};
-  };
-  const ordered=(rows,strict=false)=>{
-    const issues=orderIssues(rows,strict);
-    return !issues.unknown.length&&!issues.inversions.length;
-  };
   const index=rows=>{
     const byName=new Map();
     for(const row of rows){const name=normalize(row.name);if(!byName.has(name))byName.set(name,[]);byName.get(name).push(row);}
     return byName;
   };
-  const priorIssue=(rows,target,isResolved)=>{
-    for(let i=0;i<target;i++)if(!isResolved(i))return i;
-    return -1;
-  };
-  const describeOrder=(rows,strict=false)=>{
-    const {unknown,inversions}=orderIssues(rows,strict);
-    if(unknown.length){const x=unknown[0];return 'تعذر إثبات حقول الاسم للسجل '+x.position+': '+x.name+'؛ يلزم التحقق من مطابقته مع EMIS';}
-    if(inversions.length){const x=inversions[0];return 'خلل التسلسل بين الموضعين '+x.before+' و'+x.after+': '+x.first+' ثم '+x.second;}
-    return '';
-  };
-  const appendIssue=(rows,target,strict=false)=>{
-    const record=typeof target==='string'?{name:target}:target;
-    const issue=describeOrder(rows,strict);if(issue)return issue;
-    if(strict&&!validParts(record.parts))return 'حقول الاسم الرباعي غير مكتملة';
-    const later=rows.findIndex(row=>compareRecords(row,record,strict)>0);
-    if(later>=0)return 'لا يجوز إلحاق '+record.name+'؛ يسبقه في القائمة اسم لاحق أبجدياً في الموضع '+(later+1)+': '+rows[later].name;
-    return '';
-  };
-  const same=(a,b)=>normalize(a.name)===normalize(b.name)&&normalize(a.mother)===normalize(b.mother)&&String(a.year)===String(b.year)&&normalize(a.section)===normalize(b.section);
-  const appendConfirmed=(before,after,row)=>after.length===before.length+1&&before.every((x,i)=>same(x,after[i]))&&same(after[after.length-1],row);
   // The server automatically sorts the roster. Verify its contents, not
   // positions. Preserve multiplicities and all visible record fields,
   // including a known exam number. Name normalization is for matching only,
@@ -115,41 +90,5 @@ function createNotebookEngine(normalize) {
   // Only an incomplete record that was never confirmed or sent can be
   // deferred. Ambiguous saves and mismatched identities remain blocking.
   const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
-  // An empty/missing exam cell is not zero. The check is necessary,
-  // but never sufficient to authorize changing a student's identity.
-  const examGate=rows=>{
-    let zero=0,assigned=0,unknown=0;
-    for(const r of rows){
-      const value=String(r.exam??'').trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
-      if(/^0+$/.test(value))zero++;
-      else if(/^\d+$/.test(value))assigned++;
-      else unknown++;
-    }
-    return {zero,assigned,unknown,total:rows.length,allZero:rows.length>0&&zero===rows.length};
-  };
-  // Read-only proposal: retain every actual record, flag ambiguous names,
-  // and never describe a slot as a student ID or issue a write.
-  const planOrder=(rows,candidates,strict=false)=>{
-    const byName=index(rows),wanted=index(candidates),review=[];
-    const {unknown,inversions}=orderIssues(rows,strict);
-    const items=rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',parts:r.parts,from:i+1,kind:'existing'}));
-    for(const x of unknown)review.push({name:x.name,reason:'تعذر إثبات حقول الاسم في الموضع '+x.position});
-
-    for(const c of candidates){
-      const hits=byName.get(normalize(c.name))||[];
-      if((wanted.get(normalize(c.name))||[]).length!==1||hits.length>1){review.push({name:c.name,reason:'اسم متشابه أو مكرر'});continue;}
-      if(hits.length===1){
-        if(!same(hits[0],c))review.push({name:c.name,reason:'اختلاف في بيانات المطابقة'});
-      }else{
-        items.push({name:c.name,mother:c.mother,year:c.year,section:c.section,parts:c.parts,exam:'',from:null,kind:'missing'});
-      }
-    }
-    const complete=!strict||items.every(x=>validParts(x.parts));
-    if(complete)items.sort((x,y)=>compareRecords(x,y,strict)||(x.from??Number.MAX_SAFE_INTEGER)-(y.from??Number.MAX_SAFE_INTEGER));
-    // No speculative positions when even one name cannot be resolved.
-    const proposed=complete?items.map((x,i)=>({...x,to:i+1})):[];
-    return {current:rows.map((r,i)=>({name:r.name,mother:r.mother,year:r.year,section:r.section,exam:r.exam??'',from:i+1})),proposed,inversions,review,complete,unknown,examGate:examGate(rows),
-      missing:items.filter(x=>x.kind==='missing').length,moved:complete?proposed.filter(x=>x.from!==null&&x.from!==x.to).length:null};
-  };
-  return {presetFields,presetRules,branchFamily,branchCompatible,genderFamily,scopedRows,optionScope,compare,compareParts,validParts,compareRecords,orderIssues,describeOrder,ordered,index,priorIssue,appendIssue,appendConfirmed,insertionConfirmed,canDefer,examGate,planOrder};
+  return {presetFields,presetRules,branchFamily,terminalGrade,branchCompatible,genderFamily,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
 }

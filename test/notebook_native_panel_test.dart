@@ -24,4 +24,35 @@ void main() {
     expect(commands, [{'action': 'stop'}]);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Notebook settings expose dependent fields only after scoped form load', (tester) async {
+    final commands = <Map<String,dynamic>>[];
+    Widget screen(bool loaded, {String selected='3'}) => MaterialApp(home: Scaffold(body: NotebookNativePanel(
+      school:'مدرسة اختبار',
+      data:{
+        'scope':'3','stageLabel':'الثالث المتوسط','settingsReady':loaded,
+        'fields':[
+          {'key':'sex','title':'الجنس','label':'ذكر','options':['ذكر'],'fixed':true},
+          {'key':'branch','title':'الفرع','label':'متوسط','options':['متوسط'],'fixed':true},
+          {'key':'nation','title':'الجنسية','label':'','options':['عراقي'],'fixed':false},
+          {'key':'year','title':'سنة التولد','label':'2010','options':['2010'],'fixed':true},
+        ],
+      },
+      schoolConfirmed:true, stages:const [MapEntry('3','الثالث المتوسط'),MapEntry('6','السادس العلمي')],
+      selectedStage:selected,showAll:false,loading:false,sending:false,catalogFailed:false,loadMessage:'',
+      onStage:(_){},onShowAll:(_){},onRefreshStages:(){},onLoad:(){},onCommand:commands.add,
+      onExport:(_){},onOfficial:(){},onStaff:(){},settingsOpen:true,onCloseSettings:(){},
+    )));
+    await tester.pumpWidget(screen(false));
+    expect(find.text('الجنسية'),findsNothing);
+    expect(find.text('سنة التولد'),findsNothing);
+    await tester.ensureVisible(find.text('معلومات الطلبة'));
+    await tester.tap(find.text('معلومات الطلبة'));
+    expect(commands,[{'action':'loadOptions'}]);
+    await tester.pumpWidget(screen(true));
+    expect(find.text('الجنسية'),findsOneWidget);
+    expect(find.text('سنة التولد'),findsNothing);
+    await tester.pumpWidget(screen(true,selected:'6'));
+    expect(find.text('معلومات الطلبة'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
 }

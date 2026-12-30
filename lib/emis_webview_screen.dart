@@ -1477,6 +1477,9 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final stages = _stages;
     final stage = stages.singleWhere((item) => geoOptionId(item) == id);
     final stageLabel = geoOptionLabel(stage);
+    if(NotebookScreen.gradeOf(stageLabel,schoolName:widget.schoolName)==0){
+      _message('هذا الصف ليس صفاً منتهياً معتمداً للدفتر الإلكتروني.');return;
+    }
     final scope = StudentScanScope.fromCatalogs(
       stageId: id, roomId: '', stages: stages, rooms: const [],
     );
@@ -1554,7 +1557,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       }
     }
     if (result != 'ok') {
-      if (result == 'invalid') { _message('تعذر إثبات معرّفات سجلات الصف؛ لم يُسمح بالحفظ.'); return; }
+      if (result == 'invalid') { _message('تعذر إثبات الصف المنتهي أو معرّفات سجلاته؛ لم يُسمح بالحفظ.'); return; }
       _message(result == 'duplicate'
           ? 'توجد سجلات متطابقة. راجع بيانات الصف في EMIS قبل النقل.'
           : 'تغيّرت الصفحة أو بدأت دفعة أخرى. لم يتم الجلب.');
@@ -1681,7 +1684,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
               icon: const Icon(Icons.layers_outlined),
             ),
           if (native)
-            IconButton(tooltip:'إعدادات الصف',onPressed:_working||_loadingPage||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId?null:()=>setState(()=>_settingsOpen=true),icon:const Icon(Icons.settings_outlined)),
+            IconButton(tooltip:'إعدادات الصف',onPressed:_working||_loadingPage||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId||_nativeData['scope']!=_selected?null:()=>setState(()=>_settingsOpen=true),icon:const Icon(Icons.settings_outlined)),
           if (_ready)
             PopupMenuButton<String>(
               tooltip:'خيارات الدفتر',

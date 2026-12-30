@@ -13,7 +13,6 @@ const cmp=new Intl.Collator('ar',{sensitivity:'base',numeric:true});
 const engine=createNotebookEngine(norm);
 const full=r=>r.slice(0,4).join(' '), mother=r=>r.slice(4,6).join(' '), key=r=>[norm(full(r)),norm(mother(r)),r[6],stage(r[7])].join('|');
 const partsOf=r=>r.slice(0,4).map(str);
-const orderRecord=r=>({name:full(r),parts:partsOf(r),mother:mother(r),year:r[6],section:notebookSection(r)});
 function compareStudent(a,b){const x=partsOf(a),y=partsOf(b);return engine.validParts(x)&&engine.validParts(y)?engine.compareParts(x,y):engine.compare(full(a),full(b));}
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let confirming=false,cancelled=false,busy=false,students=[],selected=new Set(),finished=new Set(),uncertain=new Set(),affiliated=new Set(),blocked=new Set(),batch=null,entering=false;
@@ -229,7 +228,7 @@ function applyRule(k,label,fixed){
   if(!fields.includes(k)||typeof label!=='string'||typeof fixed!=='boolean')return 'invalid';
   if(batch&&scopeFields.includes(k))return 'busy';
   if(!scopeFields.includes(k)&&!settingsReady())return 'unavailable';
-  if(label&&!settingOptions(k).includes(label))return 'invalid';
+  if(label&&!settingOptions(k).includes(label)){if(fixed)return 'invalid';label='';}
   if(k==='branch'&&label&&!engine.branchCompatible(stageLabel,label))return 'invalid';
   const changed=config[k]?.label!==label;
   config[k]={label,fixed:!!label&&fixed};
@@ -304,25 +303,6 @@ async function openForm(){
   abort();const info=await waitFor(()=>{let e=buttonFor('معلومات الطلبة');return enabled(e)&&e;});info.click();
   await delay(1100);await waitFor(()=>{let b=buttonFor('حفظ البيانات');return enabled(b)&&b;},20000);
 }
-// Recover compound name boundaries only from an unambiguous full-name,
-// mother-name and birth-year match in this live source scope.
-function annotateOrder(rows,scope,confirmed=null){
-  const candidates=new Map();
-  for(const r of students){
-    const s=scopeCache.get(key(r));
-    if(!s||JSON.stringify([s.sex,s.branch])!==scope||!engine.validParts(partsOf(r)))continue;
-    const id=JSON.stringify([norm(full(r)),norm(mother(r)),digits(r[6])]);
-    if(!candidates.has(id))candidates.set(id,[]);candidates.get(id).push(r);
-  }
-  return rows.map(row=>{
-    const id=JSON.stringify([norm(row.name),norm(row.mother),digits(row.year)]);
-    const hits=candidates.get(id)||[];
-    if(hits.length===1)return {...row,parts:partsOf(hits[0])};
-    if(confirmed&&norm(row.name)===norm(full(confirmed.r))&&norm(row.mother)===norm(mother(confirmed.r))&&digits(row.year)===digits(confirmed.year)&&hits.length===0)
-      return {...row,parts:partsOf(confirmed.r)};
-    return {...row,parts:null};
-  });
-}
 async function openList(r,allowCache=false){
   let search=controls('input').find(e=>norm(e.placeholder).includes(norm('ابحث عن الطالب')));
   if(search&&str(search.value))throw Error('امسح البحث الموجود في صفحة الدفتر قبل الفحص أو التسجيل');
@@ -330,11 +310,11 @@ async function openList(r,allowCache=false){
   if(allowCache&&scope===activeScope&&groupLists.has(scope)&&lastPage){
     try{
       const state=await stablePage((pg,rows,total)=>total===lastPage.total&&(pg?.current??1)===lastPage.page&&rowsSignature(rows)===lastPage.signature,true,2200);
-      if(findLabel([selectFor('sex').selectedOptions[0]?.textContent],ex.sex,'sex')&&findLabel([selectFor('branch').selectedOptions[0]?.textContent],ex.branch,'branch')&&state){const fresh=annotateOrder(await collectList(true,false),scope);groupLists.set(scope,fresh);return fresh;}
+      if(findLabel([selectFor('sex').selectedOptions[0]?.textContent],ex.sex,'sex')&&findLabel([selectFor('branch').selectedOptions[0]?.textContent],ex.branch,'branch')&&state){const fresh=await collectList(true,false);groupLists.set(scope,fresh);return fresh;}
     }catch(e){if(e.paused)throw e;}
   }
   await choose('sex',ex.sex);await choose('branch',ex.branch);abort();
-  await openForm();const rows=annotateOrder(await collectList(true),scope);activeScope=scope;groupLists.set(scope,rows);return rows;
+  await openForm();const rows=await collectList(true);activeScope=scope;groupLists.set(scope,rows);return rows;
 }
 function classify(i,rows,byName=engine.index(rows)){
   const r=students[i],k=key(r),same=byName.get(norm(full(r)))||[];
@@ -445,7 +425,7 @@ async function run(){
       const liveSave=buttonFor('حفظ البيانات');if(!enabled(liveSave))throw Error('تغير زر الحفظ؛ أعد الفحص');
       saveClicked=true;liveSave.click();
       await waitFor(()=>totalCount()===rows.length+1,22000);
-      const after=annotateOrder(await collectList(false,false),activeScope,{r,year:ex.year}),actual=matches(r,after,ex.year);
+      const after=await collectList(false,false),actual=matches(r,after,ex.year);
       if(actual.length!==1||section(actual[0].section)!==section(ex.section)||!engine.insertionConfirmed(rows,after,actual[0]))throw Error('لم يتأكد حفظ طالب واحد جديد مع بقاء جميع السجلات السابقة دون تغيير؛ توقف للتحقق');
       groupLists.set(activeScope,after);inFlight='';audit.set(i,'saved');
       saveClicked=false;finished.add(k);status.set(i,'حُفظ — شعبة '+ex.section);selected.delete(i);batchProgress();await delay(500);
@@ -469,7 +449,7 @@ async function run(){
 }
 window.emisNotebookImport = (rows,scope,saved,gradeLabel) => {
   if(busy||confirming||pendingPrompt)return 'busy';
-  if(!scope||!engine.scopedRows(rows,gradeLabel)||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
+  if(!scope||!engine.terminalGrade(gradeLabel)||!engine.scopedRows(rows,gradeLabel)||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(batch&&stageKey!==scope)return 'busy';
   const previous=stageKey===scope?JSON.parse(checkpoint()):saved;
