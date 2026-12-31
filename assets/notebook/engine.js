@@ -83,8 +83,30 @@ function createNotebookEngine(normalize) {
     }
     return expected.size===0;
   };
+  const exactText=cell;
+  const exactParts=(a,b)=>validParts(a)&&validParts(b)&&a.every((v,i)=>exactText(v)===exactText(b[i]));
+  const uniqueName=(name,hits,sourceNames)=>Array.isArray(hits)&&hits.length===1&&!!exactText(name)&&exactText(hits[0].name)===exactText(name)&&sourceNames.filter(v=>normalize(v)===normalize(name)).length===1;
+  // An edit replaces exactly one already-existing row. No changes to the
+  // exam number, other rows or total roster size are allowed.
+  const replacementConfirmed=(before,after,old,row)=>{
+    if(before.length!==after.length||!exactText(old.name)||exactText(old.name)!==exactText(row.name)||exactText(old.exam)!==exactText(row.exam))return false;
+    const oldKey=recordKey(old),newKey=recordKey(row),name=normalize(old.name);
+    const original=before.filter(r=>normalize(r.name)===name),actual=after.filter(r=>normalize(r.name)===name);
+    if(original.length!==1||actual.length!==1||recordKey(original[0])!==oldKey||recordKey(actual[0])!==newKey)return false;
+    const expected=new Map();
+    for(const r of before){
+      const k=recordKey(r)===oldKey?newKey:recordKey(r);
+      expected.set(k,(expected.get(k)||0)+1);
+    }
+    for(const r of after){
+      const k=recordKey(r),n=expected.get(k)||0;
+      if(!n)return false;
+      if(n===1)expected.delete(k);else expected.set(k,n-1);
+    }
+    return expected.size===0;
+  };
   // Only an incomplete record that was never confirmed or sent can be
   // deferred. Ambiguous saves and mismatched identities remain blocking.
   const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
-  return {presetFields,presetRules,endCheckpoint,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
+  return {presetFields,presetRules,endCheckpoint,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,exactText,exactParts,uniqueName,replacementConfirmed,canDefer};
 }
