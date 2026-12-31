@@ -359,11 +359,13 @@ function classify(i,rows,byName=engine.index(rows)){
   const exact=matches(r,same,r[6]);
   let type='new',message='غير مسجل — جاهز';
   if(exact.length===1&&same.length===1){
-    if(section(exact[0].section)!==section(notebookSection(r))){type='difference';message='اختلاف الشعبة — يحتاج مراجعة قبل المتابعة';}
+    if(section(exact[0].section)==='ض'){affiliated.add(k);type=status.get(i)?.startsWith('حُفظ')?'saved':'existing';message=(type==='saved'?'حُفظ':'موجود مسبقاً — مطابق')+' — انتساب (ض)؛ شعبة EMIS: '+(r[8]||'غير محددة');}
+    else if(section(exact[0].section)!==section(notebookSection(r))){type='difference';message='اختلاف الشعبة — يحتاج مراجعة قبل المتابعة';}
     else{type=status.get(i)?.startsWith('حُفظ')?'saved':'existing';message=type==='saved'?status.get(i):'موجود مسبقاً — بيانات المطابقة متوافقة';}
   }else if(same.length){type=same.length>1?'conflict':'difference';message=same.length>1?'اسم مكرر أو متشابه — مراجعة':'اختلاف الاسم أو الأم أو التولد — مراجعة';}
   else if(uncertain.has(k)){type='uncertain';message='حفظ غير مؤكد — يلزم التحقق يدوياً';}
   else if(finished.has(k)){type='conflict';message='سجل سبق تأكيده غير ظاهر الآن';}
+  else if(validate(r)){type='incomplete';message=validate(r);}
   if(type==='existing'||type==='saved'){finished.add(k);blocked.delete(k);uncertain.delete(k);if(inFlight===sid(r))inFlight='';selected.delete(i);}
   else if(type!=='new'){blocked.add(k);}
   else{blocked.delete(k);}
@@ -394,7 +396,7 @@ async function preflight(forSave=false){
   abort();invalidateAudit();log('مطابقة طلاب الصف مع الدفتر؛ لن يتم الحفظ أثناء الفحص.');
   const groups=new Map();
   for(let i=0;i<students.length;i++){
-    const r=students[i];const problem=validate(r);
+    const r=students[i];const problem=validate(r,true);
     if(problem){status.set(i,problem);audit.set(i,'incomplete');continue;}
     abort();const scope=await resolveScope(r),id=JSON.stringify([scope.sex,scope.branch]);
     if(!groups.has(id))groups.set(id,[]);groups.get(id).push(i);
@@ -471,9 +473,9 @@ async function run(){
       saveClicked=true;liveSave.click();
       await waitFor(()=>totalCount()===rows.length+1,22000);
       const after=await collectList(false,false),actual=matches(r,after,ex.year);
-      if(actual.length!==1||section(actual[0].section)!==section(ex.section)||!engine.insertionConfirmed(rows,after,actual[0]))throw Error('لم يتأكد حفظ طالب واحد جديد مع بقاء جميع السجلات السابقة دون تغيير؛ توقف للتحقق');
+      if(actual.length!==1||(section(actual[0].section)!=='ض'&&section(actual[0].section)!==section(ex.section))||!engine.insertionConfirmed(rows,after,actual[0]))throw Error('لم يتأكد حفظ طالب واحد جديد مع بقاء جميع السجلات السابقة دون تغيير؛ توقف للتحقق');
       groupLists.set(activeScope,after);inFlight='';audit.set(i,'saved');
-      saveClicked=false;finished.add(k);status.set(i,'حُفظ — شعبة '+ex.section);selected.delete(i);batchProgress();await delay(500);
+      saveClicked=false;finished.add(k);if(section(actual[0].section)==='ض')affiliated.add(k);status.set(i,section(actual[0].section)==='ض'?'حُفظ — انتساب (ض)؛ شعبة EMIS: '+(r[8]||'غير محددة'):'حُفظ — شعبة '+actual[0].section);selected.delete(i);batchProgress();await delay(500);
     }
     await preflight();
     const remaining=batch.ids.filter(i=>!resolved(i));
