@@ -497,7 +497,9 @@ async function run(){
 }
 window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
   if(busy||confirming||pendingPrompt||terminated||terminateRequested)return 'busy';
-  if(!scope||!engine.terminalGrade(gradeLabel)||!engine.scopedRows(rows,gradeLabel)||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
+  if(!scope||!engine.terminalGrade(gradeLabel))return 'unsupported-grade';
+  if(!engine.scopedRows(rows,gradeLabel))return 'scope-mismatch';
+  if(rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid-ids';
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(stageKey&&stageKey!==scope&&(batch||acknowledged!==checkpoint()))return 'unsaved';
   const previous=stageKey===scope?JSON.parse(checkpoint()):saved;

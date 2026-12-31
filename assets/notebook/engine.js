@@ -23,10 +23,15 @@ function createNotebookEngine(normalize) {
     if(/متوسط/.test(n))return 'middle';
     if(/علمي/.test(n))return 'science';
     if(/ادبي|أدبي/.test(n))return 'literary';
+    // EMIS can name the terminal secondary grade without a track.
+    if(/اعدادي|إعدادي|أعدادي|اعدادية|إعدادية/.test(n))return 'preparatory';
     return '';
   };
   const gradeNumber=value=>{
     const n=normalize(value).replace(/^(الصف|المرحلة|المرحله|صف|مرحله)\s+/,'');
+    if(/^(الاول|الأول|الاولى|الاولي|اول|أول|1|١|۱)(\s|$)/.test(n))return 1;
+    if(/^(الثاني|الثانية|الثانيه|ثاني|2|٢|۲)(\s|$)/.test(n))return 2;
+    if(/^(الرابع|الرابعة|الرابعه|رابع|4|٤|۴)(\s|$)/.test(n))return 4;
     if(/^(الثالث|الثالثة|الثالثه|ثالث|ثالثة|3|٣|۳)(\s|$)/.test(n))return 3;
     if(/^(الخامس|الخامسة|الخامسه|خامس|خامسة|5|٥|۵)(\s|$)/.test(n))return 5;
     if(/^(السادس|السادسة|السادسه|سادس|سادسة|6|٦|۶)(\s|$)/.test(n))return 6;
@@ -34,14 +39,18 @@ function createNotebookEngine(normalize) {
   };
   const terminalGrade=grade=>{
     const family=branchFamily(grade),n=gradeNumber(grade);
-    if(['primary','science','literary'].includes(family))return n===6;
+    if(['primary','science','literary','preparatory'].includes(family))return n===6;
     if(family==='middle')return n===3;
     if(family==='arts')return n===3||n===5;
     return ['industrial','agricultural','commercial','computing','hospitality','vocational'].includes(family)&&n===3;
   };
   const branchCompatible=(grade,branch)=>{
     const f=branchFamily(grade),n=gradeNumber(branch);
-    return terminalGrade(grade)&&!!f&&f===branchFamily(branch)&&(!n||n===gradeNumber(grade));
+    const target=branchFamily(branch);
+    // A generic preparatory grade does not prove scientific/literary track.
+    // Require the operator to choose an exact live compatible branch.
+    const compatible=f==='preparatory'?['science','literary','preparatory'].includes(target):f===target;
+    return terminalGrade(grade)&&!!f&&compatible&&(!n||n===gradeNumber(grade));
   };
   const exactBranch=(grade,chosen,options)=>{
     if(!chosen||!branchCompatible(grade,chosen))return '';

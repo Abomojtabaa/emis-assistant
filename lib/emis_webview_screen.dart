@@ -1724,7 +1724,10 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
     if (result != 'ok') {
       if (result == 'unsaved') { _message('لم يثبت حفظ إعدادات ودفعة الصف السابق؛ أعد المحاولة.'); return; }
-      if (result == 'invalid') { _message('تعذر إثبات الصف المنتهي أو معرّفات سجلاته؛ لم يُسمح بالحفظ.'); return; }
+      if (result == 'unsupported-grade') { _message('تسمية الصف غير مدعومة في محرك الدفتر: '+stageLabel+'؛ لم يتم النقل.'); return; }
+      if (result == 'scope-mismatch') { _message('بيانات الطلاب لا تطابق الصف المختار؛ لم يتم النقل.'); return; }
+      if (result == 'invalid-ids') { _message('معرّفات الطلاب ناقصة أو مكررة؛ لم يتم النقل.'); return; }
+      if (result == 'invalid') { _message('تعذر التحقق من بيانات الصف؛ لم يتم النقل.'); return; }
       _message(result == 'duplicate'
           ? 'توجد سجلات متطابقة. راجع بيانات الصف في EMIS قبل النقل.'
           : 'تغيّرت الصفحة أو بدأت دفعة أخرى. لم يتم الجلب.');
