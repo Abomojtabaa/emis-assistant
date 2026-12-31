@@ -67,20 +67,6 @@ void main() {
       expect(NotebookPage.allows(url), isFalse);
     }
   });
-  test('Only supported notebook stages match the live catalog', () {
-    expect(NotebookScreen.gradeOf('الصف الثالث المتوسط'), 3);
-    expect(NotebookScreen.gradeOf('السادس الإعدادي العلمي'), 6);
-    expect(NotebookScreen.gradeOf('السادس الابتدائي'), 6);
-    expect(NotebookScreen.gradeOf('السادس الأدبي'), 6);
-    expect(NotebookScreen.gradeOf('الثالث الصناعي'), 3);
-    expect(NotebookScreen.gradeOf('الثالث الزراعي'), 3);
-    expect(NotebookScreen.gradeOf('الثالث التجاري'), 3);
-    expect(NotebookScreen.gradeOf('الخامس فنون جميلة'), 5);
-    expect(NotebookScreen.gradeOf('المرحلة الخامسة', schoolName: 'معهد الفنون الجميلة'), 5);
-    expect(NotebookScreen.gradeOf('الثالث الابتدائي'), 0);
-    expect(NotebookScreen.gradeOf('الثاني متوسط'), 0);
-  });
-
   test('Only registration fields leave the app, with birth year only', () {
     expect(NotebookScreen.studentRow({
       'name': ' أ ', 'fatherName': 'ب', 'grandFatherName': 'ج',
@@ -95,8 +81,9 @@ void main() {
       {'value': 18, 'displayName': 'الثالث الابتدائي'},
       {'value': 27, 'displayName': 'السادس العلمي'},
     ]);
-    expect(options.map((item) => item['value']), [15, 27]);
+    expect(options.map((item) => item['value']), [15, 18, 27]);
     expect(options.last['displayName'], 'السادس العلمي');
     expect(NotebookScreen.supportedStages([]), isEmpty);
+    expect(NotebookScreen.supportedStages([{'value': 41, 'displayName': 'صف مستحدث'}]).single['value'], 41);
   });
 }

@@ -112,15 +112,13 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
         Expanded(child:DropdownButtonFormField<String>(
           key:ValueKey(widget.selectedStage),isExpanded:true,
           initialValue:widget.stages.any((s)=>s.key==widget.selectedStage)?widget.selectedStage:null,
-          decoration:const InputDecoration(labelText:'الصف المنتهي',border:OutlineInputBorder()),
+          decoration:const InputDecoration(labelText:'الصف المصدر في EMIS',border:OutlineInputBorder()),
           hint:Text(widget.catalogFailed?'تعذر تحميل الصفوف':'اختر الصف'),
           items:widget.stages.map((s)=>DropdownMenuItem(value:s.key,child:Text(s.value,overflow:TextOverflow.ellipsis))).toList(),
           onChanged:locked?null:widget.onStage,
         )),
         IconButton(tooltip:'تحديث الصفوف',onPressed:locked?null:widget.onRefreshStages,icon:const Icon(Icons.refresh)),
       ]),
-      CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,title:const Text('إظهار جميع الصفوف المتاحة'),
-        value:widget.showAll,onChanged:locked?null:(v)=>widget.onShowAll(v??false)),
     ],
     if(!ready||stageExpanded||batch)FilledButton.icon(
       onPressed:widget.selectedStage==null||blocked?null:widget.onLoad,
@@ -143,7 +141,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
         DropdownButtonFormField<String>(
           key:ValueKey(text(data['scope'])+'|'+key+'|'+label),
           initialValue:label.isEmpty?null:label,isExpanded:true,
-          decoration:InputDecoration(labelText:mixed&&key=='sex'?'الجنس لتحميل النموذج':text(f['title']),
+          decoration:InputDecoration(labelText:key=='branch'?'الفرع الوجهة في الدفتر':mixed&&key=='sex'?'الجنس لتحميل النموذج':text(f['title']),
             border:const OutlineInputBorder(),errorText:invalid?'القيمة المحفوظة غير متاحة':null),
           hint:const Text('اختر قيمة'),
           items:[const DropdownMenuItem(value:'',child:Text('غير مثبت')),for(final x in shown)DropdownMenuItem(value:x,child:Text(x,overflow:TextOverflow.ellipsis))],
@@ -162,6 +160,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       ]),
       panel([
         heading('تحديد نطاق التسجيل'),
+        const Text('اختر الفرع الذي تريد التسجيل فيه. أنت المسؤول عن صحة اختيار الصف والفرع.'),
         if(field('sex')!=null)item(field('sex')!),
         if(field('branch')!=null)item(field('branch')!),
         FilledButton.icon(onPressed:!blocked&&text(field('sex')?['label']).isNotEmpty&&text(field('branch')?['label']).isNotEmpty?()=>send('loadOptions'):null,

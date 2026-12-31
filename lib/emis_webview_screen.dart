@@ -680,23 +680,10 @@ class NotebookScreen extends StatefulWidget {
   });
   final String token, schoolId, schoolName;
 
+  // Present the school's complete live catalog. The operator chooses the
+  // source stage, independently of the official notebook branch.
   static List<Map<String, dynamic>> supportedStages(List<Map<String, dynamic>> stages,
-      {String schoolName = ''}) => stages.where((item) =>
-          gradeOf(geoOptionLabel(item), schoolName: schoolName) != 0).toList();
-
-  static int gradeOf(String label, {String schoolName = ''}) {
-    final name = EmisOptions.norm(label).replaceFirst(RegExp(r'^(الصف|المرحله|صف|مرحله)\s+'), '');
-    final third = RegExp(r'^(الثالث|الثالثه|ثالث|ثالثه|3|٣|۳)(\s|$)').hasMatch(name);
-    final sixth = RegExp(r'^(السادس|السادسه|سادس|سادسه|6|٦|۶)(\s|$)').hasMatch(name);
-    final fifth = RegExp(r'^(الخامس|الخامسه|خامس|خامسه|5|٥|۵)(\s|$)').hasMatch(name);
-    final vocational = RegExp(r'مهني|صناع|زراع|تجار|فنون|حاسوب|سياح|فندق|تطبيق').hasMatch(name);
-    if (sixth && !name.contains('متوسط')) return 6;
-    if (third && !name.contains('ابتدائي') &&
-        (vocational || !name.contains('اعدادي'))) return 3;
-    if (fifth && (name.contains('فنون') || EmisOptions.norm(schoolName).contains('فنون'))) return 5;
-    if (RegExp(r'منتهي|نهائي|تخرج').hasMatch(name)) return 1;
-    return 0;
-  }
+      {String schoolName = ''}) => List<Map<String,dynamic>>.of(stages);
 
   static List<String> studentRow(Map<String, dynamic> detail, String stageLabel) {
     final date = (detail['dateOfBirth'] ?? '').toString().trim();
@@ -954,8 +941,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   String? _loadedStageId;
   String _lastCheckpoint = '';
   bool _reportReady = false;
-  bool _showAllStages = false;
-  List<Map<String, dynamic>> _allStages = [];
   bool get _signedInPage => _authenticated && const {
     '/', '/studentssch', '/studentssch/', '/teachers', '/teachers/',
   }.contains(_path);
@@ -979,8 +964,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       final prefs=await SharedPreferences.getInstance();
       final last=previous??prefs.getString(_lastNotebookStageKey);
       if (mounted) setState(() {
-        _allStages = stages;
-        _stages = _showAllStages ? stages : NotebookScreen.supportedStages(stages, schoolName: widget.schoolName);
+        _stages = NotebookScreen.supportedStages(stages, schoolName: widget.schoolName);
         if(_stages.any((item)=>geoOptionId(item)==last))_selected=last;
       });
     } catch (_) {
@@ -1475,13 +1459,11 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   Widget _nativePanel() => NotebookNativePanel(
     school:widget.schoolName,data:_nativeData,schoolConfirmed:_schoolConfirmed,
     stages:[for(final item in _stages) MapEntry(geoOptionId(item),geoOptionLabel(item))],
-    selectedStage:_selected,showAll:_showAllStages,
+    selectedStage:_selected,showAll:true,
     loading:_working||_loadingStages||_loadingPage,sending:_nativeSending,
     catalogFailed:_catalogFailed,loadMessage:_progress,
     onStage:(v)=>unawaited(_run(()=>_selectNotebookStage(v))),
-    onShowAll:(v)=>setState((){_showAllStages=v;
-      _stages=v?_allStages:NotebookScreen.supportedStages(_allStages,schoolName:widget.schoolName);
-      if(!_stages.any((item)=>geoOptionId(item)==_selected)){_selected=null;_settingsOpen=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;}}),
+    onShowAll:(_){},
     onRefreshStages:()=>unawaited(_refreshStages()),
     onLoad:()=>unawaited(_run(_loadGrade)),
     onCommand:(cmd)=>unawaited(_nativeCommand(cmd)),
@@ -1643,9 +1625,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final stages = _stages;
     final stage = stages.singleWhere((item) => geoOptionId(item) == id);
     final stageLabel = geoOptionLabel(stage);
-    if(NotebookScreen.gradeOf(stageLabel,schoolName:widget.schoolName)==0){
-      _message('هذا الصف ليس صفاً منتهياً معتمداً للدفتر الإلكتروني.');return;
-    }
     final scope = StudentScanScope.fromCatalogs(
       stageId: id, roomId: '', stages: stages, rooms: const [],
     );
@@ -1724,7 +1703,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
     if (result != 'ok') {
       if (result == 'unsaved') { _message('لم يثبت حفظ إعدادات ودفعة الصف السابق؛ أعد المحاولة.'); return; }
-      if (result == 'unsupported-grade') { _message('تسمية الصف غير مدعومة في محرك الدفتر: '+stageLabel+'؛ لم يتم النقل.'); return; }
       if (result == 'scope-mismatch') { _message('بيانات الطلاب لا تطابق الصف المختار؛ لم يتم النقل.'); return; }
       if (result == 'invalid-ids') { _message('معرّفات الطلاب ناقصة أو مكررة؛ لم يتم النقل.'); return; }
       if (result == 'invalid') { _message('تعذر التحقق من بيانات الصف؛ لم يتم النقل.'); return; }
@@ -1796,8 +1774,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     showDialog<void>(context:context,builder:(context)=>AlertDialog(
       title:const Text('خطوات استخدام الدفتر'),
       content:const SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
-        Text('١. تحقق من حساب المدرسة، واختر صفاً منتهياً واجلب بياناته.'),
-        Text('٢. اختر الجنس والفرع واضغط معلومات الطلبة. احفظ إعدادات الصف.'),
+        Text('١. تحقق من حساب المدرسة، واختر الصف المطلوب من EMIS واجلب بياناته.'),
+        Text('٢. اختر الجنس والفرع المطلوب في الدفتر واضغط معلومات الطلبة. مسؤولية اختيار الصف والفرع تقع على المستخدم.'),
         Text('٣. تتم المطابقة آلياً، ثم حدد الطلاب والانتساب.'),
         Text('٤. راجع ملخص التسجيل وأكد الوجهة. يمكنك الإيقاف والاستئناف.'),
         Text('٥. راجع النتائج وصدّر التقرير، وصحح السجلات الناقصة في EMIS.'),

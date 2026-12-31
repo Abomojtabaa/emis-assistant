@@ -9,52 +9,12 @@ function createNotebookEngine(normalize) {
     return rule&&typeof rule.label==='string'&&rule.label.length<=160
       ? [[k,{label:rule.label.trim(),fixed:rule.fixed===true}]] : [];
   }));
-  // Do not route a source grade into a different official branch.
-  const branchFamily=value=>{
-    const n=normalize(value);
-    if(/صناع/.test(n))return 'industrial';
-    if(/زراع/.test(n))return 'agricultural';
-    if(/تجار/.test(n))return 'commercial';
-    if(/فنون/.test(n))return 'arts';
-    if(/حاسوب/.test(n))return 'computing';
-    if(/سياح|فندق/.test(n))return 'hospitality';
-    if(/مهني|تطبيق/.test(n)&&!/علمي/.test(n))return 'vocational';
-    if(/ابتدائ/.test(n))return 'primary';
-    if(/متوسط/.test(n))return 'middle';
-    if(/علمي/.test(n))return 'science';
-    if(/ادبي|أدبي/.test(n))return 'literary';
-    // EMIS can name the terminal secondary grade without a track.
-    if(/اعدادي|إعدادي|أعدادي|اعدادية|إعدادية/.test(n))return 'preparatory';
-    return '';
-  };
-  const gradeNumber=value=>{
-    const n=normalize(value).replace(/^(الصف|المرحلة|المرحله|صف|مرحله)\s+/,'');
-    if(/^(الاول|الأول|الاولى|الاولي|اول|أول|1|١|۱)(\s|$)/.test(n))return 1;
-    if(/^(الثاني|الثانية|الثانيه|ثاني|2|٢|۲)(\s|$)/.test(n))return 2;
-    if(/^(الرابع|الرابعة|الرابعه|رابع|4|٤|۴)(\s|$)/.test(n))return 4;
-    if(/^(الثالث|الثالثة|الثالثه|ثالث|ثالثة|3|٣|۳)(\s|$)/.test(n))return 3;
-    if(/^(الخامس|الخامسة|الخامسه|خامس|خامسة|5|٥|۵)(\s|$)/.test(n))return 5;
-    if(/^(السادس|السادسة|السادسه|سادس|سادسة|6|٦|۶)(\s|$)/.test(n))return 6;
-    return 0;
-  };
-  const terminalGrade=grade=>{
-    const family=branchFamily(grade),n=gradeNumber(grade);
-    if(['primary','science','literary','preparatory'].includes(family))return n===6;
-    if(family==='middle')return n===3;
-    if(family==='arts')return n===3||n===5;
-    return ['industrial','agricultural','commercial','computing','hospitality','vocational'].includes(family)&&n===3;
-  };
-  const branchCompatible=(grade,branch)=>{
-    const f=branchFamily(grade),n=gradeNumber(branch);
-    const target=branchFamily(branch);
-    // A generic preparatory grade does not prove scientific/literary track.
-    // Require the operator to choose an exact live compatible branch.
-    const compatible=f==='preparatory'?['science','literary','preparatory'].includes(target):f===target;
-    return terminalGrade(grade)&&!!f&&compatible&&(!n||n===gradeNumber(grade));
-  };
-  const exactBranch=(grade,chosen,options)=>{
-    if(!chosen||!branchCompatible(grade,chosen))return '';
-    const hits=options.filter(v=>branchCompatible(grade,v)&&normalize(v)===normalize(chosen));
+  // The operator selects the official destination independently of the
+  // EMIS source grade. No inference from Arabic grade or branch labels.
+  // Require the selected label to identify exactly one live option.
+  const exactBranch=(chosen,options)=>{
+    if(typeof chosen!=='string'||!normalize(chosen)||!Array.isArray(options))return '';
+    const hits=options.filter(v=>typeof v==='string'&&normalize(v)===normalize(chosen));
     return hits.length===1?hits[0]:'';
   };
   // End only the local batch. Retain the minimal identity journal needed
@@ -126,5 +86,5 @@ function createNotebookEngine(normalize) {
   // Only an incomplete record that was never confirmed or sent can be
   // deferred. Ambiguous saves and mismatched identities remain blocking.
   const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
-  return {presetFields,presetRules,endCheckpoint,branchFamily,terminalGrade,branchCompatible,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
+  return {presetFields,presetRules,endCheckpoint,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
 }
