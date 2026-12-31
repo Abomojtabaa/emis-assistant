@@ -48,6 +48,15 @@ function createNotebookEngine(normalize) {
     const hits=options.filter(v=>branchCompatible(grade,v)&&normalize(v)===normalize(chosen));
     return hits.length===1?hits[0]:'';
   };
+  // End only the local batch. Retain the minimal identity journal needed
+  // to reconcile previous writes, including an in-flight save and its room.
+  const endCheckpoint=source=>{
+    const ids=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&/^\d{1,24}$/.test(x)):[];
+    const confirmed=[...new Set(ids(source.confirmed))];
+    const uncertain=[...new Set([...ids(source.uncertain),...ids([source.inFlight])])];
+    const keep=new Set([...confirmed,...uncertain]);
+    return {v:1,scope:source.scope,config:{},plan:[],aff:ids(source.aff).filter(id=>keep.has(id)),confirmed,uncertain,inFlight:''};
+  };
   const genderFamily=value=>{
     const n=normalize(value);
     if(/^(ذكر|ذكور|بنين|طالب)$/.test(n))return 'male';
@@ -108,5 +117,5 @@ function createNotebookEngine(normalize) {
   // Only an incomplete record that was never confirmed or sent can be
   // deferred. Ambiguous saves and mismatched identities remain blocking.
   const canDefer=(kind,problem,uncertain,finished)=>kind==='incomplete'&&!!problem&&!uncertain&&!finished;
-  return {presetFields,presetRules,branchFamily,terminalGrade,branchCompatible,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
+  return {presetFields,presetRules,endCheckpoint,branchFamily,terminalGrade,branchCompatible,exactBranch,genderFamily,mixedRoster,rosterGender,genderRule,scopedRows,optionScope,compare,compareParts,validParts,index,insertionConfirmed,canDefer};
 }

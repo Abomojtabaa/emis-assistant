@@ -29,6 +29,7 @@ function answerNative(id,value){
   pendingPrompt=null;p.resolve(value);return 'ok';
 }
 let mixedSchool=false, schoolLabel='', setupNeeded=true, operation='idle', history=[];
+let restoreDecision=false, terminateRequested=false, terminated=false;
 let stageLabel='', loadedOptionsKey='', loadedOptions=Object.create(null), settingsMessage='';
 let stageKey='', acknowledged='', inFlight='', restoreBlocked=false, missingIds=[], startedAt=0, activeScope='', lastPage=null, outside=[], checked=false, auditedAt='';
 const sid=r=>str(r[13]);
@@ -39,7 +40,30 @@ function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnaps
 window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
 window.emisNotebookActive=()=>busy||confirming||!!pendingPrompt;
-window.emisNotebookCanSwitch=()=>!busy&&!confirming&&!pendingPrompt&&(!stageKey||acknowledged===checkpoint())?'ok':'unsaved';
+window.emisNotebookCanSwitch=()=>!batch&&!busy&&!confirming&&!pendingPrompt&&(!stageKey||acknowledged===checkpoint())?'ok':'unsaved';
+window.emisNotebookRelease=()=>{
+  if(!terminated||busy||confirming||pendingPrompt||acknowledged!==checkpoint())return 'unsaved';
+  students=[];selected.clear();finished.clear();uncertain.clear();affiliated.clear();blocked.clear();status.clear();scopeCache.clear();invalidateAudit();
+  stageKey='';stageLabel='';inFlight='';orphanUncertain=[];history=[];terminated=false;terminateRequested=false;restoreDecision=false;render();$('panel').hidden=true;return 'ok';
+};
+function finalizeTermination(){
+  if(!terminateRequested||busy||confirming||pendingPrompt)return;
+  const journal=engine.endCheckpoint(JSON.parse(checkpoint()));
+  const keep=new Set(journal.aff),unknown=new Set(journal.uncertain);
+  affiliated.clear();uncertain.clear();
+  for(const r of students){if(keep.has(sid(r)))affiliated.add(key(r));if(unknown.has(sid(r)))uncertain.add(key(r));}
+  const ids=new Set(students.map(sid));orphanUncertain=journal.uncertain.filter(id=>!ids.has(id));
+  inFlight='';batch=null;missingIds=[];restoreBlocked=false;restoreDecision=false;selected.clear();lastCompletedIds=[];
+  for(const k of Object.keys(config))delete config[k];clearOptionScope();scopeCache.clear();invalidateAudit();status.clear();blocked.clear();
+  terminateRequested=false;terminated=true;entering=false;operation='idle';$('studentName').textContent='';tick(0,1);log('أُنهيت الدفعة محلياً. السجلات المحفوظة باقية في الموقع.');refreshOptions();render();
+}
+function requestTermination(){
+  if(terminated)return;
+  terminateRequested=true;cancelled=true;
+  if(pendingPrompt)answerNative(pendingPrompt.id,null);
+  if(busy){log('طُلب الإيقاف النهائي؛ يتوقف الإرسال الجديد وتُحسم نتيجة أي حفظ جارٍ أولاً.');return;}
+  finalizeTermination();
+}
 async function persistBeforeSave(){const value=checkpoint();await waitFor(()=>acknowledged===value,12000);}
 function invalidateAudit(){checked=false;auditedAt='';audit.clear();groupLists.clear();activeScope='';lastPage=null;outside=[];}
 function guardSession(){if(location.origin!=='https://edustd.ur.gov.iq'||!/^\/studentssch\/?$/.test(location.pathname)||!document.querySelector('a[href*="/logout" i],form[action*="/logout" i],button[formaction*="/logout" i]'))throw Error('انتهت الجلسة أو تغيرت الصفحة؛ أعد الدخول والفحص');}
@@ -56,7 +80,7 @@ $('review').onclick=()=>{if(!busy){$('progressPanel').hidden=true;window.emisNot
 $('stop').onclick=()=>{cancelled=true;log('طُلب الإيقاف. إن أُرسل الحفظ ننتظر التحقق منه، وإلا نتوقف قبل الحفظ.');$('stop').disabled=true;};
 $('resume').onclick=()=>run();
 window.emisNotebookBusy=()=>busy || confirming || !!batch || !!pendingPrompt;
-function running(v){busy=v;$('stop').disabled=!v;$('resume').hidden=v||!batch;$('review').disabled=v;$('loadOptions').disabled=v||!!batch;for(const e of $('options').querySelectorAll('input,select'))e.disabled=v||!!batch;for(const id of ['all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(v){$('progressPanel').hidden=nativeMode;}if(!v)render();}
+function running(v){busy=v;$('stop').disabled=!v;$('resume').hidden=v||!batch;$('review').disabled=v;$('loadOptions').disabled=v||!!batch;for(const e of $('options').querySelectorAll('input,select'))e.disabled=v||!!batch;for(const id of ['all','none','search','affAll','affNone','scan','resetBatch'])if($(id))$(id).disabled=v;if($('run'))$('run').disabled=v||!selected.size;if(v){$('progressPanel').hidden=nativeMode;}if(!v){render();finalizeTermination();}}
 function abort(){guardSession();if(!navigator.onLine)throw Error('انقطع الاتصال؛ أعد الفحص قبل الاستئناف');if(cancelled){let e=Error('تم الإيقاف بطلب المستخدم');e.paused=true;throw e;}}
 function ask(message){
   if(nativeMode)return requestNative('confirm',message).then(v=>v===true);
@@ -108,7 +132,7 @@ $('all').onclick=()=>{if(busy||batch)return;students.forEach((r,i)=>{if(!resolve
 $('none').onclick=()=>{if(busy||batch)return;selected.clear();render();};
 function bulkAffiliation(v){if(busy||batch)return;const ids=students.map((r,i)=>i).filter(canAff);for(const i of ids)setRowAff(i,v);render();}
 $('affAll').onclick=()=>bulkAffiliation(true);$('affNone').onclick=()=>bulkAffiliation(false);
-$('resetBatch').onclick=async()=>{if(busy||!batch)return;if(!await ask('إنهاء الدفعة الحالية؟ السجلات المحفوظة تبقى في الدفتر ولن تُحذف.'))return;batch=null;restoreBlocked=false;missingIds=[];entering=false;$('progressPanel').hidden=true;tick(0,1);log('أُنهِيَت الدفعة. يمكن تعديل الاختيار والانتساب ثم بدء دفعة جديدة.');render();};
+$('resetBatch').onclick=async()=>{if(busy||!batch)return;if(await ask('إنهاء الدفعة الحالية ومسح إعداداتها؟ السجلات المحفوظة تبقى في الموقع.'))requestTermination();};
 const visible=e=>!!e&&e.isConnected&&e.getClientRects().length>0;
 const controls=(selector)=>Array.from(document.querySelectorAll(selector)).filter(visible);
 function unique(a,label){if(a.length!==1)throw Error('لم يمكن تحديد '+label+' بشكل فريد ('+a.length+')');return a[0];}
@@ -148,10 +172,8 @@ function refreshOptions(){
     // Retain an already selected label when a dependent list is temporarily absent.
     if(saved.label&&!options.includes(saved.label)){const o=document.createElement('option');o.value=saved.label;o.textContent=saved.label+' (تحتاج تحققاً)';select.append(o);}
     select.value=saved.label;select.disabled=busy||!!batch;
-    const fixed=document.createElement('input');fixed.type='checkbox';fixed.checked=saved.fixed;fixed.disabled=busy||!!batch;
-    const caption=document.createElement('label');caption.append(fixed,document.createTextNode(' تثبيت للدفعة'));
-    const changed=()=>{applyRule(k,select.value,fixed.checked);};
-    select.onchange=changed;fixed.onchange=changed;row.append(select,caption);
+    const changed=()=>{applyRule(k,select.value,!!select.value);};
+    select.onchange=changed;row.append(select);
   }
 }
 for(const k of fields){const row=document.createElement('div');row.className='field';row.id='option_'+k;$('options').append(row);}
@@ -235,10 +257,10 @@ function applyRule(k,label,fixed){
   if(batch&&(k==='branch'||k==='sex'&&!mixedSchool))return 'busy';
   if(k==='sex'&&mixedSchool)fixed=false;
   if(!scopeFields.includes(k)&&!settingsReady())return 'unavailable';
-  if(label&&!settingOptions(k).includes(label)){if(fixed)return 'invalid';label='';}
+  if(label&&!settingOptions(k).includes(label))return 'invalid';
   if(k==='branch'&&label&&!engine.branchCompatible(stageLabel,label))return 'invalid';
   const changed=config[k]?.label!==label;
-  config[k]={label,fixed:!!label&&(k==='branch'||fixed)};setupNeeded=true;
+  config[k]={label,fixed:!!label&&!(k==='sex'&&mixedSchool)};setupNeeded=true;
   if(scopeFields.includes(k)&&changed){clearOptionScope();settingsMessage='اضغط معلومات الطلبة بعد تحديد الجنس والفرع.';}
   scopeCache.clear();invalidateAudit();refreshOptions();render();return 'ok';
 }
@@ -262,11 +284,12 @@ async function loadPresetOptions(){
 }
 $('loadOptions').onclick=()=>loadPresetOptions();
 async function initialWorkflow(){
-  if(busy||confirming||!stageKey)return;
+  if(busy||confirming||!stageKey||restoreDecision||terminated||terminateRequested)return;
   setupNeeded=true;
   if(await loadPresetOptions()&&settingsValid()){setupNeeded=false;await scanOnly(true);}
 }
 async function finishSettings(){
+  if(restoreDecision||terminated||terminateRequested)return;
   if(!settingsValid()){settingsMessage='حمّل معلومات الطلبة وصحح القيم المثبتة غير المتاحة أولاً.';setupNeeded=true;return;}
   setupNeeded=false;await scanOnly(true);
 }
@@ -411,7 +434,7 @@ async function prepare(r){
 }
 function batchProgress(){if(batch)tick(batch.ids.filter(resolved).length,batch.ids.length);}
 async function run(){
-  if(busy||confirming||(!batch&&!selected.size))return;
+  if(busy||confirming||restoreDecision||terminated||terminateRequested||(!batch&&!selected.size))return;
   if(orphanUncertain.length){log('يوجد حفظ غير مؤكد لسجل خارج الصف الحالي؛ يمنع الإدخال حتى المراجعة.');return;}
   if(restoreBlocked){log('تغيرت سجلات الدفعة المحفوظة؛ راجع الصف أولاً.');return;}
   if(setupNeeded||!settingsValid()){setupNeeded=true;log('أكمل إعدادات الصف ومعلومات الطلبة أولاً.');return;}
@@ -476,8 +499,9 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
   if(busy||confirming||pendingPrompt)return 'busy';
   if(!scope||!engine.terminalGrade(gradeLabel)||!engine.scopedRows(rows,gradeLabel)||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
-  if(stageKey&&stageKey!==scope&&acknowledged!==checkpoint())return 'unsaved';
+  if(stageKey&&stageKey!==scope&&(batch||acknowledged!==checkpoint()))return 'unsaved';
   const previous=stageKey===scope?JSON.parse(checkpoint()):saved;
+  restoreDecision=false;terminated=false;terminateRequested=false;
   stageKey=scope;stageLabel=gradeLabel;schoolLabel=schoolName||'';mixedSchool=engine.mixedRoster(rows,schoolLabel);history=[];operation='idle';clearOptionScope();settingsMessage='اختر الجنس والفرع ثم اضغط معلومات الطلبة.';batch=null;lastCompletedIds=[];orphanUncertain=[];restoreBlocked=false;missingIds=[];inFlight='';acknowledged='';
   finished.clear();uncertain.clear();for(const k of Object.keys(config))delete config[k];invalidateAudit();
   selected.clear();
@@ -488,6 +512,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
   students=rows.sort((a,b)=>compareStudent(a,b)||cmp.compare(mother(a),mother(b))||cmp.compare(sid(a),sid(b)));
   if(previous?.v===1&&previous.scope===scope){
     Object.assign(config,engine.presetRules(previous.config));
+    for(const k of fields)if(config[k]?.label)config[k].fixed=!(k==='sex'&&mixedSchool);
     if(mixedSchool&&config.sex)config.sex.fixed=false;
     const byId=new Map(students.map((r,i)=>[sid(r),i]));
     for(const id of Array.isArray(previous.confirmed)?previous.confirmed:[])if(byId.has(id))finished.add(key(students[byId.get(id)]));
@@ -496,7 +521,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
     if(Array.isArray(previous.plan)&&previous.plan.length){
       missingIds=previous.plan.filter(id=>!byId.has(id));restoreBlocked=missingIds.length>0;
       const ids=[...new Set(previous.plan.filter(id=>byId.has(id)).map(id=>byId.get(id)))].sort((a,b)=>a-b);
-      batch={ids};for(const i of ids)selected.add(i);
+      batch={ids};restoreDecision=true;for(const i of ids)selected.add(i);
     }
   }
   students.forEach((row,i)=>{
@@ -504,7 +529,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
     if (uncertain.has(key(row))) status.set(i,'حفظ غير مؤكد — راجع الموقع');
   });
   tick(0,1);
-  log(batch?'استُعيدت الدفعة. أعد الفحص قبل الحفظ؛ لن يُعاد إرسال أي حفظ غير مؤكد.':`تم جلب ${students.length} طالباً بالترتيب الأبجدي. سجلات تحتاج مراجعة: ${students.filter(r=>validate(r)).length}.`);
+  log(batch?'توجد دفعة محفوظة. اختر الاستئناف أو الإيقاف النهائي؛ لن يبدأ الحفظ تلقائياً.':`تم جلب ${students.length} طالباً بالترتيب الأبجدي. سجلات تحتاج مراجعة: ${students.filter(r=>validate(r)).length}.`);
   refreshOptions();render();window.emisNotebookShowTools();
   return 'ok';
 };
@@ -523,7 +548,7 @@ window.emisNotebookSetNativeMode=value=>{
 window.emisNotebookSnapshot=()=>{
   guardSession();
   return JSON.stringify({scope:stageKey,stageLabel,settingsReady:settingsReady(),settingsMessage,checked,busy,confirming:confirming||!!pendingPrompt,entering,batch:!!batch,
-    mixedSchool,setupNeeded,operation,history,completed:lastCompletedIds.length>0&&!batch,settingsValid:settingsValid(),
+    mixedSchool,setupNeeded,operation,history,restoreDecision,terminateRequested,terminated,completed:lastCompletedIds.length>0&&!batch,settingsValid:settingsValid(),
     selected:selected.size,progress:Number($('progress').value),total:Number($('progress').max),
     current:$('studentName').textContent,log:$('log').textContent,metrics:$('metrics').textContent,
     stats:$('stats').textContent,sections:$('sectionStats').textContent,
@@ -535,6 +560,8 @@ window.emisNotebookCommand=cmd=>{
   guardSession();
   if(!cmd||typeof cmd!=='object'||!stageKey||cmd.scope!==stageKey)return 'invalid';
   if(cmd.action==='answer')return answerNative(cmd.id,cmd.value);
+  if(cmd.action==='terminate'){requestTermination();return 'ok';}
+  if(terminated||terminateRequested)return 'busy';
   if(cmd.action==='stop'){
     if(pendingPrompt)answerNative(pendingPrompt.id,null);
     if(busy)$('stop').click();
@@ -542,6 +569,8 @@ window.emisNotebookCommand=cmd=>{
   }
   if(busy||confirming||pendingPrompt)return 'busy';
   if(!nativeMode)return 'visible';
+  if(cmd.action==='resumeRestored'){if(!restoreDecision)return 'invalid';restoreDecision=false;initialWorkflow();return 'ok';}
+  if(restoreDecision)return 'decision';
   if(cmd.action==='init'){initialWorkflow();return 'ok';}
   if(cmd.action==='finishSettings'){finishSettings();return 'ok';}
   if(cmd.action==='scan'&&cmd.autoSelect===true){scanOnly(true);return 'ok';}

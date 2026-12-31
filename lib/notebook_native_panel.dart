@@ -89,10 +89,14 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       if(registering||batch)Text('$done / $max',textAlign:TextAlign.center),
       if(registering||batch)Text(text(data['metrics'])),
       Text(text(data['log'])),
-      if(busy)FilledButton.icon(onPressed:widget.sending?null:()=>send('stop'),icon:const Icon(Icons.pause_rounded),label:const Text('إيقاف مؤقت')),
-      if(!busy&&batch)Wrap(spacing:8,runSpacing:6,children:[
-        action('استئناف',Icons.play_arrow_rounded,blocked||setupNeeded||!widget.schoolConfirmed?null:()=>send('start')),
-        action('إنهاء الدفعة',Icons.stop_circle_outlined,blocked?null:()=>send('resetBatch')),
+      if(data['terminateRequested']==true||data['terminated']==true)const Text('جارٍ إنهاء الدفعة وحفظ حالة آخر عملية…')
+      else if(busy)Wrap(spacing:8,runSpacing:6,children:[
+        FilledButton.icon(onPressed:widget.sending?null:()=>send('stop'),icon:const Icon(Icons.pause_rounded),label:const Text('إيقاف مؤقت')),
+        OutlinedButton.icon(onPressed:widget.sending?null:()=>send('terminate'),icon:const Icon(Icons.stop_circle_outlined),label:const Text('إيقاف نهائي')),
+      ]),
+      if(!busy&&batch&&data['terminateRequested']!=true&&data['terminated']!=true)Wrap(spacing:8,runSpacing:6,children:[
+        action('استئناف',Icons.play_arrow_rounded,blocked||(!widget.schoolConfirmed&&data['restoreDecision']!=true)||(setupNeeded&&data['restoreDecision']!=true)?null:()=>send(data['restoreDecision']==true?'resumeRestored':'start')),
+        action('إيقاف نهائي',Icons.stop_circle_outlined,blocked?null:()=>send('terminate')),
         action('إعدادات الصف',Icons.settings_outlined,blocked?null:widget.onOpenSettings),
       ]),
     ]);
@@ -100,7 +104,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
   Widget stagePicker()=>panel([
     Row(children:[
       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[heading('الصف الدراسي'),Text(stageLabel)])),
-      IconButton(tooltip:stageExpanded?'طي اختيار الصف':'تغيير الصف',onPressed:blocked?null:()=>setState(()=>_stageExpanded=!stageExpanded),
+      IconButton(tooltip:stageExpanded?'طي اختيار الصف':'تغيير الصف',onPressed:locked?null:()=>setState(()=>_stageExpanded=!stageExpanded),
         icon:Icon(stageExpanded?Icons.expand_less:Icons.expand_more)),
     ]),
     if(stageExpanded)...[
@@ -111,7 +115,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
           decoration:const InputDecoration(labelText:'الصف المنتهي',border:OutlineInputBorder()),
           hint:Text(widget.catalogFailed?'تعذر تحميل الصفوف':'اختر الصف'),
           items:widget.stages.map((s)=>DropdownMenuItem(value:s.key,child:Text(s.value,overflow:TextOverflow.ellipsis))).toList(),
-          onChanged:blocked?null:widget.onStage,
+          onChanged:locked?null:widget.onStage,
         )),
         IconButton(tooltip:'تحديث الصفوف',onPressed:locked?null:widget.onRefreshStages,icon:const Icon(Icons.refresh)),
       ]),
@@ -122,6 +126,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       onPressed:widget.selectedStage==null||blocked?null:widget.onLoad,
       icon:const Icon(Icons.download_rounded),
       label:Text(widget.loadMessage.isNotEmpty?widget.loadMessage:ready?'تحديث بيانات الصف والمطابقة':'جلب طلاب الصف')),
+    if(batch)const Text('لتغيير الصف، اختر إيقاف نهائي للدفعة الحالية.'),
   ]);
   Widget optionsPanel(){
     final fields=maps(data['fields']).where((f)=>f['key']!='year'&&f['key']!='section').toList();
@@ -141,11 +146,9 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
           decoration:InputDecoration(labelText:mixed&&key=='sex'?'الجنس لتحميل النموذج':text(f['title']),
             border:const OutlineInputBorder(),errorText:invalid?'القيمة المحفوظة غير متاحة':null),
           hint:const Text('اختر قيمة'),
-          items:[const DropdownMenuItem(value:'',child:Text('بدون اختيار')),for(final x in shown)DropdownMenuItem(value:x,child:Text(x,overflow:TextOverflow.ellipsis))],
-          onChanged:enabled&&shown.isNotEmpty?(x)=>widget.onCommand({'action':'rule','key':key,'label':x??'','fixed':!(mixed&&key=='sex')&&f['fixed']==true}):null,
+          items:[const DropdownMenuItem(value:'',child:Text('غير مثبت')),for(final x in shown)DropdownMenuItem(value:x,child:Text(x,overflow:TextOverflow.ellipsis))],
+          onChanged:enabled&&shown.isNotEmpty?(x)=>widget.onCommand({'action':'rule','key':key,'label':x??'','fixed':(x??'').isNotEmpty&&!(mixed&&key=='sex')}):null,
         ),
-        if(key!='branch'&&!(mixed&&key=='sex'))CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,value:f['fixed']==true,title:const Text('تثبيت للصف'),
-          onChanged:enabled&&label.isNotEmpty?(x)=>widget.onCommand({'action':'rule','key':key,'label':label,'fixed':x??false}):null),
       ]);
     }
     Widget group(String title,List<String> keys)=>panel([heading(title),for(final key in keys)if(field(key)!=null)item(field(key)!)]);
@@ -153,7 +156,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       panel([
         heading('إعدادات الصف الدراسي'),Text(stageLabel),
         Text(data['settingsValid']==true?'تم تحميل الخيارات والتحقق منها':'الخيارات تحتاج تحميل أو مراجعة'),
-        const Text('سنة التولد والشعبة من EMIS؛ شعبة المنتسب ض. الإعدادات لهذا الصف وحده.'),
+        const Text('اختيار القيمة يثبتها مباشرة. اختر غير مثبت لإلغائها. سنة التولد والشعبة من EMIS؛ شعبة المنتسب ض.'),
         if(mixed)const Text('مدرسة مختلطة: جنس كل طالب من EMIS. الاختيار هنا لتحميل النموذج فقط.'),
         if(batch)const Text('الفرع محمي أثناء الدفعة. يمكن تصحيح القيم الأخرى ثم إعادة المطابقة.'),
       ]),
@@ -243,7 +246,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
   @override
   Widget build(BuildContext context){
     final settings=widget.settingsOpen&&ready;
-    final showStudents=ready&&!busy&&!settings;
+    final showStudents=ready&&!busy&&!settings&&data['restoreDecision']!=true&&data['terminated']!=true;
     final list=filtered;
     final selected=number(data['selected']);
     return Directionality(textDirection:TextDirection.rtl,child:Column(children:[
@@ -251,7 +254,8 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
         alignment:AlignmentDirectional.centerStart,child:Text(phase,style:const TextStyle(fontFamily:'Cairo',fontWeight:FontWeight.w700)))),
       if(showStudents)searchBar(),
       Expanded(child:ListView(padding:const EdgeInsets.fromLTRB(12,6,12,12),children:[
-        if(settings)optionsPanel()
+        if(data['restoreDecision']==true||data['terminated']==true||data['terminateRequested']==true)progressPanel()
+        else if(settings)optionsPanel()
         else if(busy)progressPanel()
         else ...[
           if(!ready||!widget.schoolConfirmed)panel([

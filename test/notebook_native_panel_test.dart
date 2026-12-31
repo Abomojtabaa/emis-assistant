@@ -19,6 +19,7 @@ void main() {
     ))));
     expect(find.text('طالب اختبار'), findsOneWidget);
     expect(find.text('إيقاف مؤقت'), findsOneWidget);
+    expect(find.text('إيقاف نهائي'), findsOneWidget);
     await tester.ensureVisible(find.text('إيقاف مؤقت'));
     await tester.tap(find.text('إيقاف مؤقت'));
     expect(commands, [{'action': 'stop'}]);

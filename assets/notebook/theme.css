@@ -51,3 +51,11 @@ main .main-header:has(.user-info){border-radius:16px;margin:8px 12px}
 main .card .order-first,main .login-container .order-first{order:-1}
 main .login-container .icon-circle{display:inline-flex;padding:14px;border-radius:50%}
 main .card-body .text-center h2{color:var(--nb-accent)!important}
+
+/* The account/date pills are on a purple header, in either theme. */
+main .main-header .user-info,
+main .main-header .user-info *,
+main .main-header :is(.date-info,.current-date,.date-display,.header-date),
+main .main-header :is(.date-info,.current-date,.date-display,.header-date) * {
+  color:#fff!important;opacity:1!important;-webkit-text-fill-color:#fff!important;
+}
