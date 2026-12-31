@@ -944,6 +944,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   bool _settingsDismissed = false;
   bool get _notebookActive => _nativeData['busy']==true || _nativeData['confirming']==true;
   bool get _notebookBatch => _nativeData['batch']==true;
+  bool get _notebookEnding => _terminationCleanup||_terminationDialogOpen||_nativeData['terminated']==true||_nativeData['terminateRequested']==true;
   bool _nativeSending = false;
   int _nativeReadSerial = 0;
   int? _nativePromptId;
@@ -1263,10 +1264,20 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
   }
 
+  Future<void> _pauseNotebookInBackground() async {
+    final generation=_generation,stage=_loadedStageId;
+    if(stage==null||!mounted)return;
+    try{
+      await _evaluate("window.emisNotebookActive?.() ? (window.emisNotebookCommand?.("+jsonEncode({'action':'stop','scope':stage})+") ?? 'missing') : 'idle'").timeout(const Duration(seconds:4));
+      if(mounted&&generation==_generation)await _persistNotebookCheckpoint(generation);
+    }catch(_){/* The pre-save checkpoint already protects uncertain saves. */}
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused && _authenticated) {
       unawaited(_flushNotebookSession());
+      if(_loadedStageId!=null)unawaited(_pauseNotebookInBackground());
     }
     if (state == AppLifecycleState.resumed && _ready) unawaited(_syncPage());
   }
@@ -1424,7 +1435,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   }
 
   Future<void> _toggleOfficial() async {
-    if (!_signedInPage || _loadingPage || _nativeSending || _nativeDialogOpen) return;
+    if (!_signedInPage || _loadingPage || _nativeSending || _nativeDialogOpen || _notebookEnding || _restoreDialogOpen) return;
     final target = !_showOfficial;
     final result = await _evaluate("window.emisNotebookSetNativeMode?.("+jsonEncode(!target)+") ?? 'missing'")
         .timeout(const Duration(seconds:5));
@@ -1489,7 +1500,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   }
 
   Future<void> _selectNotebookStage(String? value) async {
-    if(_nativeSending||_notebookActive||value==_selected)return;
+    if(_nativeSending||_notebookActive||_notebookEnding||_restoreDialogOpen||value==_selected)return;
     if(_notebookBatch){_message('أوقف الدفعة نهائياً قبل تغيير الصف.');return;}
     final generation=_generation;
     if(_loadedStageId!=null){
@@ -1611,6 +1622,9 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       setState((){_loadedStageId=null;_selected=null;_lastCheckpoint='';_nativeData=const {};_nativeRaw='';_nativeReadSerial++;
         _settingsOpen=false;_settingsDismissed=false;_reportReady=false;_restoreApprovedStage=null;_nativePromptId=null;});
       _message('أُنهيت الدفعة. اختر صفاً جديداً وقيمه المثبتة.');
+      // Reload the official form by GET only, so unsent form fields cannot
+      // survive into a new grade. Never replay a save or reset site records.
+      try{await _open(NotebookPage.students);}catch(_){if(mounted)_message('أُنهيت الدفعة محلياً؛ تعذر تحديث نموذج الموقع.');}
     }catch(_){if(mounted)_message('تعذر تأكيد إنهاء الدفعة؛ لن يُسمح بانتقال غير آمن.');}
     finally{_terminationCleanup=false;}
   }
@@ -1624,7 +1638,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
 
   Future<void> _loadGrade() async {
     final id = _selected;
-    if (id == null || !_signedInPage ||
+    if (id == null || !_signedInPage || _notebookEnding ||
         !NotebookPage.authenticatedProbe(await _evaluate(_pageProbe))) return;
     final stages = _stages;
     final stage = stages.singleWhere((item) => geoOptionId(item) == id);
@@ -1884,7 +1898,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
           if (_ready)
             PopupMenuButton<String>(
               tooltip:'خيارات الدفتر',
-              enabled:!_working&&!_loadingPage&&!_nativeSending&&!_notebookActive,
+              enabled:!_working&&!_loadingPage&&!_nativeSending&&!_notebookActive&&!_notebookEnding&&!_restoreDialogOpen,
               onSelected:(value){
                 if(value=='official')unawaited(_run(_toggleOfficial));
                 if(value=='staff')unawaited(_run(_openOfficialStaff));

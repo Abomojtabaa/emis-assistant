@@ -23,6 +23,9 @@ void main() {
     await tester.ensureVisible(find.text('إيقاف مؤقت'));
     await tester.tap(find.text('إيقاف مؤقت'));
     expect(commands, [{'action': 'stop'}]);
+    await tester.ensureVisible(find.text('إيقاف نهائي'));
+    await tester.tap(find.text('إيقاف نهائي'));
+    expect(commands, [{'action': 'stop'},{'action':'terminate'}]);
     expect(tester.takeException(), isNull);
   });
   testWidgets('Notebook settings expose dependent fields only after scoped form load', (tester) async {
@@ -52,6 +55,13 @@ void main() {
     await tester.pumpWidget(screen(true));
     expect(find.text('الجنسية'),findsOneWidget);
     expect(find.text('سنة التولد'),findsNothing);
+    expect(find.text('تثبيت للصف'),findsNothing);
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>).last);
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('عراقي').last);
+    await tester.pumpAndSettle();
+    expect(commands.last,{'action':'rule','key':'nation','label':'عراقي','fixed':true});
     await tester.pumpWidget(screen(true,selected:'6'));
     expect(find.text('معلومات الطلبة'),findsNothing);
     expect(tester.takeException(),isNull);

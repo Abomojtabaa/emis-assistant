@@ -128,5 +128,7 @@ assert.ok(app.includes('if(terminated||terminateRequested)'));
 assert.ok(app.includes("config[k]={label,fixed:!!label&&!(k==='sex'&&mixedSchool)}"));
 assert.ok(app.includes('if(restoreDecision)return \'decision\''));
 assert.ok(app.includes('if(!terminated||busy||confirming||pendingPrompt||acknowledged!==checkpoint())'));
+assert.ok(app.includes('!pendingPrompt&&!terminated&&!terminateRequested'));
+assert.ok(app.includes('if(busy||confirming||pendingPrompt||terminated||terminateRequested)'));
 new Function(source+'\n'+app);
 console.log('Notebook engine safety tests passed');

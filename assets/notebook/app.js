@@ -40,7 +40,7 @@ function checkpoint(){return JSON.stringify({v:1,scope:stageKey,config:ruleSnaps
 window.emisNotebookCheckpoint=()=>stageKey?checkpoint():'';
 window.emisNotebookCheckpointAck=value=>{if(typeof value==='string')acknowledged=value;};
 window.emisNotebookActive=()=>busy||confirming||!!pendingPrompt;
-window.emisNotebookCanSwitch=()=>!batch&&!busy&&!confirming&&!pendingPrompt&&(!stageKey||acknowledged===checkpoint())?'ok':'unsaved';
+window.emisNotebookCanSwitch=()=>!batch&&!busy&&!confirming&&!pendingPrompt&&!terminated&&!terminateRequested&&(!stageKey||acknowledged===checkpoint())?'ok':'unsaved';
 window.emisNotebookRelease=()=>{
   if(!terminated||busy||confirming||pendingPrompt||acknowledged!==checkpoint())return 'unsaved';
   students=[];selected.clear();finished.clear();uncertain.clear();affiliated.clear();blocked.clear();status.clear();scopeCache.clear();invalidateAudit();
@@ -496,7 +496,7 @@ async function run(){
   }finally{if(!saveClicked&&inFlight){inFlight='';}confirming=false;entering=false;operation='idle';running(false);render();$('progressPanel').hidden=nativeMode;}
 }
 window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
-  if(busy||confirming||pendingPrompt)return 'busy';
+  if(busy||confirming||pendingPrompt||terminated||terminateRequested)return 'busy';
   if(!scope||!engine.terminalGrade(gradeLabel)||!engine.scopedRows(rows,gradeLabel)||rows.some(r=>!Array.isArray(r)||!validId(sid(r)))||new Set(rows.map(sid)).size!==rows.length)return 'invalid';
   if(new Set(rows.map(key)).size!==rows.length)return 'duplicate';
   if(stageKey&&stageKey!==scope&&(batch||acknowledged!==checkpoint()))return 'unsaved';
@@ -528,7 +528,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
     if (finished.has(key(row))) status.set(i,'مسجل في هذه الجلسة');
     if (uncertain.has(key(row))) status.set(i,'حفظ غير مؤكد — راجع الموقع');
   });
-  tick(0,1);
+  tick(0,batch?Math.max(1,batch.ids.length+missingIds.length):1);
   log(batch?'توجد دفعة محفوظة. اختر الاستئناف أو الإيقاف النهائي؛ لن يبدأ الحفظ تلقائياً.':`تم جلب ${students.length} طالباً بالترتيب الأبجدي. سجلات تحتاج مراجعة: ${students.filter(r=>validate(r)).length}.`);
   refreshOptions();render();window.emisNotebookShowTools();
   return 'ok';
@@ -539,7 +539,7 @@ window.emisNotebookReport=()=>JSON.stringify({checked,scope:stageKey,rows:studen
 window.emisNotebookSetNativeMode=value=>{
   guardSession();
   if(typeof value!=='boolean')return 'invalid';
-  if(busy||confirming||pendingPrompt)return 'busy';
+  if(busy||confirming||pendingPrompt||terminated||terminateRequested)return 'busy';
   if(nativeMode!==value){nativeMode=value;clearOptionScope();invalidateAudit();scopeCache.clear();render();}
   if(nativeMode){$('panel').hidden=true;$('progressPanel').hidden=true;}
   else {$('panel').hidden=true;$('progressPanel').hidden=true;}

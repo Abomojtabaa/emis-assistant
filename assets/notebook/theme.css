@@ -59,3 +59,10 @@ main .main-header :is(.date-info,.current-date,.date-display,.header-date),
 main .main-header :is(.date-info,.current-date,.date-display,.header-date) * {
   color:#fff!important;opacity:1!important;-webkit-text-fill-color:#fff!important;
 }
+
+/* Explicitly override muted account labels even if the official layout moves
+   the account pill outside the main element. */
+.main-header .user-info :is(span,small,p,.text-muted,.text-secondary),
+.main-header .user-info :is(span,small,p,.text-muted,.text-secondary) * {
+  color:#fff!important;opacity:1!important;-webkit-text-fill-color:#fff!important;
+}
