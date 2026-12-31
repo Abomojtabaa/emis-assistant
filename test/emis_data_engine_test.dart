@@ -13,6 +13,21 @@ Map<String,String> headers(String token) => {'Authorization': 'Bearer $token'};
 http.Response rows(int id) => http.Response(jsonEncode({'data': [{'id': id}]}), 200);
 
 void main() {
+  test('academic hints expire individually, are school and session scoped, and invalidated by writes', () {
+    var now=DateTime(2026);
+    final engine=EmisDataEngine(now:()=>now);
+    addTearDown(engine.close);
+    engine.storeAcademicStageHints('1',headers('A'),{'1':{'stageId':'20','signature':'a'}},{'1','2'},engine.revision);
+    expect(engine.academicStageHints('1',headers('A'))['1']?['stageId'],'20');
+    expect(engine.academicStageHints('2',headers('A')),isEmpty);
+    expect(engine.academicStageHints('1',headers('B')),isEmpty);
+    now=now.add(const Duration(minutes:1));
+    engine.storeAcademicStageHints('1',headers('A'),{'2':{'stageId':'21','signature':'b'}},{'1','2'},engine.revision);
+    now=now.add(const Duration(minutes:1));
+    expect(engine.academicStageHints('1',headers('A')).keys,['2']);
+    engine.beginMutation();engine.endMutation();
+    expect(engine.academicStageHints('1',headers('A')),isEmpty);
+  });
   test('valid roster pages reused within TTL, not across schools or tokens', () async {
     var now = DateTime(2026);
     final engine = EmisDataEngine(now: () => now);

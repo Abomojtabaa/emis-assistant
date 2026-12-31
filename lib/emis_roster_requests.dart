@@ -64,15 +64,12 @@ class EmisRosterRequests {
         coalesce: !fresh, maxRetries: 1, timeout: timeout);
       check();
       final rows = decodeRoster(response);
-      final raw = jsonDecode(utf8.decode(response.bodyBytes));
-      final meta = raw is Map ? raw['meta'] : null;
-      final count = meta is Map ? meta['totalCount'] : raw is Map ? raw['totalCount'] : null;
+      final count = reportedTotal(response);
       if (count != null) {
-        final parsed = int.tryParse('$count');
-        if (parsed == null || parsed < 0 || (total != null && parsed != total)) {
+        if (total != null && count != total) {
           throw const FormatException('عدد السجلات تغير أثناء الاستيراد');
         }
-        total = parsed;
+        total = count;
       }
       for (final row in rows) {
         final id = int.tryParse('${row['id'] ?? ''}');
@@ -99,6 +96,20 @@ class EmisRosterRequests {
       // silently reduces rowsPerPage.
     }
     throw StateError('لم يكتمل استيراد جميع صفحات السجلات');
+  }
+
+  /// Total from the same roster response, never the cached dashboard count.
+  static int? reportedTotal(http.Response response) {
+    final raw = jsonDecode(utf8.decode(response.bodyBytes));
+    if (raw is! Map) return null;
+    final meta = raw['meta'];
+    final count = (meta is Map ? meta['totalCount'] : null) ?? raw['totalCount'];
+    if (count == null) return null;
+    final parsed = int.tryParse('$count');
+    if (parsed == null || parsed < 0) {
+      throw const FormatException('عدد السجلات المعلن غير صالح');
+    }
+    return parsed;
   }
 
   static List<Map<String, dynamic>> decodeRoster(http.Response response) {

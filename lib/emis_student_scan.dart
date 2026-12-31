@@ -221,8 +221,7 @@ class StudentScanScope {
   final String? stageId, roomId;
   final Map<String, String> stageLabels, roomLabels;
 
-  static String _labelKey(Object? value) =>
-      (value?.toString().trim() ?? '').replaceAll(RegExp(r'\s+'), ' ');
+  static String _labelKey(Object? value) => EmisOptions.norm(value);
 
   static Map<String, String> uniqueCatalogLabels(List<Map<String, dynamic>> options) {
     final ids = <String, Set<String>>{};
@@ -238,11 +237,16 @@ class StudentScanScope {
 
   static String? _catalogId(Map<dynamic, dynamic> row,
       List<String> keys, Map<String, String> labels) {
+    final matches=<String>{};
     for (final key in keys) {
-      final id = labels[_labelKey(row[key])];
-      if (id != null) return id;
+      final value=row[key];
+      final label=value is Map?geoOptionLabel(value):value;
+      final wanted=_labelKey(label);
+      for(final entry in labels.entries){
+        if(wanted.isNotEmpty&&_labelKey(entry.key)==wanted)matches.add(entry.value);
+      }
     }
-    return null;
+    return matches.length==1?matches.single:null;
   }
 
   static String? _id(Map<dynamic, dynamic> record, List<String> keys) {
@@ -256,12 +260,38 @@ class StudentScanScope {
   static const _stageKeys = ['stageId', 'studentStageId'];
   static const _roomKeys = ['classRoomId', 'classroomId'];
 
+  static const _stageLabelKeys=['studentStage','stageName','stage'];
+  String? summaryStage(Map<dynamic,dynamic> row) {
+    final possible=<String>{};
+    for(final key in _stageKeys){
+      final id=_id(row,[key]);if(id!=null)possible.add(id);
+    }
+    for(final key in _stageLabelKeys){
+      final value=row[key];
+      if(value is Map){
+        final id=geoOptionId(value);
+        if((int.tryParse(id)??0)>0)possible.add(id);
+      }
+      final label=value is Map?geoOptionLabel(value):value;
+      for(final entry in stageLabels.entries){
+        if(_labelKey(label).isNotEmpty&&_labelKey(entry.key)==_labelKey(label))possible.add(entry.value);
+      }
+    }
+    return possible.length==1?possible.single:null;
+  }
+
+  /// A small fingerprint of placement fields, not the student's personal data.
+  static String placementSignature(Map<dynamic,dynamic> row)=>jsonEncode([
+    for(final key in [..._stageKeys,..._stageLabelKeys]) [
+      key,row[key] is Map? [geoOptionId(row[key]),_labelKey(geoOptionLabel(row[key]))]:_labelKey(row[key]),
+    ],
+  ]);
+
   /// Resolve names from unique official labels before fetching details.
   /// Unknown/ambiguous rows still require authoritative details.
   bool mayIncludeSummary(Map<dynamic, dynamic> row) {
     if (stageId == null) return true;
-    final stage = _id(row, _stageKeys) ??
-        _catalogId(row, const ['studentStage', 'stageName', 'stage'], stageLabels);
+    final stage = summaryStage(row);
     if (stage != null && stage != stageId) return false;
     final room = _id(row, _roomKeys);
     if (roomId == null) return true;
@@ -288,10 +318,16 @@ class StudentScanScope {
 
 class StudentScanReport {
   const StudentScanReport({required this.total, required this.loaded,
-    required this.recovered, required this.failed, required this.inScope});
+    required this.recovered, required this.failed, required this.inScope,
+    this.schoolTotal=0,this.excludedBySummary=0,this.excludedByRecentStage=0});
   final int total, loaded, recovered, failed, inScope;
+  final int schoolTotal,excludedBySummary,excludedByRecentStage;
+  int get outsideScope=>loaded-inScope;
   String get summary => 'تم التحقق من $loaded/$total سجل، المستدركة: $recovered، '
       'المتعذر فحصها: $failed، داخل النطاق: $inScope.';
+  String get rosterSummary=>'قائمة المدرسة: $schoolTotal | تفاصيل مقروءة: $loaded | داخل النطاق: $inScope'
+      ' | خارج النطاق بعد القراءة: $outsideScope | استبعاد من القائمة: $excludedBySummary'
+      ' | استبعاد من تحقق حديث: $excludedByRecentStage';
 }
 
 class _ScanHttpException implements Exception {
@@ -519,6 +555,7 @@ class EmisStudentScan {
     final generation = _data.revision;
     final summaries = <String, Map<String, dynamic>>{};
     const pageSize = 500;
+    int? reportedTotal;
     for (var page = 1; ; page++) {
       if (cancelled() || (control != null && !await control.checkpoint(externalCancel: cancelled))) {
         throw StateError('تم إلغاء الفحص');
@@ -527,22 +564,30 @@ class EmisStudentScan {
         'page': '$page', 'rowsPerPage': '$pageSize', 'sortBy': 'id',
         'sortOrder': 'desc', 'entityId': schoolId,
       });
-      final data = await _get(uri, cancelled: cancelled);
-      if (data is! List) throw Exception('تعذر قراءة قائمة الطلاب');
-      if (data.isEmpty) break;
-      var added = 0;
-      for (final row in data) {
-        if (row is! Map || (row['id']?.toString().trim() ?? '').isEmpty) {
-          throw Exception('قائمة الطلاب تحتوي على سجل غير صالح');
-        }
-        final id = row['id'].toString();
-        if (!summaries.containsKey(id)) {
-          summaries[id] = Map<String, dynamic>.from(row);
-          added++;
-        }
+      final response=await _retry(() async {
+        final response=await _read(uri);
+        if(response.statusCode!=200)throw _ScanHttpException(response.statusCode);
+        return response;
+      },cancelled:cancelled);
+      final data=EmisRosterRequests.decodeRoster(response);
+      final count=EmisRosterRequests.reportedTotal(response);
+      if(count!=null){
+        if(reportedTotal!=null&&reportedTotal!=count)throw const FormatException('عدد طلاب المدرسة تغير أثناء الاستيراد');
+        reportedTotal=count;
       }
-      if (added == 0) throw Exception('تعذر متابعة صفحات قائمة الطلاب');
-      // Continue until the server returns an empty page, even if it caps page size.
+      for(final row in data){
+        final id=row['id']?.toString()??'';
+        if((int.tryParse(id)??0)<=0||summaries.containsKey(id))throw const FormatException('معرف طالب غير صالح أو صفحة مكررة');
+        if(row['schoolId']!=null&&row['schoolId'].toString()!=schoolId)throw const FormatException('قائمة الطلاب تحتوي سجلاً خارج المدرسة');
+        summaries[id]=row;
+      }
+      if(reportedTotal!=null&&summaries.length>reportedTotal)throw const FormatException('عدد القائمة لا يطابق العدد المعلن من الخادم');
+      if(reportedTotal!=null&&summaries.length==reportedTotal)break;
+      if(data.isEmpty){
+        if(reportedTotal!=null)throw const FormatException('قائمة المدرسة غير مكتملة مقارنة بالعدد المعلن من الخادم');
+        break;
+      }
+      // Without a declared count, require the terminal empty page.
       if (page >= 100) throw Exception('تعذر إكمال جميع صفحات القائمة');
     }
 
@@ -555,16 +600,19 @@ class EmisStudentScan {
   Future<List<Map<String, dynamic>>> scan({
     StudentScanScope scope = const StudentScanScope(),
     bool reuseRoster = false,
+    bool reuseAcademicHints = false,
     Set<String>? studentIds,
     required void Function(int completed, int total) onProgress,
     required bool Function() cancelled,
     EmisBatchControl? control,
     void Function(String phase)? onPhase,
     void Function(StudentScanReport report)? onReport,
+    void Function(int schoolTotal,int candidates,int recentExclusions)? onRoster,
   }) async {
     final generation = _data.revision;
     bool stopped() => cancelled() || (control?.cancelled ?? false) ||
-        generation != _data.revision;
+        generation != _data.revision || _data.pendingWrites!=0 ||
+        (client==null&&!identical(_transport,EmisApiClient.shared));
     void ensureCurrent() {
       if (generation != _data.revision) {
         throw StateError('تغيرت بيانات المدرسة أثناء الفحص. أعد الفحص.');
@@ -580,9 +628,24 @@ class EmisStudentScan {
       rethrow;
     }
     ensureCurrent();
-    final ids = summaries.keys.where((id) =>
-        (studentIds == null || studentIds.contains(id)) &&
-        scope.mayIncludeSummary(summaries[id]!)).toList()..sort((a, b) {
+    final useHints=reuseAcademicHints&&scope.stageId!=null&&scope.roomId==null;
+    final hints=useHints?_data.academicStageHints(schoolId,headers):<String,Map<String,dynamic>>{};
+    final verified=<String,Map<String,String>>{};
+    var excludedBySummary=0,excludedByRecentStage=0;
+    final ids = summaries.keys.where((id) {
+      if(studentIds!=null&&!studentIds.contains(id))return false;
+      final summary=summaries[id]!;
+      if(!scope.mayIncludeSummary(summary)){excludedBySummary++;return false;}
+      final hint=hints[id];
+      // The fresh summary takes precedence. Only unknown stages may use
+      // recent placement evidence, and only if placement fields are unchanged.
+      if(useHints&&scope.summaryStage(summary)==null&&hint!=null&&
+          hint['signature']==StudentScanScope.placementSignature(summary)&&
+          hint['stageId']!=scope.stageId){
+        excludedByRecentStage++;return false;
+      }
+      return true;
+    }).toList()..sort((a, b) {
       final ai = int.tryParse(a), bi = int.tryParse(b);
       if (ai != null && bi != null) return ai.compareTo(bi);
       return a.compareTo(b);
@@ -592,6 +655,7 @@ class EmisStudentScan {
     var loaded = 0, recovered = 0;
     Object? fatal;
     bool abort() => stopped() || fatal != null;
+    onRoster?.call(summaries.length,ids.length,excludedByRecentStage);
     onProgress(0, ids.length);
     Future<void> load(int index) async {
       ensureCurrent();
@@ -603,8 +667,12 @@ class EmisStudentScan {
       }
       final inScope = scope.includesDetail(detail);
       if (inScope == null) throw const FormatException('تعذر التحقق من صف أو شعبة الطالب');
-      if (!inScope) return;
       final summary = summaries[id]!;
+      final stage=StudentScanScope._id(detail,StudentScanScope._stageKeys);
+      if(useHints&&stage!=null&&detail['schoolId']?.toString()==schoolId){
+        verified[id]={'stageId':stage,'signature':StudentScanScope.placementSignature(summary)};
+      }
+      if (!inScope) return;
       detail['_stageName'] = (detail['studentStage'] ?? detail['stageName'] ??
           summary['studentStage'] ?? summary['stageName'] ?? '').toString();
       detail['_classRoomName'] = (detail['classRoomName'] ?? detail['classRoom'] ??
@@ -613,7 +681,8 @@ class EmisStudentScan {
     }
     void report() => onReport?.call(StudentScanReport(total: ids.length,
       loaded: loaded, recovered: recovered, failed: ids.length - loaded,
-      inScope: result.whereType<Map<String, dynamic>>().length));
+      inScope: result.whereType<Map<String, dynamic>>().length,schoolTotal:summaries.length,
+      excludedBySummary:excludedBySummary,excludedByRecentStage:excludedByRecentStage));
     var workers = 3;
     const window = 12;
     for (var offset = 0; offset < ids.length; offset += window) {
@@ -675,6 +744,7 @@ class EmisStudentScan {
     if (loaded != ids.length) {
       throw Exception('الفحص غير مكتمل: تعذر تحميل أو التحقق من نطاق ${ids.length - loaded} من ${ids.length} سجل. أعد الفحص.');
     }
+    if(useHints)_data.storeAcademicStageHints(schoolId,headers,verified,summaries.keys.toSet(),generation);
     return result.whereType<Map<String, dynamic>>().toList();
   }
 

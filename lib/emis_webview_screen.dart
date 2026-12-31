@@ -1111,6 +1111,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   }
 
   String _progress = '';
+  StudentScanReport? _notebookScanReport;
+  String? _notebookScanStage;
 
   @override
   void initState() {
@@ -1462,6 +1464,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     selectedStage:_selected,showAll:true,
     loading:_working||_loadingStages||_loadingPage,sending:_nativeSending,
     catalogFailed:_catalogFailed,loadMessage:_progress,
+    scanSummary:_notebookScanStage==_selected?(_notebookScanReport?.rosterSummary??''):'',
     onStage:(v)=>unawaited(_run(()=>_selectNotebookStage(v))),
     onShowAll:(_){},
     onRefreshStages:()=>unawaited(_refreshStages()),
@@ -1492,7 +1495,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       if(safe!='ok'&&safe!='missing'){_message('تعذر تأكيد حفظ الحالة؛ لم يتغير الصف.');return;}
     }
     if(!mounted||generation!=_generation)return;
-    setState((){_selected=value;_settingsOpen=false;_settingsDismissed=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
+    setState((){_selected=value;_notebookScanStage=null;_notebookScanReport=null;_settingsOpen=false;_settingsDismissed=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
   }
 
   Future<String?> _savedBatchChoice(String label) async {
@@ -1601,7 +1604,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
       if(await _evaluate("window.emisNotebookRelease?.() ?? 'missing'")!='ok')return;
       if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
-      setState((){_loadedStageId=null;_selected=null;_lastCheckpoint='';_nativeData=const {};_nativeRaw='';_nativeReadSerial++;
+      setState((){_loadedStageId=null;_selected=null;_notebookScanStage=null;_notebookScanReport=null;_lastCheckpoint='';_nativeData=const {};_nativeRaw='';_nativeReadSerial++;
         _settingsOpen=false;_settingsDismissed=false;_reportReady=false;_restoreApprovedStage=null;_nativePromptId=null;});
       _message('أُنهيت الدفعة. اختر صفاً جديداً وقيمه المثبتة.');
       // Reload the official form by GET only, so unsent form fields cannot
@@ -1649,16 +1652,25 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       return;
     }
     final scanner = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
+    StudentScanReport? report;
+    var schoolTotal=0;
+    setState((){_notebookScanReport=null;_notebookScanStage=null;_progress='قراءة قائمة المدرسة من EMIS…';});
     final records = await scanner.scan(
       scope: scope,
-      cancelled: () => !mounted,
+      reuseAcademicHints: true,
+      cancelled: () => !mounted || _selected != id,
+      onRoster: (school,candidates,recent) {
+        schoolTotal=school;
+        if(mounted)setState(()=>_progress='قائمة المدرسة: $school | سجلات للفحص: $candidates');
+      },
+      onReport:(value)=>report=value,
       onProgress: (done, total) {
-        if (mounted) setState(() => _progress = 'جلب بيانات الطلاب $done / $total');
+        if (mounted) setState(() => _progress = 'المدرسة: $schoolTotal | فحص التفاصيل: $done / $total');
       },
     );
     if (!mounted) return;
     if (records.isEmpty) {
-      _message('لا يوجد طلاب في الصف المحدد.');
+      _message('لا يوجد طلاب في الصف المحدد. '+(report?.rosterSummary??''));
       return;
     }
     if (records.any((row) => row['schoolId']?.toString() != widget.schoolId ||
@@ -1692,7 +1704,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       _loadedStageId = id; _lastCheckpoint = '';
       await prefs.setString(_lastNotebookStageKey,id);
       if(!mounted)return;
-      setState(() { _toolsOpen = false; _reportReady = true; _settingsOpen=false; _settingsDismissed=false; });
+      setState(() { _toolsOpen = false; _reportReady = true; _settingsOpen=false; _settingsDismissed=false;
+        _notebookScanStage=id;_notebookScanReport=report; });
       await _persistNotebookCheckpoint(_generation);
       if (!_showOfficial) {
         await _readNativeSnapshot(_generation);

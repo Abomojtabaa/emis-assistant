@@ -12,6 +12,64 @@ http.Response _jsonResponse(String body, int statusCode) =>
       headers: {'content-type': 'application/json; charset=utf-8'});
 
 void main() {
+  test('school list count, candidates and selected stage are separate; reuse recent placements', () async {
+    final reads=<String>[];
+    final client=MockClient((request) async {
+      if(request.url.path.endsWith('/getstudents')){
+        final page=request.url.queryParameters['page'];
+        final rows=page=='1'?[
+          {'id':1,'studentStage':'الثالث المتوسط'},
+          {'id':2,'studentStage':'السادس الإعدادي'},
+        ]:page=='2'?[
+          {'id':3},{'id':4},{'id':5},
+        ]:[];
+        return _jsonResponse(jsonEncode({'data':rows,'meta':{'totalCount':5}}),200);
+      }
+      final id=request.url.pathSegments.last;reads.add(id);
+      return _jsonResponse(jsonEncode({'id':int.parse(id),'schoolId':12,
+        'stageId':id=='1'||id=='3'?20:21}),200);
+    });
+    addTearDown(client.close);
+    final scan=EmisStudentScan(schoolId:'12',token:'test',client:client);
+    const labels={'الثالث المتوسط':'20','السادس الاعدادي':'21'};
+    StudentScanReport? report;
+    final first=await scan.scan(scope:const StudentScanScope(stageId:'20',stageLabels:labels),
+      reuseAcademicHints:true,cancelled:()=>false,onProgress:(_,__) {},onReport:(r)=>report=r);
+    expect(first.map((r)=>r['id']),[1,3]);
+    expect(reads.toSet(),{'1','3','4','5'});
+    expect(report!.schoolTotal,5);
+    expect(report!.total,4);
+    expect(report!.outsideScope,2);
+    reads.clear();
+    final second=await scan.scan(scope:const StudentScanScope(stageId:'21',stageLabels:labels),
+      reuseAcademicHints:true,cancelled:()=>false,onProgress:(_,__) {},onReport:(r)=>report=r);
+    expect(second.map((r)=>r['id']),[2,4,5]);
+    expect(reads.toSet(),{'2','4','5'});
+    expect(report!.excludedByRecentStage,1);
+    scan.clearRosterCache();reads.clear();
+    await scan.scan(scope:const StudentScanScope(stageId:'21',stageLabels:labels),
+      reuseAcademicHints:true,cancelled:()=>false,onProgress:(_,__) {});
+    expect(reads.toSet(),{'2','3','4','5'});
+  });
+  test('incomplete declared roster and duplicate ids stop before detail reads', () async {
+    for(final duplicate in [false,true]){
+      var details=0;
+      final client=MockClient((request) async {
+        if(request.url.path.endsWith('/getstudents')){
+          final rows=request.url.queryParameters['page']=='1'||duplicate?[{'id':1}]:[];
+          return _jsonResponse(jsonEncode({'data':rows,'meta':{'totalCount':2}}),200);
+        }
+        details++;return _jsonResponse('{"id":1}',200);
+      });
+      final scan=EmisStudentScan(schoolId:'12',token:'test',client:client);
+      await expectLater(scan.scan(cancelled:()=>false,onProgress:(_,__){}),throwsFormatException);
+      expect(details,0);client.close();
+    }
+  });
+  test('conflicting summary stage information is not excluded', () {
+    const scope=StudentScanScope(stageId:'20',stageLabels:{'الثالث المتوسط':'20'});
+    expect(scope.mayIncludeSummary({'stageId':21,'studentStage':'الثالث المتوسط'}),isTrue);
+  });
   test('exam cards reuse a roster, pause before details and restrict selected IDs', () async {
     final fetched = <String>[];
     var pages = 0;

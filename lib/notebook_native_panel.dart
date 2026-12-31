@@ -9,8 +9,8 @@ class NotebookNativePanel extends StatefulWidget {
     required this.loadMessage, required this.onStage, required this.onShowAll,
     required this.onRefreshStages, required this.onLoad, required this.onCommand,
     required this.onExport, required this.onOfficial, required this.onStaff,
-    this.settingsOpen=false, this.onCloseSettings, this.onBackSettings, this.onOpenSettings});
-  final String school,loadMessage;
+    this.settingsOpen=false, this.onCloseSettings, this.onBackSettings, this.onOpenSettings,this.scanSummary=''});
+  final String school,loadMessage,scanSummary;
   final Map<String,dynamic> data;
   final List<MapEntry<String,String>> stages;
   final String? selectedStage;
@@ -224,7 +224,8 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
   }
   Widget resultsPanel()=>panel([
     heading(data['completed']==true?'النتائج النهائية':'ملخص المطابقة'),
-    Row(children:[_metric('الإجمالي',rows.length),_metric('مسجل ومطابق',countFor('matched'))]),
+    if(widget.scanSummary.isNotEmpty)ExpansionTile(title:const Text('تفاصيل جلب بيانات الصف'),children:[Text(widget.scanSummary)]),
+    Row(children:[_metric('طلاب الصف',rows.length),_metric('مسجل ومطابق',countFor('matched'))]),
     Row(children:[_metric('جاهز للإدخال',countFor('ready')),_metric('للمراجعة',countFor('review'))]),
     if(!checked&&!setupNeeded)const Text('سيعاد التحقق من المطابقة قبل التسجيل.'),
     if(!checked&&!setupNeeded)action('إعادة المطابقة',Icons.refresh,blocked?null:()=>send('scan')),

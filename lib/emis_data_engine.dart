@@ -23,6 +23,7 @@ class EmisDataEngine {
   static const lifetime = Duration(minutes: 15);
   // Keep transient display hints (phone, gender and image links) short-lived.
   static const displayHintLifetime = Duration(minutes: 2);
+  static const academicHintLifetime = Duration(minutes: 2);
   static const maxBytes = 12 * 1024 * 1024;
   static const maxEntries = 48;
   int _revision = 0, _writes = 0, _bytes = 0;
@@ -196,6 +197,44 @@ class EmisDataEngine {
     final encoded = jsonEncode(hints);
     _store(key, encoded, utf8.encode(encoded).length, generation,
       ttl: displayHintLifetime);
+  }
+
+  String? _academicKey(String school, Map<String,String> headers) {
+    final scope=scopeKey(headers);
+    return scope==null?null:jsonEncode(['academic-stage-hints',scope,school]);
+  }
+
+  Map<String,Map<String,dynamic>> academicStageHints(String school, Map<String,String> headers) {
+    if(_closed||_writes!=0)return {};
+    final key=_academicKey(school,headers);
+    if(key==null)return {};
+    final entry=_lookup(key);
+    if(entry==null)return {};
+    final raw=jsonDecode(entry.value as String) as Map;
+    final now=_now().millisecondsSinceEpoch;
+    return {for(final item in raw.entries)
+      if(item.value is Map && item.value['expires'] is int && (item.value['expires'] as int)>now)
+        item.key.toString():Map<String,dynamic>.from(item.value as Map)};
+  }
+
+  /// Store only IDs, summary-placement signature and expiration; no detail or name.
+  /// Merging does not extend the lifetime of a previously read placement.
+  void storeAcademicStageHints(String school, Map<String,String> headers,
+      Map<String,Map<String,String>> verified, Set<String> rosterIds, int generation) {
+    if(_closed||_writes!=0||generation!=_revision)return;
+    final key=_academicKey(school,headers);
+    if(key==null)return;
+    final existing=academicStageHints(school,headers)..removeWhere((id,_)=>!rosterIds.contains(id));
+    final expires=_now().add(academicHintLifetime).millisecondsSinceEpoch;
+    for(final item in verified.entries){
+      if(!rosterIds.contains(item.key))continue;
+      final stage=item.value['stageId'];
+      final signature=item.value['signature'];
+      if((int.tryParse(stage??'')??0)<=0||signature==null)continue;
+      existing[item.key]={'stageId':stage,'signature':signature,'expires':expires};
+    }
+    final encoded=jsonEncode(existing);
+    _store(key,encoded,utf8.encode(encoded).length,generation,ttl:academicHintLifetime);
   }
 
   String? _snapshotKey(String school, Map<String,String> headers) {
