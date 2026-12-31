@@ -177,27 +177,27 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       TextButton(onPressed:blocked?null:widget.onBackSettings,child:const Text('رجوع لاختيار الصف')),
     ]);
   }
-  bool needsReview(Map<String,dynamic> r)=>r['resolved']!=true&&r['kind']!='new'&&r['kind']!='unchecked';
-  int countFor(String f)=>f=='all'?rows.length:rows.where((r)=>f=='ready'?r['kind']=='new':f=='matched'?r['resolved']==true:needsReview(r)).length;
+  bool needsReview(Map<String,dynamic> r)=>r['resolved']!=true&&r['kind']!='new'&&r['kind']!='update'&&r['kind']!='unchecked';
+  int countFor(String f)=>f=='all'?rows.length:rows.where((r)=>f=='ready'?r['kind']=='new':f=='update'?r['kind']=='update':f=='matched'?r['resolved']==true:needsReview(r)).length;
   List<Map<String,dynamic>> get filtered=>rows.where((r){
     final q=_search.text.trim();
     return (text(r['name'])+' '+text(r['section'])+' '+text(r['status'])).contains(q)
-      &&(filter=='all'||(filter=='ready'&&r['kind']=='new')||(filter=='matched'&&r['resolved']==true)||(filter=='review'&&needsReview(r)));
+      &&(filter=='all'||(filter=='ready'&&r['kind']=='new')||(filter=='update'&&r['kind']=='update')||(filter=='matched'&&r['resolved']==true)||(filter=='review'&&needsReview(r)));
   }).toList();
   Widget searchBar()=>Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Column(children:[
     Row(children:[
       Expanded(child:TextField(controller:_search,onChanged:(_)=>setState(()=>limit=50),
         decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'البحث عن طالب',isDense:true,border:OutlineInputBorder()))),
       PopupMenuButton<String>(tooltip:'التحديد والانتساب',enabled:!locked,onSelected:send,itemBuilder:(context)=>const [
-        PopupMenuItem(value:'allReady',child:Text('تحديد الجاهزين للإدخال')),
-        PopupMenuItem(value:'all',child:Text('تحديد جميع غير المسجلين')),
+        PopupMenuItem(value:'allReady',child:Text('تحديد الجاهزين للإضافة والتحديث')),
+        PopupMenuItem(value:'all',child:Text('تحديد جميع غير المطابقين')),
         PopupMenuItem(value:'none',child:Text('إلغاء التحديد')),
         PopupMenuItem(value:'affAll',child:Text('الكل انتساب')),
         PopupMenuItem(value:'affNone',child:Text('إلغاء الانتساب الجماعي')),
       ]),
     ]),
     SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-      for(final f in const {'all':'الكل','ready':'جاهز','matched':'مسجل','review':'مراجعة'}.entries)
+      for(final f in const {'all':'الكل','ready':'إضافة','update':'تحديث','matched':'مسجل','review':'مراجعة'}.entries)
         Padding(padding:const EdgeInsetsDirectional.only(end:5),child:ChoiceChip(label:Text(f.value+' '+countFor(f.key).toString()),
           selected:filter==f.key,onSelected:(_)=>setState((){filter=f.key;limit=50;}))),
     ])),
@@ -213,7 +213,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       title:Text(text(r['name']),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontFamily:'Cairo',fontWeight:FontWeight.w700,fontSize:13)),
       subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text('التولد: '+text(r['year'])+' | الشعبة: '+text(r['target'])),
-        Text(text(r['status']),maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontFamily:'Cairo',fontSize:11,color:review?colors.error:matched?colors.primary:colors.onSurfaceVariant)),
+        Text(text(r['status']),maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(fontFamily:'Cairo',fontSize:11,color:review?colors.error:matched?colors.primary:colors.onSurfaceVariant)),
       ]),
       children:[
         Align(alignment:AlignmentDirectional.centerStart,child:Text('شعبة EMIS: '+text(r['section'])+' | الجنس: '+text(r['gender']))),
@@ -226,7 +226,8 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
     heading(data['completed']==true?'النتائج النهائية':'ملخص المطابقة'),
     if(widget.scanSummary.isNotEmpty)ExpansionTile(title:const Text('تفاصيل جلب بيانات الصف'),children:[Text(widget.scanSummary)]),
     Row(children:[_metric('طلاب الصف',rows.length),_metric('مسجل ومطابق',countFor('matched'))]),
-    Row(children:[_metric('جاهز للإدخال',countFor('ready')),_metric('للمراجعة',countFor('review'))]),
+    Row(children:[_metric('جاهز للإضافة',countFor('ready')),_metric('يحتاج تحديث',countFor('update'))]),
+    Row(children:[_metric('للمراجعة',countFor('review')),_metric('تم تحديثه',rows.where((r)=>r['kind']=='updated').length)]),
     if(!checked&&!setupNeeded)const Text('سيعاد التحقق من المطابقة قبل التسجيل.'),
     if(!checked&&!setupNeeded)action('إعادة المطابقة',Icons.refresh,blocked?null:()=>send('scan')),
     if(setupNeeded)action('تهيئة إعدادات الصف',Icons.settings_outlined,blocked?null:widget.onOpenSettings),
