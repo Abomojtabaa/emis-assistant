@@ -261,7 +261,7 @@ class StudentScanScope {
   static const _roomKeys = ['classRoomId', 'classroomId'];
 
   static const _stageLabelKeys=['studentStage','stageName','stage'];
-  String? summaryStage(Map<dynamic,dynamic> row) {
+  Set<String> summaryStageEvidence(Map<dynamic,dynamic> row) {
     final possible=<String>{};
     for(final key in _stageKeys){
       final id=_id(row,[key]);if(id!=null)possible.add(id);
@@ -277,6 +277,10 @@ class StudentScanScope {
         if(_labelKey(label).isNotEmpty&&_labelKey(entry.key)==_labelKey(label))possible.add(entry.value);
       }
     }
+    return possible;
+  }
+  String? summaryStage(Map<dynamic,dynamic> row){
+    final possible=summaryStageEvidence(row);
     return possible.length==1?possible.single:null;
   }
 
@@ -304,8 +308,9 @@ class StudentScanScope {
   /// verified. An explicit unassigned classroom is outside a room filter.
   bool? includesDetail(Map<dynamic, dynamic> row) {
     if (stageId == null) return roomId == null;
-    final stage = _id(row, _stageKeys);
-    if (stage == null) return null;
+    final stages={for(final key in _stageKeys)if(_id(row,[key])!=null)_id(row,[key])!};
+    if(stages.length!=1)return null;
+    final stage=stages.single;
     if (stage != stageId) return false;
     if (roomId == null) return true;
     final room = _id(row, _roomKeys);
@@ -357,23 +362,11 @@ class EmisStudentScan {
   Future<List<Map<String, dynamic>>> rosterForScan({
     required bool Function() cancelled, bool fresh = false,
   }) async {
-    if (client != null) {
-      return (await _loadRoster(cancelled: cancelled, reuseRoster: !fresh)).values.toList();
-    }
-    final generation = revision;
-    final cached = fresh ? null : _data.studentSnapshot(schoolId, headers);
-    if (cancelled()) throw StateError('تم إلغاء الفحص');
-    if (cached != null) return cached.values.toList();
-    final rows = await EmisRosterRequests.readAll(
-      schoolId: schoolId, headers: headers, cancelled: cancelled, fresh: fresh,
-    );
-    if (cancelled() || generation != revision || !identical(_transport, EmisApiClient.shared)) {
-      throw StateError('تغيّرت بيانات المدرسة. أعد الفحص.');
-    }
-    _data.storeStudentSnapshot(schoolId, headers, {
-      for (final row in rows) row['id'].toString(): row,
-    }, generation);
-    return rows;
+    final generation=revision;
+    final rows=await _loadRoster(cancelled:cancelled,reuseRoster:!fresh);
+    if(cancelled()||!isCurrentRoster(generation))throw StateError('تغيّرت بيانات المدرسة. أعد الفحص.');
+    _data.storeStudentSnapshot(schoolId,headers,rows,generation);
+    return rows.values.toList();
   }
 
   void clearRosterCache() => _data.invalidate();
@@ -552,48 +545,25 @@ class EmisStudentScan {
       if (cancelled()) throw StateError('تم إلغاء الفحص');
       return cached;
     }
-    final generation = _data.revision;
-    final summaries = <String, Map<String, dynamic>>{};
-    const pageSize = 500;
-    int? reportedTotal;
-    for (var page = 1; ; page++) {
-      if (cancelled() || (control != null && !await control.checkpoint(externalCancel: cancelled))) {
-        throw StateError('تم إلغاء الفحص');
-      }
-      final uri = Uri.https('emis.moedu.gov.iq', '/api/student/getstudents', {
-        'page': '$page', 'rowsPerPage': '$pageSize', 'sortBy': 'id',
-        'sortOrder': 'desc', 'entityId': schoolId,
-      });
-      final response=await _retry(() async {
+    final generation=_data.revision;
+    bool stopped()=>cancelled()||!isCurrentRoster(generation);
+    final rows=await EmisRosterRequests.readAll(
+      schoolId:schoolId,headers:headers,fresh:true,cancelled:stopped,
+      engine:_transport,
+      beforePage:() async {
+        if(stopped()||(control!=null&&!await control.checkpoint(externalCancel:stopped))){
+          throw StateError('تم إلغاء الفحص');
+        }
+      },
+      loadPage:(uri,requestHeaders)=>_retry(() async {
         final response=await _read(uri);
         if(response.statusCode!=200)throw _ScanHttpException(response.statusCode);
         return response;
-      },cancelled:cancelled);
-      final data=EmisRosterRequests.decodeRoster(response);
-      final count=EmisRosterRequests.reportedTotal(response);
-      if(count!=null){
-        if(reportedTotal!=null&&reportedTotal!=count)throw const FormatException('عدد طلاب المدرسة تغير أثناء الاستيراد');
-        reportedTotal=count;
-      }
-      for(final row in data){
-        final id=row['id']?.toString()??'';
-        if((int.tryParse(id)??0)<=0||summaries.containsKey(id))throw const FormatException('معرف طالب غير صالح أو صفحة مكررة');
-        if(row['schoolId']!=null&&row['schoolId'].toString()!=schoolId)throw const FormatException('قائمة الطلاب تحتوي سجلاً خارج المدرسة');
-        summaries[id]=row;
-      }
-      if(reportedTotal!=null&&summaries.length>reportedTotal)throw const FormatException('عدد القائمة لا يطابق العدد المعلن من الخادم');
-      if(reportedTotal!=null&&summaries.length==reportedTotal)break;
-      if(data.isEmpty){
-        if(reportedTotal!=null)throw const FormatException('قائمة المدرسة غير مكتملة مقارنة بالعدد المعلن من الخادم');
-        break;
-      }
-      // Without a declared count, require the terminal empty page.
-      if (page >= 100) throw Exception('تعذر إكمال جميع صفحات القائمة');
-    }
-
-    if (cancelled()) throw StateError('تم إلغاء الفحص');
-    if (generation != _data.revision) throw StateError('تغيرت بيانات المدرسة أثناء الجلب. أعد الفحص.');
-    if (reuseRoster) _data.storeStudentSnapshot(schoolId, headers, summaries, generation);
+      },cancelled:stopped),
+    );
+    if(stopped())throw StateError('تغيرت بيانات المدرسة أثناء الجلب أو تم الإلغاء. أعد الفحص.');
+    final summaries={for(final row in rows)row['id'].toString():row};
+    if(reuseRoster)_data.storeStudentSnapshot(schoolId,headers,summaries,generation);
     return summaries;
   }
 
@@ -601,6 +571,7 @@ class EmisStudentScan {
     StudentScanScope scope = const StudentScanScope(),
     bool reuseRoster = false,
     bool reuseAcademicHints = false,
+    bool refreshAcademicHints = false,
     Set<String>? studentIds,
     required void Function(int completed, int total) onProgress,
     required bool Function() cancelled,
@@ -628,8 +599,8 @@ class EmisStudentScan {
       rethrow;
     }
     ensureCurrent();
-    final useHints=reuseAcademicHints&&scope.stageId!=null&&scope.roomId==null;
-    final hints=useHints?_data.academicStageHints(schoolId,headers):<String,Map<String,dynamic>>{};
+    final useHints=reuseAcademicHints&&!reuseRoster&&scope.stageId!=null&&scope.roomId==null;
+    final hints=useHints&&!refreshAcademicHints?_data.academicStageHints(schoolId,headers):<String,Map<String,dynamic>>{};
     final verified=<String,Map<String,String>>{};
     var excludedBySummary=0,excludedByRecentStage=0;
     final ids = summaries.keys.where((id) {
@@ -639,7 +610,7 @@ class EmisStudentScan {
       final hint=hints[id];
       // The fresh summary takes precedence. Only unknown stages may use
       // recent placement evidence, and only if placement fields are unchanged.
-      if(useHints&&scope.summaryStage(summary)==null&&hint!=null&&
+      if(useHints&&scope.summaryStageEvidence(summary).isEmpty&&hint!=null&&
           hint['signature']==StudentScanScope.placementSignature(summary)&&
           hint['stageId']!=scope.stageId){
         excludedByRecentStage++;return false;

@@ -46,6 +46,10 @@ void main() {
     expect(second.map((r)=>r['id']),[2,4,5]);
     expect(reads.toSet(),{'2','4','5'});
     expect(report!.excludedByRecentStage,1);
+    reads.clear();
+    await scan.scan(scope:const StudentScanScope(stageId:'21',stageLabels:labels),
+      reuseAcademicHints:true,refreshAcademicHints:true,cancelled:()=>false,onProgress:(_,__) {});
+    expect(reads.toSet(),{'2','3','4','5'});
     scan.clearRosterCache();reads.clear();
     await scan.scan(scope:const StudentScanScope(stageId:'21',stageLabels:labels),
       reuseAcademicHints:true,cancelled:()=>false,onProgress:(_,__) {});
@@ -69,6 +73,8 @@ void main() {
   test('conflicting summary stage information is not excluded', () {
     const scope=StudentScanScope(stageId:'20',stageLabels:{'الثالث المتوسط':'20'});
     expect(scope.mayIncludeSummary({'stageId':21,'studentStage':'الثالث المتوسط'}),isTrue);
+    expect(scope.summaryStageEvidence({'stageId':21,'studentStage':'الثالث المتوسط'}),{'20','21'});
+    expect(scope.includesDetail({'stageId':20,'studentStageId':21}),isNull);
   });
   test('exam cards reuse a roster, pause before details and restrict selected IDs', () async {
     final fetched = <String>[];

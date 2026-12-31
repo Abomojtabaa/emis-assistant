@@ -27,6 +27,8 @@ class EmisRosterRequests {
     bool Function()? cancelled,
     void Function(int loaded, int? total)? onProgress,
     EmisApiClient? engine,
+    Future<void> Function()? beforePage,
+    Future<http.Response> Function(Uri, Map<String,String>)? loadPage,
   }) async {
     if (schoolId.trim().isEmpty || pageSize < 1 || pageSize > 1000) {
       throw ArgumentError('Invalid school roster scope or page size');
@@ -53,6 +55,8 @@ class EmisRosterRequests {
     int? total;
     for (var page = 1; page <= 500; page++) {
       check();
+      if(beforePage!=null)await beforePage();
+      check();
       final uri = Uri.https('emis.moedu.gov.iq',
         isTeacher == null ? '/api/student/getstudents' : '/api/employee/getemployeesbyentities',
         {
@@ -60,8 +64,9 @@ class EmisRosterRequests {
           'sortBy': 'id', 'sortOrder': 'desc', 'entityId': schoolId,
           if (isTeacher != null) 'isTeacher': '$isTeacher',
         });
-      final response = await session.get(uri, requestHeaders,
-        coalesce: !fresh, maxRetries: 1, timeout: timeout);
+      // No-cache headers bypass cached pages without mutating session revision.
+      final response = await (loadPage==null?session.get(uri, requestHeaders,
+        coalesce: !fresh, maxRetries: 1, timeout: timeout):loadPage(uri,requestHeaders));
       check();
       final rows = decodeRoster(response);
       final count = reportedTotal(response);
@@ -75,6 +80,9 @@ class EmisRosterRequests {
         final id = int.tryParse('${row['id'] ?? ''}');
         if (id == null || id <= 0 || !seen.add(id)) {
           throw const FormatException('معرف سجل غير صالح أو صفحة مكررة');
+        }
+        if(isTeacher==null&&row['schoolId']!=null&&row['schoolId'].toString()!=schoolId){
+          throw const FormatException('قائمة الطلاب تحتوي سجلاً خارج المدرسة');
         }
         final role = row['isTeacher'];
         if (isTeacher != null && role is bool && role != isTeacher) {

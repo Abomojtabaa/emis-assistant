@@ -58,6 +58,12 @@ void main() {
     expect(EmisRosterRequests.decodeRoster(response(rows)).single['id'], 1);
     expect(EmisRosterRequests.decodeRoster(response({'data': rows})).single['name'], 'طالب');
   });
+  test('server total can be top-level or nested in meta', () {
+    expect(EmisRosterRequests.reportedTotal(response({'data':[], 'meta':{'totalCount':534}})),534);
+    expect(EmisRosterRequests.reportedTotal(response({'data':[], 'meta':{}, 'totalCount':534})),534);
+    expect(EmisRosterRequests.reportedTotal(response([])),isNull);
+    expect(()=>EmisRosterRequests.reportedTotal(response({'totalCount':'invalid'})),throwsFormatException);
+  });
   test('empty roster is distinguished from failure', () {
     expect(EmisRosterRequests.decodeRoster(response({'data': []})), isEmpty);
     expect(() => EmisRosterRequests.decodeRoster(response({'error': 'unavailable'})), throwsFormatException);

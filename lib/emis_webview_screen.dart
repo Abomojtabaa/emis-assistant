@@ -1464,7 +1464,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     selectedStage:_selected,showAll:true,
     loading:_working||_loadingStages||_loadingPage,sending:_nativeSending,
     catalogFailed:_catalogFailed,loadMessage:_progress,
-    scanSummary:_notebookScanStage==_selected?(_notebookScanReport?.rosterSummary??''):'',
+    scanSummary:_notebookScanStage==_selected?(_notebookScanReport==null?'':_notebookScanReport!.rosterSummary+(_notebookScanReport!.excludedByRecentStage>0?'\nلتجاوز التحقق المؤقت، اضغط تحديث بيانات الصف.':'')):'',
     onStage:(v)=>unawaited(_run(()=>_selectNotebookStage(v))),
     onShowAll:(_){},
     onRefreshStages:()=>unawaited(_refreshStages()),
@@ -1654,10 +1654,12 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     final scanner = EmisStudentScan(schoolId: widget.schoolId, token: widget.token);
     StudentScanReport? report;
     var schoolTotal=0;
+    final refreshMembership=_notebookScanStage==id||_loadedStageId==id;
     setState((){_notebookScanReport=null;_notebookScanStage=null;_progress='قراءة قائمة المدرسة من EMIS…';});
     final records = await scanner.scan(
       scope: scope,
       reuseAcademicHints: true,
+      refreshAcademicHints: refreshMembership,
       cancelled: () => !mounted || _selected != id,
       onRoster: (school,candidates,recent) {
         schoolTotal=school;
@@ -1670,7 +1672,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     );
     if (!mounted) return;
     if (records.isEmpty) {
-      _message('لا يوجد طلاب في الصف المحدد. '+(report?.rosterSummary??''));
+      setState((){_notebookScanStage=id;_notebookScanReport=report;});
+      _message('لا يوجد طلاب في الصف المحدد. '+(report?.rosterSummary??'')+'؛ أعد الجلب للتحقق المباشر.');
       return;
     }
     if (records.any((row) => row['schoolId']?.toString() != widget.schoolId ||
