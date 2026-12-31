@@ -512,7 +512,7 @@ window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
   students=rows.sort((a,b)=>compareStudent(a,b)||cmp.compare(mother(a),mother(b))||cmp.compare(sid(a),sid(b)));
   if(previous?.v===1&&previous.scope===scope){
     Object.assign(config,engine.presetRules(previous.config));
-    for(const k of fields)if(config[k]?.label)config[k].fixed=!(k==='sex'&&mixedSchool);
+    for(const k of fields){const rule=config[k];if(rule?.label&&k==='branch')rule.fixed=true;else if(rule?.label&&!rule.fixed&&!(k==='sex'&&mixedSchool))delete config[k];}
     if(mixedSchool&&config.sex)config.sex.fixed=false;
     const byId=new Map(students.map((r,i)=>[sid(r),i]));
     for(const id of Array.isArray(previous.confirmed)?previous.confirmed:[])if(byId.has(id))finished.add(key(students[byId.get(id)]));

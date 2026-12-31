@@ -938,6 +938,9 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   bool _showOfficial = true;
   bool _schoolConfirmed = false;
   bool _settingsOpen = false;
+  bool _restorationOffered=false, _restoreDialogOpen=false, _terminationCleanup=false, _terminationDialogOpen=false;
+  String? _restoreApprovedStage;
+  Future<void> _checkpointTail=Future<void>.value();
   bool _settingsDismissed = false;
   bool get _notebookActive => _nativeData['busy']==true || _nativeData['confirming']==true;
   bool get _notebookBatch => _nativeData['batch']==true;
@@ -959,7 +962,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   String get _lastNotebookStageKey => 'notebook_last_stage_v1_${widget.schoolId}';
 
   Future<void> _refreshStages() async {
-    if (_loadingStages || _notebookActive || _notebookBatch) return;
+    if (_loadingStages || _notebookActive || _notebookBatch || _restoreDialogOpen || _terminationCleanup) return;
     final previous=_selected;
     setState(() {
       _loadingStages = true;
@@ -984,6 +987,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     } finally {
       if (mounted) setState(() => _loadingStages = false);
     }
+    if(mounted&&!_restorationOffered&&!_catalogFailed)await _offerSavedNotebookBatch();
   }
 
   // The official page owns the form, validation, POST and session cookies.
@@ -1013,6 +1017,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
         _showOfficial = true;
         _schoolConfirmed = false;
         _settingsOpen=false;
+        _restorationOffered=false;_restoreApprovedStage=null;_loadedStageId=null;_lastCheckpoint='';
         _nativeRaw = '';
         _nativeData = const {};
         _nativeReadSerial++;
@@ -1337,8 +1342,13 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       _nativeRaw = raw;
       _nativeData = Map<String,dynamic>.from(decoded);
       if(['match','confirm','register'].contains(decoded['operation']))_settingsOpen=false;
+      else if(decoded['restoreDecision']==true||decoded['terminated']==true||decoded['terminateRequested']==true)_settingsOpen=false;
       else if(!_settingsDismissed&&decoded['setupNeeded']==true&&decoded['busy']!=true&&decoded['confirming']!=true)_settingsOpen=true;
     });
+    if(decoded['terminated']==true){unawaited(_finishNotebookTermination(generation));return;}
+    if(decoded['restoreDecision']==true&&_restoreApprovedStage!=_loadedStageId&&!_restoreDialogOpen&&!_terminationDialogOpen){
+      unawaited(_offerImportedNotebookBatch(generation));return;
+    }
     final prompt = decoded['prompt'];
     if (prompt is Map && prompt['id'] is int && !_nativeDialogOpen &&
         _nativePromptId != prompt['id']) {
@@ -1389,6 +1399,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
 
   Future<void> _nativeCommand(Map<String,dynamic> cmd) async {
     if (!mounted || _showOfficial || !_signedInPage || _loadingPage || _nativeSending) return;
+    if (cmd['action'] == 'terminate' && !_terminationDialogOpen) {await _requestNotebookTermination();return;}
     if (cmd['action'] == 'start' && !_schoolConfirmed) {
       _message('تحقق من المدرسة في الموقع الرسمي واعتمدها قبل بدء الحفظ.'); return;
     }
@@ -1422,7 +1433,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if(result!='ok'&&result!='missing') { _message('تعذر تغيير العرض.'); return; }
     setState(() { _showOfficial=target; _settingsOpen=false; if(target) _schoolConfirmed=false;
       _toolsOpen=false; _nativeRaw=''; _nativeData=const {}; });
-    if(!target){await _readNativeSnapshot(_generation);if(_selected!=null&&_selected==_loadedStageId&&_nativeData['scope']==_selected)await _nativeCommand({'action':'init'});}
+    if(!target){await _readNativeSnapshot(_generation);if(_selected!=null&&_selected==_loadedStageId&&_nativeData['scope']==_selected&&_nativeData['batch']!=true&&_nativeData['restoreDecision']!=true)await _nativeCommand({'action':'init'});}
   }
 
   Future<void> _confirmNotebookSchool() async {
@@ -1473,30 +1484,135 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   );
 
   void _openNotebookSettings(){
-    if(_working||_nativeSending||_notebookActive||_selected==null||_selected!=_loadedStageId||_nativeData['scope']!=_selected)return;
+    if(_working||_nativeSending||_notebookActive||_nativeData['restoreDecision']==true||_nativeData['terminated']==true||_selected==null||_selected!=_loadedStageId||_nativeData['scope']!=_selected)return;
     setState((){_settingsDismissed=false;_settingsOpen=true;});
   }
 
   Future<void> _selectNotebookStage(String? value) async {
     if(_nativeSending||_notebookActive||value==_selected)return;
+    if(_notebookBatch){_message('أوقف الدفعة نهائياً قبل تغيير الصف.');return;}
     final generation=_generation;
     if(_loadedStageId!=null){
-      if(await _evaluate("window.emisNotebookActive?.() ? 'busy' : 'ok'")!='ok')return;
-      if(_notebookBatch){
-        if(!mounted)return;
-        final confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-          title:const Text('تعليق الدفعة الحالية'),
-          content:const Text('ستُحفظ الدفعة وإعدادات هذا الصف منفصلة. يمكنك العودة إليه واستئنافها بعد المطابقة. هل تريد تغيير الصف؟'),
-          actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('حفظ وانتقال'))],
-        ));
-        if(confirmed!=true||!mounted||generation!=_generation)return;
-      }
+      if(await _evaluate("window.emisNotebookBusy?.() ? 'busy' : 'ok'")!='ok')return;
       await _persistNotebookCheckpoint(generation);
       final safe=await _evaluate("window.emisNotebookCanSwitch?.() ?? 'missing'");
-      if(safe!='ok'&&safe!='missing'){_message('تعذر تأكيد حفظ الدفعة؛ لم يتغير الصف.');return;}
+      if(safe!='ok'&&safe!='missing'){_message('تعذر تأكيد حفظ الحالة؛ لم يتغير الصف.');return;}
     }
     if(!mounted||generation!=_generation)return;
     setState((){_selected=value;_settingsOpen=false;_settingsDismissed=false;_nativeRaw='';_nativeData=const {};_nativeReadSerial++;_reportReady=false;});
+  }
+
+  Future<String?> _savedBatchChoice(String label) async {
+    if(!mounted)return null;
+    return showDialog<String>(context:context,barrierDismissible:false,builder:(context)=>AlertDialog(
+      title:const Text('دفعة تسجيل متوقفة'),
+      content:Text('توجد دفعة محفوظة للصف: '+label+'. لن يبدأ التسجيل تلقائياً. اختر الاستئناف لمراجعة الإعدادات والمطابقة، أو الإيقاف النهائي لمسح الدفعة وإعداداتها المحلية. الطلاب المحفوظون في الموقع لن يُحذفوا.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,'end'),child:const Text('إيقاف نهائي')),
+        FilledButton(onPressed:()=>Navigator.pop(context,'resume'),child:const Text('استئناف العملية')),
+      ],
+    ));
+  }
+
+  Future<void> _offerSavedNotebookBatch() async {
+    if(_restorationOffered||_restoreDialogOpen||_loadedStageId!=null||!_signedInPage)return;
+    _restorationOffered=true;_restoreDialogOpen=true;
+    final generation=_generation;
+    try {
+      final prefs=await SharedPreferences.getInstance();
+      final last=prefs.getString(_lastNotebookStageKey);
+      final candidates=[..._stages];
+      candidates.sort((a,b)=>(geoOptionId(a)==last?0:1).compareTo(geoOptionId(b)==last?0:1));
+      for(final stage in candidates){
+        final id=geoOptionId(stage);
+        final raw=prefs.getString(_checkpointKey(id));
+        if(raw==null)continue;
+        final saved=jsonDecode(raw);
+        if(saved is! Map||saved['scope']!=id||saved['v']!=1||saved['plan'] is! List||(saved['plan'] as List).isEmpty)continue;
+        if(!mounted||generation!=_generation||!_signedInPage)return;
+        final choice=await _savedBatchChoice(geoOptionLabel(stage));
+        if(!mounted||generation!=_generation||!_signedInPage)return;
+        if(choice=='resume'){
+          _restoreApprovedStage=id;
+          setState(()=>_selected=id);
+          await _run(_loadGrade);
+        }else if(choice=='end'){
+          // Keep only the minimal safety journal, not the old plan or presets.
+          // Preserve affiliation for confirmed and uncertain identities.
+          List<String> ids(dynamic value)=>value is List?value.whereType<String>().where((s)=>RegExp(r'^\d{1,24}$').hasMatch(s)).toSet().toList():<String>[];
+          final confirmed=ids(saved['confirmed']);
+          final uncertain={...ids(saved['uncertain']),...ids([saved['inFlight']])}.toList();
+          final keep={...confirmed,...uncertain};
+          final clean={'v':1,'scope':id,'config':<String,dynamic>{},'plan':<String>[],
+            'aff':ids(saved['aff']).where(keep.contains).toList(),'confirmed':confirmed,'uncertain':uncertain,'inFlight':''};
+          if(prefs.getString(_checkpointKey(id))!=raw||!await prefs.setString(_checkpointKey(id),jsonEncode(clean))){
+            _message('تعذر تأكيد إنهاء الدفعة المحفوظة. لم يتم مسحها.');return;
+          }
+          if(last==id)await prefs.remove(_lastNotebookStageKey);
+          if(mounted&&generation==_generation){
+            setState((){_selected=null;_settingsOpen=false;_nativeData=const {};_nativeRaw='';_reportReady=false;});
+            _message('أُنهيت الدفعة. اختر صفاً جديداً.');
+          }
+        }
+        return;
+      }
+    }catch(_){if(mounted)_message('تعذر قراءة الدفعة المحفوظة؛ لم تُمسح أي بيانات.');}
+    finally{_restoreDialogOpen=false;_restoreApprovedStage=null;}
+  }
+
+  Future<void> _offerImportedNotebookBatch(int generation) async {
+    if(_restoreDialogOpen||_terminationDialogOpen||!mounted||_nativeData['restoreDecision']!=true)return;
+    _restoreDialogOpen=true;
+    final stage=_loadedStageId;
+    try{
+      final choice=await _savedBatchChoice(_nativeData['stageLabel']?.toString()??'');
+      if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
+      if(choice=='resume')await _nativeCommand({'action':'resumeRestored'});
+      if(choice=='end')await _requestNotebookTermination(alreadyConfirmed:true);
+    }finally{_restoreDialogOpen=false;}
+  }
+
+  Future<void> _requestNotebookTermination({bool alreadyConfirmed=false}) async {
+    if(_terminationDialogOpen||!mounted||_loadedStageId==null||_selected!=_loadedStageId)return;
+    _terminationDialogOpen=true;
+    final generation=_generation,stage=_loadedStageId;
+    try{
+      // Stop sending new saves immediately. If a save was already sent,
+      // the bridge records its result or uncertainty before clearing.
+      if(_notebookActive)await _nativeCommand({'action':'stop'});
+      if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
+      final confirm=alreadyConfirmed||await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+        title:const Text('إيقاف نهائي'),
+        content:const Text('سيتم إنهاء الدفعة ومسح القيم المثبتة والاختيارات المؤقتة لهذا الصف. لن تُحذف السجلات المحفوظة. إن وُجد حفظ جارٍ فستُحفظ نتيجته أو حالة عدم التأكد أولاً.'),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('إلغاء — إبقاء الدفعة متوقفة')),
+          FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('إيقاف نهائي'))],
+      ))==true;
+      if(confirm&&mounted&&generation==_generation&&stage==_loadedStageId)await _nativeCommand({'action':'terminate'});
+    }finally{_terminationDialogOpen=false;}
+  }
+
+  Future<void> _finishNotebookTermination(int generation) async {
+    if(_terminationCleanup||!mounted||generation!=_generation||_nativeData['terminated']!=true)return;
+    final stage=_loadedStageId;
+    if(stage==null)return;
+    _terminationCleanup=true;
+    try{
+      await _persistNotebookCheckpoint(generation);
+      if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
+      final prefs=await SharedPreferences.getInstance();
+      final raw=prefs.getString(_checkpointKey(stage));
+      if(raw==null)return;
+      final clean=jsonDecode(raw);
+      if(clean is! Map||clean['scope']!=stage||clean['plan'] is! List||(clean['plan'] as List).isNotEmpty||clean['config'] is! Map||(clean['config'] as Map).isNotEmpty||clean['inFlight']!='')return;
+      if(prefs.getString(_lastNotebookStageKey)==stage)await prefs.remove(_lastNotebookStageKey);
+      if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
+      if(await _evaluate("window.emisNotebookRelease?.() ?? 'missing'")!='ok')return;
+      if(!mounted||generation!=_generation||stage!=_loadedStageId)return;
+      setState((){_loadedStageId=null;_selected=null;_lastCheckpoint='';_nativeData=const {};_nativeRaw='';_nativeReadSerial++;
+        _settingsOpen=false;_settingsDismissed=false;_reportReady=false;_restoreApprovedStage=null;_nativePromptId=null;});
+      _message('أُنهيت الدفعة. اختر صفاً جديداً وقيمه المثبتة.');
+    }catch(_){if(mounted)_message('تعذر تأكيد إنهاء الدفعة؛ لن يُسمح بانتقال غير آمن.');}
+    finally{_terminationCleanup=false;}
   }
 
   Future<void> _closeNotebookSettings() async {
@@ -1587,7 +1703,9 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       await _persistNotebookCheckpoint(_generation);
       if (!_showOfficial) {
         await _readNativeSnapshot(_generation);
-        await _nativeCommand({'action':'init'});
+        if(_nativeData['restoreDecision']==true){
+          if(_restoreApprovedStage==id)await _nativeCommand({'action':'resumeRestored'});
+        }else await _nativeCommand({'action':'init'});
       }
     }
     if (result != 'ok') {
@@ -1601,7 +1719,13 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
 
   String _checkpointKey(String stage) => 'notebook_plan_v1_${widget.schoolId}_$stage';
 
-  Future<void> _persistNotebookCheckpoint(int generation) async {
+  Future<void> _persistNotebookCheckpoint(int generation) {
+    final next=_checkpointTail.then((_)=>_writeNotebookCheckpoint(generation));
+    _checkpointTail=next.then<void>((_) {},onError:(Object _,StackTrace __){});
+    return next;
+  }
+
+  Future<void> _writeNotebookCheckpoint(int generation) async {
     final id = _loadedStageId;
     if (id == null || !mounted || generation != _generation) return;
     final raw = await _evaluate("window.emisNotebookCheckpoint?.() ?? ''").timeout(const Duration(seconds: 4));
@@ -1763,7 +1887,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
               enabled:!_working&&!_loadingPage&&!_nativeSending&&!_notebookActive,
               onSelected:(value){
                 if(value=='official')unawaited(_run(_toggleOfficial));
-                if(value=='confirm')unawaited(_run(_confirmNotebookSchool));
                 if(value=='staff')unawaited(_run(_openOfficialStaff));
                 if(value=='refresh')unawaited(_run(_retryPage));
                 if(value=='log')_showNotebookOperations();
@@ -1772,7 +1895,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
               },
               itemBuilder:(context)=>[
                 if(_signedInPage)PopupMenuItem(value:'official',child:Text(native?'الموقع الرسمي':'واجهة التطبيق')),
-                if(_signedInPage&&_showOfficial)const PopupMenuItem(value:'confirm',child:Text('تأكيد حساب المدرسة والعودة')),
                 if(_signedInPage&&!_notebookBatch)const PopupMenuItem(value:'staff',child:Text('الكادر — الموقع الرسمي')),
                 const PopupMenuItem(value:'refresh',child:Text('إعادة تحميل الدفتر')),
                 if(native&&_selected==_loadedStageId&&_nativeData['scope']==_selected)const PopupMenuItem(value:'log',child:Text('سجل العمليات')),
@@ -1788,6 +1910,12 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
             value: _working || _loadProgress <= 0 || _loadProgress >= 100
                 ? null : _loadProgress / 100,
           ),
+        if(_ready&&_signedInPage&&_showOfficial&&!_schoolConfirmed&&_error==null)
+          Padding(padding:const EdgeInsets.fromLTRB(12,8,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('تحقق من حساب المدرسة الظاهر أدناه: '+widget.schoolName,textAlign:TextAlign.center),
+            const SizedBox(height:6),
+            FilledButton.icon(onPressed:_working||_loadingPage||_nativeSending||_nativeDialogOpen?null:()=>unawaited(_run(_confirmNotebookSchool)),icon:const Icon(Icons.verified_user_outlined),label:const Text('تأكيد حساب المدرسة والعودة')),
+          ])),
         if (_displayNotice != null && _error == null)
           Padding(
             padding: const EdgeInsets.all(8),

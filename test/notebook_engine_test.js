@@ -126,5 +126,7 @@ assert.ok(app.includes("if(cmd.action==='resumeRestored')"));
 assert.ok(app.includes('acknowledged!==checkpoint())return'));
 assert.ok(app.includes('if(terminated||terminateRequested)'));
 assert.ok(app.includes("config[k]={label,fixed:!!label&&!(k==='sex'&&mixedSchool)}"));
+assert.ok(app.includes('if(restoreDecision)return \'decision\''));
+assert.ok(app.includes('if(!terminated||busy||confirming||pendingPrompt||acknowledged!==checkpoint())'));
 new Function(source+'\n'+app);
 console.log('Notebook engine safety tests passed');
