@@ -51,7 +51,11 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
     super.initState();
     unawaited(EmisLoadingLog.startRun());
     unawaited(EmisLoadingLog.record('بدء تهيئة بيانات المدرسة؛ schoolId=${widget.schoolId}'));
-    AppCore.playRelaxMusic();
+    // Start background audio only once the loading screen has rendered.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(AppCore.playRelaxMusic());
+    });
     _startFetchingData();
   }
 
