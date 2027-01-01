@@ -342,9 +342,19 @@ async function collectList(allowStop=true,report=true){
     state=await movePage(state,'next',allowStop);
   }throw Error('تجاوز حد صفحات الدفتر');
 }
-async function openForm(){
-  abort();const info=await waitFor(()=>{let e=buttonFor('معلومات الطلبة');return enabled(e)&&e;});info.click();
-  await delay(1100);await waitFor(()=>{let b=buttonFor('حفظ البيانات');return enabled(b)&&b;},20000).catch(e=>{if(e.paused)throw e;throw Error('تحميل نموذج معلومات الطلبة: '+e.message);});
+async function openForm(allowStop=true){
+  const guard=allowStop?abort:guardSession;
+  guard();
+  // In edit mode the site may keep the edit button even when information is refreshed.
+  // The roster is the read boundary; never use the edit/save action to exit it.
+  const info=await waitFor(()=>{guard();const b=buttonFor('معلومات الطلبة');return enabled(b)&&b;});
+  info.click();
+  await delay(1100);
+  await stablePage((pg,rows,total)=>rows.length<=total&&(total===0||rows.length>0),allowStop,20000).catch(e=>{if(e.paused)throw e;throw Error('تحميل قائمة معلومات الطلبة: '+e.message);});
+}
+async function ensureInsertMode(){
+  if(editMode())await openForm();
+  await waitFor(()=>{abort();return !editMode()&&enabled(buttonFor('حفظ البيانات'));},10000).catch(e=>{if(e.paused)throw e;throw Error('الموقع لا يزال في نموذج التعديل؛ أعد فتح صفحة الدفتر قبل إضافة طالب جديد. '+e.message);});
 }
 async function openList(r,allowCache=false){
   let search=controls('input').find(e=>norm(e.placeholder).includes(norm('ابحث عن الطالب')));
@@ -357,7 +367,7 @@ async function openList(r,allowCache=false){
     }catch(e){if(e.paused)throw e;}
   }
   await choose('sex',ex.sex);await choose('branch',ex.branch);abort();
-  await openForm();const rows=await collectList(true);activeScope=scope;groupLists.set(scope,rows);return rows;
+  await openForm();const rows=await collectList(true);if(!findLabel([selectionLabel('sex')],ex.sex,'sex')||!findLabel([selectionLabel('branch')],ex.branch,'branch'))throw Error('تغير الجنس أو الفرع أثناء تحميل القائمة');activeScope=scope;groupLists.set(scope,rows);return rows;
 }
 // The roster is used only to discover candidates; four separate live
 // name fields must be checked before any edit is submitted.
@@ -411,10 +421,10 @@ function updateStats(){
 function updateMetrics(){
   if(!$('metrics'))return;
   const elapsed=startedAt?Math.floor((Date.now()-startedAt)/1000):0;
-  const ids=batch?.ids||lastCompletedIds,done=ids.filter(resolved).length;
+  const ids=batch?.ids||lastCompletedIds,done=ids.filter(resolved).length,review=ids.filter(i=>!resolved(i)&&deferReview(i)).length;
   const saved=ids.filter(i=>audit.get(i)==='saved').length,updated=ids.filter(i=>audit.get(i)==='updated').length,existing=done-saved-updated;
   const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-  $('metrics').textContent='حُفظ: '+saved+' | حُدّث: '+updated+' | موجود: '+existing+' | متبقٍ: '+(ids.length-done)+' | الوقت: '+fmt(elapsed)+(saved&&ids.length>done?' | تقدير المتبقي: '+fmt(Math.round(elapsed/saved*(ids.length-done))):'');
+  $('metrics').textContent='حُفظ: '+saved+' | حُدّث: '+updated+' | موجود: '+existing+' | للمراجعة: '+review+' | متبقٍ: '+(ids.length-done-review)+' | الوقت: '+fmt(elapsed)+(saved&&ids.length>done?' | تقدير المتبقي: '+fmt(Math.round(elapsed/saved*(ids.length-done))):'');
 }
 function requireSafeBatch(){
   if(orphanUncertain.length)throw Error('يوجد حفظ غير مؤكد لطالب لم يعد في قائمة الصف؛ راجع إدارة الدفتر قبل أي إدخال');
@@ -460,6 +470,10 @@ async function setAffiliation(wanted){abort();let cb=checkbox();if(cb.checked!==
 async function prepare(r){
   let rows=await openList(r,true);abort();const ex={...await resolveScope(r)};checkFixedFields();
   if(sameName(r,rows).length)return {ready:false,rows,ex};
+  await ensureInsertMode();
+  // Refresh may change the list; verify again before any insertion.
+  rows=await collectList(true,false);
+  if(sameName(r,rows).length)return {ready:false,rows,ex};
   for(let i=0;i<6;i++)await fill(i,r[i]);
   for(const k of ['year','nation','eligible','religion','lang','vision','fail']){ex[k]=await resolveField(r,k);if(k==='year'&&!/^\d{4}$/.test(digits(ex[k])))throw Error('سنة التولد المختارة غير صالحة');await choose(k,ex[k]);}
   abort();const wanted=isAffiliated(r);await setAffiliation(false);
@@ -496,7 +510,9 @@ function verifyUpdateForm(r,p){
 async function deferEdit(i,message){
   const k=key(students[i]);
   manualReview.set(k,message);blocked.add(k);status.set(i,message);audit.set(i,'difference');selected.delete(i);
-  if(editMode())await openForm();
+  // Do not wait for the unrelated insertion button or convert a technical failure to review.
+  // The next read explicitly refreshes the roster.
+  groupLists.clear();activeScope='';lastPage=null;
   return null;
 }
 async function prepareUpdate(i){
@@ -523,18 +539,22 @@ async function prepareUpdate(i){
     if(!state.pg||state.pg.current<=1)break;
     state=await movePage(state,'prev',true);
   }
-  if(!entry)return await deferEdit(i,'تعذر العثور على السجل نفسه — مراجعة يدوية');
+  if(!entry)throw Error('تعذر العثور على السجل في صفحات القائمة؛ أعد الفحص دون تغيير حالة الطالب');
   const edit=unique(Array.from(entry.tr.querySelectorAll('button.btn-warning:not(.btn-danger)')).filter(visible),'زر تعديل الطالب');
-  if(!enabled(edit))return await deferEdit(i,'زر تعديل الطالب غير متاح — مراجعة يدوية');
+  if(!enabled(edit))throw Error('زر تعديل الطالب غير متاح مؤقتاً؛ لم يتم الحفظ');
   edit.click();
   await delay(700);
   await waitFor(()=>{abort();return editMode()&&enabled(buttonFor(editLabel))&&textFor(0)&&textFor(5);},15000).catch(e=>{if(e.paused)throw e;throw Error('فتح نموذج تعديل الطالب: '+e.message);});
+  // Blazor can render the edit button before replacing the previous form values.
+  // Wait for the selected row's full identity, never write into a stale form.
+  try{await waitFor(()=>{abort();return editMode()&&updateFormIdentity(r)&&strictName(str(textFor(4).value)+' '+str(textFor(5).value),old.mother)&&digits(selectionLabel('year'))===digits(old.year)&&section(selectionLabel('section'))===section(old.section);},10000);}
+  catch(e){if(e.paused)throw e;throw Error('نموذج التعديل لم يستقر على بيانات السجل المختار؛ لم يتم الحفظ. '+e.message);}
   if(!updateFormIdentity(r))return await deferEdit(i,'أحد حقول الاسم الرباعي غير مطابق داخل نموذج التعديل — لم يتم الحفظ');
   const oldMother=str(textFor(4).value),oldMotherFather=str(textFor(5).value);
   const oldYear=selectionLabel('year'),oldSection=selectionLabel('section');
   if(!strictName(oldMother+' '+oldMotherFather,old.mother)||digits(oldYear)!==digits(old.year)||section(oldSection)!==section(old.section))return await deferEdit(i,'بيانات النموذج لا تطابق السجل الذي تم فحصه — لم يتم الحفظ');
   const wasAff=checkbox().checked;
-  if(wasAff!==(section(old.section)==='ض'))return await deferEdit(i,'حالة الانتساب في النموذج غير متوافقة مع السجل — مراجعة يدوية');
+  if(wasAff!==(section(old.section)==='ض'))throw Error('حالة الانتساب في نموذج التعديل غير متوافقة مع القائمة؛ لم يتم الحفظ');
   if(wasAff){affiliated.add(k);officialAffiliated.add(k);}
   const wanted=isAffiliated(r),target=wanted?'ض':r[8];
   const preserved=preservedFormValues(),changes=[];
@@ -542,7 +562,7 @@ async function prepareUpdate(i){
   if(!strictName(oldMotherFather,r[5]))changes.push(changeNote('اسم أب الأم',oldMotherFather,r[5]));
   if(digits(oldYear)!==digits(r[6]))changes.push(changeNote('سنة التولد',oldYear,r[6]));
   if(section(oldSection)!==section(target))changes.push(changeNote('الشعبة',oldSection,target));
-  if(!changes.length)return await deferEdit(i,'لم يظهر اختلاف مؤكد داخل النموذج — مراجعة يدوية');
+  if(!changes.length)throw Error('لم يظهر اختلاف مؤكد داخل النموذج؛ أعد مطابقة السجل قبل الحفظ');
   // Only correct the approved source fields. Do not refill name,
   // exam number, branch, gender or any other existing field/preset.
   if(!strictName(oldMother,r[4]))await fill(4,r[4]);
@@ -562,6 +582,7 @@ async function verifyUpdatedRoster(r,p){
   for(let attempt=0;attempt<3;attempt++){
     guardSession();
     try{
+      if(attempt>0)await openForm(false);
       const after=await collectList(false,false),hits=sameName(r,after);
       if(hits.length===1){
         const actual=hits[0];
@@ -638,6 +659,7 @@ async function run(){
       groupLists.set(activeScope,after);inFlight='';audit.set(i,'saved');
       saveClicked=false;finished.add(k);if(section(actual[0].section)==='ض')affiliated.add(k);status.set(i,section(actual[0].section)==='ض'?'حُفظ — انتساب (ض)؛ شعبة EMIS: '+(r[8]||'غير محددة'):'حُفظ — شعبة '+actual[0].section);selected.delete(i);batchProgress();await delay(500);
     }
+    active=-1;saveClicked=false;
     await preflight().catch(e=>{if(e.paused)throw e;throw Error('الفحص النهائي للدفعة: '+e.message);});
     const remaining=batch.ids.filter(i=>!resolved(i)&&!deferReview(i));
     if(remaining.length){
