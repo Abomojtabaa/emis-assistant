@@ -344,7 +344,7 @@ async function collectList(allowStop=true,report=true){
 }
 async function openForm(){
   abort();const info=await waitFor(()=>{let e=buttonFor('معلومات الطلبة');return enabled(e)&&e;});info.click();
-  await delay(1100);await waitFor(()=>{let b=buttonFor('حفظ البيانات');return enabled(b)&&b;},20000);
+  await delay(1100);await waitFor(()=>{let b=buttonFor('حفظ البيانات');return enabled(b)&&b;},20000).catch(e=>{if(e.paused)throw e;throw Error('تحميل نموذج معلومات الطلبة: '+e.message);});
 }
 async function openList(r,allowCache=false){
   let search=controls('input').find(e=>norm(e.placeholder).includes(norm('ابحث عن الطالب')));
@@ -421,7 +421,13 @@ function requireSafeBatch(){
   if(restoreBlocked)throw Error('تغيرت قائمة الدفعة المستعادة؛ راجع الصف وأنهِ الدفعة قبل بدء دفعة جديدة');
 }
 async function preflight(forSave=false){
-  abort();invalidateAudit();log('مطابقة طلاب الصف مع الدفتر؛ لن يتم الحفظ أثناء الفحص.');
+  abort();
+  // Roll back a partial read; never discard a previously completed audit on timeout.
+  const maps=[audit,status,scopeCache], sets=[selected,finished,uncertain,blocked,affiliated,officialAffiliated];
+  const previousMaps=maps.map(m=>new Map(m)), previousSets=sets.map(v=>new Set(v));
+  const previousOutside=outside, previousFlight=inFlight;
+  try{
+  invalidateAudit();log('مطابقة طلاب الصف مع الدفتر؛ لن يتم الحفظ أثناء الفحص.');
   const groups=new Map();
   for(let i=0;i<students.length;i++){
     const r=students[i];const problem=validate(r,true);
@@ -441,6 +447,12 @@ async function preflight(forSave=false){
   }
   checked=true;auditedAt=new Date().toISOString();updateStats();
   log('اكتمل الفحص. التحديث للطلاب ذوي الاسم الرباعي الفريد فقط؛ يتحقق المحرك من الحقول الأربعة داخل نموذج التعديل قبل الحفظ. حالات التشابه والمراجعة لا تُرسل.');
+  }catch(e){
+    maps.forEach((m,i)=>{m.clear();for(const [k,v] of previousMaps[i])m.set(k,v);});
+    sets.forEach((v,i)=>{v.clear();for(const k of previousSets[i])v.add(k);});
+    outside=previousOutside;inFlight=previousFlight;checked=false;auditedAt='';groupLists.clear();activeScope='';lastPage=null;
+    throw e;
+  }
 }
 async function scanOnly(autoSelect=false){if(busy||confirming||pendingPrompt||!students.length)return;cancelled=false;operation='match';running(true);render();try{await preflight();if(autoSelect===true&&!batch&&!selected.size)students.forEach((r,i)=>{if(readyToWrite(i))selected.add(i);});}catch(e){checked=false;log('توقف الفحص: '+e.message);}finally{operation='idle';running(false);$('progressPanel').hidden=true;refreshOptions();render();}}
 $('scan').onclick=scanOnly;
@@ -516,7 +528,7 @@ async function prepareUpdate(i){
   if(!enabled(edit))return await deferEdit(i,'زر تعديل الطالب غير متاح — مراجعة يدوية');
   edit.click();
   await delay(700);
-  await waitFor(()=>{abort();return editMode()&&enabled(buttonFor(editLabel))&&textFor(0)&&textFor(5);},15000);
+  await waitFor(()=>{abort();return editMode()&&enabled(buttonFor(editLabel))&&textFor(0)&&textFor(5);},15000).catch(e=>{if(e.paused)throw e;throw Error('فتح نموذج تعديل الطالب: '+e.message);});
   if(!updateFormIdentity(r))return await deferEdit(i,'أحد حقول الاسم الرباعي غير مطابق داخل نموذج التعديل — لم يتم الحفظ');
   const oldMother=str(textFor(4).value),oldMotherFather=str(textFor(5).value);
   const oldYear=selectionLabel('year'),oldSection=selectionLabel('section');
@@ -544,13 +556,22 @@ async function prepareUpdate(i){
   return p;
 }
 async function verifyUpdatedRoster(r,p){
-  // The edit action has to return to insertion mode, never add a row.
-  await waitFor(()=>{guardSession();return !editMode()&&enabled(buttonFor('حفظ البيانات'))&&totalCount()===p.rows.length;},30000);
-  const after=await collectList(false,false),hits=sameName(r,after);
-  if(hits.length!==1)throw Error('تعذر التأكد من السجل المعدل بشكل فريد');
-  const actual=hits[0];
-  if(!strictName(actual.name,full(r))||!strictName(actual.mother,mother(r))||digits(actual.year)!==digits(r[6])||section(actual.section)!==section(p.target)||!engine.replacementConfirmed(p.rows,after,p.old,actual))throw Error('لم يتأكد تحديث السجل مع ثبات الرقم الامتحاني والعدد وبقية السجلات؛ يلزم التحقق');
-  return after;
+  // A save is sent exactly once. Confirm the roster, not the button label:
+  // the site may retain edit mode or refresh the list asynchronously.
+  let last='لم تظهر بيانات التعديل في القائمة';
+  for(let attempt=0;attempt<3;attempt++){
+    guardSession();
+    try{
+      const after=await collectList(false,false),hits=sameName(r,after);
+      if(hits.length===1){
+        const actual=hits[0];
+        if(strictName(actual.name,full(r))&&strictName(actual.mother,mother(r))&&digits(actual.year)===digits(r[6])&&section(actual.section)===section(p.target)&&engine.replacementConfirmed(p.rows,after,p.old,actual))return after;
+      }
+      last='لم يتأكد تحديث السجل مع ثبات الرقم الامتحاني والعدد وبقية السجلات';
+    }catch(e){last=e.message;}
+    if(attempt<2)await delay(1200);
+  }
+  throw Error('التحقق بعد إرسال التعديل: '+last+'؛ لم يُعد إرسال الحفظ');
 }
 function batchProgress(){if(batch)tick(batch.ids.filter(resolved).length,batch.ids.length);}
 async function run(){
@@ -561,7 +582,7 @@ async function run(){
   const ids=batch?[...batch.ids]:[...selected].sort((a,b)=>a-b);
   cancelled=false;startedAt=Date.now();entering=true;operation='match';$('studentName').textContent='';collapseCurtain();running(true);tick(0,ids.length);let active=-1,saveClicked=false;
   try{
-    await preflight(true);abort();
+    await preflight(true).catch(e=>{if(e.paused)throw e;throw Error('إعادة مطابقة الدفعة قبل الحفظ: '+e.message);});abort();
     const pending=ids.filter(i=>!resolved(i));
     const conflict=pending.find(i=>!readyToWrite(i)&&!deferReview(i)&&!engine.canDefer(audit.get(i),validate(students[i]),uncertain.has(key(students[i])),finished.has(key(students[i]))));
     if(conflict!==undefined)throw Error(full(students[conflict])+' — '+(status.get(conflict)||'يحتاج مراجعة')+'؛ راجع المطابقة قبل التسجيل.');
@@ -588,9 +609,9 @@ async function run(){
       if(problem||!readyToWrite(i))throw Error(full(r)+' — '+(problem||status.get(i)||'تحتاج مراجعة'));
       if(audit.get(i)==='update'){
         $('studentName').textContent=full(r);log('جارٍ التحقق من الاسم الرباعي وتحديث السجل الموجود');
-        const p=await prepareUpdate(i);
+        const p=await prepareUpdate(i).catch(e=>{if(e.paused)throw e;throw Error('تهيئة التعديل قبل الإرسال: '+e.message);});
         if(!p){batchProgress();render();continue;}
-        abort();inFlight=sid(r);await persistBeforeSave();abort();requireSafeBatch();verifyUpdateForm(r,p);
+        abort();inFlight=sid(r);await persistBeforeSave().catch(e=>{throw Error('تثبيت نقطة الاستئناف قبل التعديل: '+e.message);});abort();requireSafeBatch();verifyUpdateForm(r,p);
         const save=buttonFor(editLabel);if(!enabled(save))throw Error('زر تعديل البيانات غير متاح');
         // Blazor invokes this exact success alert before refreshing the form.
         // Do not intercept confirmations, errors, or other site alerts.
@@ -617,7 +638,7 @@ async function run(){
       groupLists.set(activeScope,after);inFlight='';audit.set(i,'saved');
       saveClicked=false;finished.add(k);if(section(actual[0].section)==='ض')affiliated.add(k);status.set(i,section(actual[0].section)==='ض'?'حُفظ — انتساب (ض)؛ شعبة EMIS: '+(r[8]||'غير محددة'):'حُفظ — شعبة '+actual[0].section);selected.delete(i);batchProgress();await delay(500);
     }
-    await preflight();
+    await preflight().catch(e=>{if(e.paused)throw e;throw Error('الفحص النهائي للدفعة: '+e.message);});
     const remaining=batch.ids.filter(i=>!resolved(i)&&!deferReview(i));
     if(remaining.length){
       if(remaining.some(i=>{const r=students[i];return !engine.canDefer(audit.get(i),validate(r),uncertain.has(key(r)),finished.has(key(r)));}))throw Error('لم يؤكد الفحص النهائي كل السجلات؛ لا تُغلق الدفعة');
@@ -631,7 +652,7 @@ async function run(){
   }catch(e){
     checked=false;
     if(active>=0){let k=key(students[active]);if(saveClicked){uncertain.add(k);audit.set(active,'uncertain');status.set(active,'نتيجة حفظ غير مؤكدة — راجع الموقع');}else if(selected.has(active)&&!finished.has(k))status.set(active,'متوقف — '+e.message);}
-    batchProgress();log(`${cancelled?'إيقاف مؤقت':'توقف'}: ${e.message} | متبقٍ ${selected.size}. اضغط استئناف الإضافة لإعادة الفحص ومتابعة الدفعة.${saveClicked?' الحفظ غير المؤكد لن يُعاد تلقائياً.':''}`);
+    batchProgress();log(`${cancelled?'إيقاف مؤقت':'توقف'}: ${e.message} | متبقٍ ${(batch?.ids||ids).filter(i=>!resolved(i)&&!deferReview(i)).length}. اضغط استئناف الإضافة لإعادة الفحص ومتابعة الدفعة.${saveClicked?' الحفظ غير المؤكد لن يُعاد تلقائياً.':''}`);
   }finally{if(!saveClicked&&inFlight){inFlight='';}confirming=false;entering=false;operation='idle';running(false);render();$('progressPanel').hidden=nativeMode;}
 }
 window.emisNotebookImport = (rows,scope,saved,gradeLabel,schoolName) => {
