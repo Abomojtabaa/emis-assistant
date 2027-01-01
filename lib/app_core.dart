@@ -1734,18 +1734,9 @@ class AppCore {
     unawaited(_writeLocalStore());
     unawaited(GoogleSpeechService.syncLiveSettings());
 
-    try {
-      await audioPlayer
-          .setVolume(currentVolume)
-          .timeout(const Duration(seconds: 1));
-      if (!isAudioMuted) {
-        unawaited(playRelaxMusic());
-      } else {
-        await audioPlayer.stop().timeout(const Duration(seconds: 1));
-      }
-    } catch (e) {
-      debugPrint('تعذر تهيئة مشغل الصوت.');
-    }
+    // Restore audio preferences only. Do not initialize or start playback
+    // during the welcome video or the silent session probe.
+    // LoadingDataScreen starts the music after it becomes visible.
   }
 
   static void _notifyVoiceSettingsChanged() {
@@ -1865,18 +1856,21 @@ class AppCore {
   }
 
   static Future<void> playRelaxMusic() async {
+    await ensureLoaded();
     if (isAudioMuted) return;
     try {
       await audioPlayer
           .setReleaseMode(ReleaseMode.loop)
           .timeout(const Duration(seconds: 1));
+      if (isAudioMuted) return;
       if (audioPlayer.state != PlayerState.playing) {
-        await audioPlayer
-            .play(AssetSource('relax.mp3'))
-            .timeout(const Duration(seconds: 2));
         await audioPlayer
             .setVolume(currentVolume)
             .timeout(const Duration(seconds: 1));
+        if (isAudioMuted) return;
+        await audioPlayer
+            .play(AssetSource('relax.mp3'))
+            .timeout(const Duration(seconds: 2));
       }
     } catch (e) {
       debugPrint('تعذر تشغيل الصوت الهادئ.');
