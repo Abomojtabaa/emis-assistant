@@ -59,5 +59,38 @@ class EmisPerformanceEngine {
       img.copyResize(image, width: 256), quality: 82));
   }
 
+  // Keep the original oriented pixels for alpha compositing. ML Kit receives
+  // a JPEG of the same dimensions, but the result is not recompressed to JPEG.
+  static ({img.Image source, Uint8List jpeg}) prepareSegmentation(Uint8List bytes) {
+    var source = img.decodeImage(bytes);
+    if (source == null) throw StateError('تعذر قراءة الصورة');
+    source = img.bakeOrientation(source);
+    const maxDimension = 512;
+    if (source.width > maxDimension || source.height > maxDimension) {
+      source = img.copyResize(source,
+        width: source.width >= source.height ? maxDimension : null,
+        height: source.height > source.width ? maxDimension : null,
+        interpolation: img.Interpolation.linear);
+    }
+    return (source: source, jpeg: Uint8List.fromList(img.encodeJpg(source, quality: 90)));
+  }
+
+  static Uint8List applySegmentation(({img.Image source, List<double> confidences}) job) {
+    final source = job.source;
+    if (job.confidences.length < source.width * source.height) {
+      throw StateError('بيانات القناع غير مكتملة');
+    }
+    final result = img.Image(width: source.width, height: source.height, numChannels: 4);
+    for (var y = 0; y < source.height; y++) {
+      for (var x = 0; x < source.width; x++) {
+        final confidence = job.confidences[y * source.width + x].clamp(0.0, 1.0);
+        final alpha = ((confidence - 0.35) / 0.40 * 255.0).round().clamp(0, 255);
+        final pixel = source.getPixel(x, y);
+        result.setPixelRgba(x, y, pixel.r, pixel.g, pixel.b, alpha);
+      }
+    }
+    return Uint8List.fromList(img.encodePng(result, level: 6));
+  }
+
   static List<int>? encodeWorkbook(xls.Excel book) => book.encode();
 }

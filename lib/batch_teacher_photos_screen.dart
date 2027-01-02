@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -5,7 +6,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
-import 'package:image/image.dart' as img;
 import 'emis_http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -174,24 +174,14 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
     if (segmenter == null) throw Exception('تعذر تهيئة أداة إزالة الخلفية');
 
     final bytes = await imageFile.readAsBytes();
-    var source = img.decodeImage(bytes);
-    if (source == null) throw Exception('تعذر قراءة الصورة');
-    source = img.bakeOrientation(source);
-
-    const maxDimension = 512;
-    if (source.width > maxDimension || source.height > maxDimension) {
-      source = img.copyResize(
-        source,
-        width: source.width >= source.height ? maxDimension : null,
-        height: source.height > source.width ? maxDimension : null,
-        interpolation: img.Interpolation.linear,
-      );
-    }
+    final prepared = await EmisPerformanceEngine.run(
+      EmisPerformanceEngine.prepareSegmentation, bytes);
+    final source = prepared.source;
 
     final inputFile = File(
       '${imageFile.path}_teacher_seg_${DateTime.now().millisecondsSinceEpoch}.jpg',
     );
-    await inputFile.writeAsBytes(img.encodeJpg(source, quality: 90), flush: true);
+    await inputFile.writeAsBytes(prepared.jpeg, flush: true);
     try {
       final mask = await segmenter.processImage(InputImage.fromFilePath(inputFile.path));
       if (mask == null || mask.width <= 0 || mask.height <= 0 || mask.confidences.isEmpty) {
@@ -201,22 +191,14 @@ class _BatchTeacherPhotosScreenState extends State<BatchTeacherPhotosScreen>
         throw Exception('أبعاد قناع إزالة الخلفية غير متطابقة');
       }
 
-      final result = img.Image(width: source.width, height: source.height, numChannels: 4);
-      final count = source.width * source.height;
-      if (mask.confidences.length < count) throw Exception('بيانات القناع غير مكتملة');
-      for (var y = 0; y < source.height; y++) {
-        for (var x = 0; x < source.width; x++) {
-          final index = y * source.width + x;
-          final confidence = mask.confidences[index].clamp(0.0, 1.0);
-          final alpha = ((confidence - 0.35) / 0.40 * 255.0).round().clamp(0, 255);
-          final pixel = source.getPixel(x, y);
-          result.setPixelRgba(x, y, pixel.r, pixel.g, pixel.b, alpha);
-        }
-      }
+      final png = await EmisPerformanceEngine.run(
+        EmisPerformanceEngine.applySegmentation,
+        (source: source, confidences: List<double>.of(mask.confidences)));
+
       final output = File(
         '${imageFile.path}_teacher_nobg_${DateTime.now().millisecondsSinceEpoch}.png',
       );
-      await output.writeAsBytes(img.encodePng(result, level: 6), flush: true);
+      await output.writeAsBytes(png, flush: true);
       return output;
     } finally {
       try {

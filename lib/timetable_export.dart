@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:typed_data';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/services.dart';
@@ -23,8 +24,15 @@ class TimetableExport {
     this.principal='',this.logo=true,this.border=1,this.fontSize=11});
 
   Future<Uint8List> excel(List<TimetableTable> tables) async{
-    final book=xls.Excel.createExcel();
     final emblem=logo?await rootBundle.load('assets/archive/ministry_logo.png'):null;
+    return EmisPerformanceEngine.run(_excelJob, (exporter: this, tables: tables, emblem: emblem));
+  }
+
+  static Uint8List _excelJob(({TimetableExport exporter, List<TimetableTable> tables, ByteData? emblem}) job) =>
+      job.exporter._buildExcel(job.tables, job.emblem);
+
+  Uint8List _buildExcel(List<TimetableTable> tables, ByteData? emblem) {
+    final book=xls.Excel.createExcel();
     final b=xls.Border(borderStyle:border==3?xls.BorderStyle.Thick:
       border==2?xls.BorderStyle.Medium:xls.BorderStyle.Thin,
       borderColorHex:xls.ExcelColor.fromHexString('FF475569'));
@@ -78,8 +86,16 @@ class TimetableExport {
   }
 
   Future<Uint8List> pdfBytes(List<TimetableTable> tables) async{
-    final font=pw.Font.ttf(ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()));
+    final fontBytes=await EmisFileStorage.arabicPdfFontBytes();
     final data=logo?await rootBundle.load('assets/archive/ministry_logo.png'):null;
+    return EmisPerformanceEngine.run(_pdfJob, (exporter: this, tables: tables, fontBytes: fontBytes, data: data));
+  }
+
+  static Future<Uint8List> _pdfJob(({TimetableExport exporter, List<TimetableTable> tables, Uint8List fontBytes, ByteData? data}) job) =>
+      job.exporter._buildPdf(job.tables, job.fontBytes, job.data);
+
+  Future<Uint8List> _buildPdf(List<TimetableTable> tables, Uint8List fontBytes, ByteData? data) async {
+    final font=pw.Font.ttf(ByteData.sublistView(fontBytes));
     final image=data==null?null:pw.MemoryImage(data.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes));
     final doc=pw.Document();
     for(final table in tables){

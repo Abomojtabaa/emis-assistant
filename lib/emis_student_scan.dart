@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'emis_http.dart' as http;
@@ -498,14 +499,14 @@ class EmisStudentScan {
   Future<dynamic> _get(Uri uri, {bool Function()? cancelled}) => _retry(() async {
     final res = await _read(uri);
     if (res.statusCode != 200) throw _ScanHttpException(res.statusCode);
-    return EmisOptions.unwrap(jsonDecode(utf8.decode(res.bodyBytes)));
+    return EmisOptions.unwrap(await EmisPerformanceEngine.decodeJson(res.bodyBytes));
   }, cancelled: cancelled);
 
   Future<Map<String, dynamic>> fetchStudent(String id, {bool Function()? cancelled}) => _retry(() async {
     final uri = Uri.https('emis.moedu.gov.iq', '/api/student/getstudent/$id');
     final res = await _read(uri);
     if (res.statusCode != 200) throw _ScanHttpException(res.statusCode);
-    final data = EmisOptions.unwrap(jsonDecode(utf8.decode(res.bodyBytes)));
+    final data = EmisOptions.unwrap(await EmisPerformanceEngine.decodeJson(res.bodyBytes));
     if (data is! Map || data['id']?.toString() != id) {
       throw const FormatException('استجابة سجل غير مطابقة');
     }

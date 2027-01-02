@@ -1,6 +1,5 @@
 import 'emis_performance_engine.dart';
 import 'emis_page_design.dart';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -99,7 +98,7 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
         headers: _headers,
       ).timeout(const Duration(seconds: 18));
       if (response.statusCode < 200 || response.statusCode >= 300) return;
-      final data = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
+      final data = _unwrap(await EmisPerformanceEngine.decodeJson(response.bodyBytes));
       if (data is! Map) return;
       final name = _first(Map<String, dynamic>.from(data), ['schoolName', 'name', 'entityName', 'title']);
       if (name.isNotEmpty && mounted) setState(() => _loadedSchoolName = name);
@@ -213,7 +212,7 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
         if (strict) throw Exception('تعذر تحميل تفاصيل أحد السجلات');
         return record;
       }
-      final decoded = _unwrap(jsonDecode(utf8.decode(response.bodyBytes)));
+      final decoded = _unwrap(await EmisPerformanceEngine.decodeJson(response.bodyBytes));
       if (decoded is! Map) {
         if (strict) throw Exception('استجابة تفاصيل غير صالحة');
         return record;
@@ -610,6 +609,8 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
       if (!mounted) return;
       final document = pw.Document();
       for (var i = 0; i < detailed.length; i++) {
+        await EmisPerformanceEngine.yieldToUi();
+        if (!mounted) return;
         final record = detailed[i];
         final photo = await _loadPhoto(record);
         document.addPage(pw.Page(
@@ -756,6 +757,8 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
         sheet.setRowHeight(0,ExcelA4Layout.rowHeight(cols,widths,minimum:42));
         sheet.frozenRows=1;
         for(var row=0;row<fields.length;row++) {
+          if (row % 4 == 0) await EmisPerformanceEngine.yieldToUi();
+          if (!mounted) return;
           final fullName=[for(final i in [0,1,2,3,4]) fields[row][i].value]
             .where((v)=>v.trim().isNotEmpty).join(' ');
           final allValues=['${row+1}',fullName,...fields[row].map((f)=>f.value)];

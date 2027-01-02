@@ -1,5 +1,4 @@
 import 'emis_performance_engine.dart';
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'emis_http.dart' as http;
@@ -185,7 +184,7 @@ class EmisPhotoScanner {
     final entity = student ? 'student' : 'employee';
     final response = await _get(_origin.resolve('api/$entity/get$entity/${Uri.encodeComponent(id)}'));
     if (response.statusCode != 200) return PhotoScanResult(PhotoScanStatus.unknown,null,'تعذر قراءة السجل (HTTP ${response.statusCode})');
-    dynamic record = jsonDecode(utf8.decode(response.bodyBytes));
+    dynamic record = await EmisPerformanceEngine.decodeJson(response.bodyBytes);
     for (var depth=0; depth<3 && record is Map; depth++) {
       final nested = record['data'] ?? record['result'];
       if (nested is! Map) break;

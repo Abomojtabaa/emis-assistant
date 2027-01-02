@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:typed_data';
 import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/services.dart';
@@ -116,8 +117,15 @@ class OralExamExport {
   }
 
   Future<Uint8List> excel(List<OralReport> reports) async {
-    final workbook = xls.Excel.createExcel();
     final emblem = logo ? await _logo() : null;
+    return EmisPerformanceEngine.run(_excelJob, (exporter: this, reports: reports, emblem: emblem));
+  }
+
+  static Uint8List _excelJob(({OralExamExport exporter, List<OralReport> reports, Uint8List? emblem}) job) =>
+      job.exporter._buildExcel(job.reports, job.emblem);
+
+  Uint8List _buildExcel(List<OralReport> reports, Uint8List? emblem) {
+    final workbook = xls.Excel.createExcel();
     final decoded = emblem == null ? null : img.decodeImage(emblem);
     final border = xls.Border(borderStyle: xls.BorderStyle.Thin,
       borderColorHex: xls.ExcelColor.fromHexString('FF555555'));
@@ -267,12 +275,18 @@ class OralExamExport {
     return EmisFileStorage.ensureRtlWorkbook(result);
   }
 
-  Future<pw.Font> _font() async =>
-      pw.Font.ttf(ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()));
-
   Future<Uint8List> pdfBytes(List<OralReport> reports) async {
-    final font=await _font();
-    final image=logo ? pw.MemoryImage(await _logo()) : null;
+    final fontBytes = await EmisFileStorage.arabicPdfFontBytes();
+    final emblem = logo ? await _logo() : null;
+    return EmisPerformanceEngine.run(_pdfJob, (exporter: this, reports: reports, fontBytes: fontBytes, emblem: emblem));
+  }
+
+  static Future<Uint8List> _pdfJob(({OralExamExport exporter, List<OralReport> reports, Uint8List fontBytes, Uint8List? emblem}) job) =>
+      job.exporter._buildPdf(job.reports, job.fontBytes, job.emblem);
+
+  Future<Uint8List> _buildPdf(List<OralReport> reports, Uint8List fontBytes, Uint8List? emblem) async {
+    final font = pw.Font.ttf(ByteData.sublistView(fontBytes));
+    final image = emblem == null ? null : pw.MemoryImage(emblem);
     final document=pw.Document();
     for(final report in reports) {
       final cols=headers(report);

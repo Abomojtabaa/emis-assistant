@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
 import 'emis_http.dart' as http;
 import 'emis_roster_requests.dart';
-import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import 'platform_image_picker.dart';
@@ -466,25 +466,15 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
     if (segmenter == null) throw Exception('تعذر تهيئة أداة إزالة الخلفية');
 
     final bytes = await imageFile.readAsBytes();
-    var source = img.decodeImage(bytes);
-    if (source == null) throw Exception('تعذر قراءة الصورة');
-    source = img.bakeOrientation(source);
-
-    const maxDimension = 512;
-    if (source.width > maxDimension || source.height > maxDimension) {
-      source = img.copyResize(
-        source,
-        width: source.width >= source.height ? maxDimension : null,
-        height: source.height > source.width ? maxDimension : null,
-        interpolation: img.Interpolation.linear,
-      );
-    }
+    final prepared = await EmisPerformanceEngine.run(
+      EmisPerformanceEngine.prepareSegmentation, bytes);
+    final source = prepared.source;
 
     final inputPath =
         '${imageFile.path}_seg_${DateTime.now().millisecondsSinceEpoch}.jpg';
     final inputFile = File(inputPath);
     await inputFile.writeAsBytes(
-      img.encodeJpg(source, quality: 90),
+      prepared.jpeg,
       flush: true,
     );
 
@@ -502,33 +492,14 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
         throw Exception('أبعاد قناع إزالة الخلفية غير متطابقة');
       }
 
-      final result = img.Image(
-        width: source.width,
-        height: source.height,
-        numChannels: 4,
-      );
-      final count = source.width * source.height;
-      if (mask.confidences.length < count) {
-        throw Exception('بيانات القناع غير مكتملة');
-      }
-
-      for (var y = 0; y < source.height; y++) {
-        for (var x = 0; x < source.width; x++) {
-          final i = y * source.width + x;
-          final confidence = mask.confidences[i].clamp(0.0, 1.0);
-          final alpha = ((confidence - 0.35) / 0.40 * 255.0).round().clamp(
-                0,
-                255,
-              );
-          final pixel = source.getPixel(x, y);
-          result.setPixelRgba(x, y, pixel.r, pixel.g, pixel.b, alpha);
-        }
-      }
+      final png = await EmisPerformanceEngine.run(
+        EmisPerformanceEngine.applySegmentation,
+        (source: source, confidences: List<double>.of(mask.confidences)));
 
       final output = File(
         '${imageFile.path}_nobg_${DateTime.now().millisecondsSinceEpoch}.png',
       );
-      await output.writeAsBytes(img.encodePng(result, level: 6), flush: true);
+      await output.writeAsBytes(png, flush: true);
       return output;
     } finally {
       try {

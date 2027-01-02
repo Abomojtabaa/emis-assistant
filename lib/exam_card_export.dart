@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
@@ -71,9 +72,26 @@ Future<Uint8List> examCardsPdf({
   if (students.isEmpty || subjects.isEmpty || subjects.length > 20) {
     throw ArgumentError('بيانات البطاقة غير مكتملة');
   }
-  final font = pw.Font.ttf(
-    ByteData.sublistView(await EmisFileStorage.arabicPdfFontBytes()),
-  );
+  final fontBytes = await EmisFileStorage.arabicPdfFontBytes();
+  // Preserve the caller's progress/cancellation callback on the UI isolate.
+  // With a callback, page generation remains cooperative rather than sending UI state to a worker.
+  if (beforePage == null) {
+    return EmisPerformanceEngine.run(_examCardsWorker, (students: students, subjects: subjects,
+      school: school, principal: principal, year: year, numbers: numbers, fontBytes: fontBytes));
+  }
+  return _buildExamCards(students: students, subjects: subjects, school: school,
+    principal: principal, year: year, numbers: numbers, fontBytes: fontBytes, beforePage: beforePage);
+}
+
+Future<Uint8List> _examCardsWorker(({List<OralStudent> students, List<String> subjects, String school, String principal, String year, Map<String,int> numbers, Uint8List fontBytes}) job) =>
+    _buildExamCards(students: job.students, subjects: job.subjects, school: job.school,
+      principal: job.principal, year: job.year, numbers: job.numbers, fontBytes: job.fontBytes);
+
+Future<Uint8List> _buildExamCards({required List<OralStudent> students,
+  required List<String> subjects, required String school, required String principal,
+  required String year, required Map<String,int> numbers, required Uint8List fontBytes,
+  Future<void> Function(int index)? beforePage}) async {
+  final font = pw.Font.ttf(ByteData.sublistView(fontBytes));
   final doc = pw.Document();
   const ink = PdfColor.fromInt(0xff171c45);
   const titles = [
@@ -86,7 +104,10 @@ Future<Uint8List> examCardsPdf({
   ];
   final step = 556 / subjects.length;
   for (var index = 0; index < students.length; index++) {
-    if (beforePage != null) await beforePage(index);
+    if (beforePage != null) {
+      await beforePage(index);
+      await EmisPerformanceEngine.yieldToUi();
+    }
     final student = students[index];
     final number = numbers[student.id];
     doc.addPage(

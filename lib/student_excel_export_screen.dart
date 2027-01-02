@@ -258,7 +258,7 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
         final r = await http.get(Uri.parse('https://emis.moedu.gov.iq/api/student/getstudent/$id'),
           headers: _headers).timeout(const Duration(seconds: 18));
         if (r.statusCode != 200) throw StateError('HTTP ${r.statusCode}');
-        final d = _unwrap(jsonDecode(utf8.decode(r.bodyBytes)));
+        final d = _unwrap(await EmisPerformanceEngine.decodeJson(r.bodyBytes));
         if (d is! Map || _v(d['id']) != id) throw StateError('استجابة غير مطابقة');
         final full = Map<String, dynamic>.from(d);
         final merged = <String, dynamic>{...s, ...full};
@@ -526,6 +526,8 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
       ),
     ];
     for (var i = 0; i < rows.length; i++) {
+      if (i % 4 == 0) await EmisPerformanceEngine.yieldToUi();
+      if (!mounted) throw StateError('Export cancelled');
       final student = rows[i];
       final values = <String>[
         (i + 1).toString(),
