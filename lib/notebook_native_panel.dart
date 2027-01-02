@@ -95,7 +95,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
         OutlinedButton.icon(onPressed:widget.sending?null:()=>send('terminate'),icon:const Icon(Icons.stop_circle_outlined),label:const Text('إيقاف نهائي')),
       ]),
       if(!busy&&batch&&data['terminateRequested']!=true&&data['terminated']!=true)Wrap(spacing:8,runSpacing:6,children:[
-        action('استئناف',Icons.play_arrow_rounded,blocked||(!widget.schoolConfirmed&&data['restoreDecision']!=true)||(setupNeeded&&data['restoreDecision']!=true)?null:()=>send(data['restoreDecision']==true?'resumeRestored':'start')),
+        action('استئناف',Icons.play_arrow_rounded,blocked||(setupNeeded&&data['restoreDecision']!=true)?null:()=>send(data['restoreDecision']==true?'resumeRestored':'start')),
         action('إيقاف نهائي',Icons.stop_circle_outlined,blocked?null:()=>send('terminate')),
         action('إعدادات الصف',Icons.settings_outlined,blocked?null:widget.onOpenSettings),
       ]),
@@ -259,11 +259,10 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
         else if(settings)optionsPanel()
         else if(busy)progressPanel()
         else ...[
-          if(!ready||!widget.schoolConfirmed)panel([
+          if(!ready)panel([
             Row(children:[const Icon(Icons.verified_user_outlined),const SizedBox(width:8),
               Expanded(child:Text(widget.school,style:const TextStyle(fontFamily:'Cairo',fontWeight:FontWeight.w800,fontSize:15)))]),
-            Text(widget.schoolConfirmed?'الجلسة متصلة — تم تأكيد المدرسة':'الجلسة متصلة — تحقق من المدرسة قبل الحفظ'),
-            if(!widget.schoolConfirmed)action('التحقق من المدرسة',Icons.visibility_outlined,blocked?null:widget.onOfficial),
+            const Text('الجلسة متصلة'),
           ]),
           if(widget.loading)const LinearProgressIndicator(),
           stagePicker(),
@@ -281,7 +280,7 @@ class _NotebookNativePanelState extends State<NotebookNativePanel>{
       ])),
       if(showStudents&&!batch&&!setupNeeded&&MediaQuery.viewInsetsOf(context).bottom==0)SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),
         child:SizedBox(width:double.infinity,child:FilledButton.icon(
-          onPressed:blocked||selected==0||!widget.schoolConfirmed?null:()=>send('start'),
+          onPressed:blocked||selected==0?null:()=>send('start'),
           icon:const Icon(Icons.play_arrow),label:Text('بدء إدخال '+selected.toString()+' طالباً'))))),
     ]));
   }
