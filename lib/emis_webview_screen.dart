@@ -923,7 +923,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   bool _authenticated = false;
   bool _toolsOpen = false;
   bool _showOfficial = true;
-  bool _schoolConfirmed = false;
   bool _settingsOpen = false;
   bool _restorationOffered=false, _restoreDialogOpen=false, _terminationCleanup=false, _terminationDialogOpen=false;
   String? _restoreApprovedStage;
@@ -1000,7 +999,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       setState(() {
         _authenticated = false;
         _showOfficial = true;
-        _schoolConfirmed = false;
         _settingsOpen=false;
         _restorationOffered=false;_restoreApprovedStage=null;_loadedStageId=null;_lastCheckpoint='';
         _nativeRaw = '';
@@ -1056,7 +1054,7 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       if (wasLogin || _path != route || _timedOut) {
         setState(() {
           _authenticated = true;
-          if (wasLogin) { _showOfficial = false; _schoolConfirmed = false; }
+          if (wasLogin) { _showOfficial = false; }
           _path = route;
           _timedOut = false;
           _error = null;
@@ -1397,9 +1395,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
   Future<void> _nativeCommand(Map<String,dynamic> cmd) async {
     if (!mounted || _showOfficial || !_signedInPage || _loadingPage || _nativeSending) return;
     if (cmd['action'] == 'terminate' && !_terminationDialogOpen) {await _requestNotebookTermination();return;}
-    if (cmd['action'] == 'start' && !_schoolConfirmed) {
-      _message('تحقق من المدرسة في الموقع الرسمي واعتمدها قبل بدء الحفظ.'); return;
-    }
     if (_loadedStageId == null || _selected != _loadedStageId) {
       _message('اجلب الصف المختار قبل تنفيذ العملية.'); return;
     }
@@ -1428,24 +1423,9 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     if (!mounted) return;
     if(result=='busy') { _message('أوقف العملية أو أكمل التأكيد أولاً.'); return; }
     if(result!='ok'&&result!='missing') { _message('تعذر تغيير العرض.'); return; }
-    setState(() { _showOfficial=target; _settingsOpen=false; if(target) _schoolConfirmed=false;
+    setState(() { _showOfficial=target; _settingsOpen=false; 
       _toolsOpen=false; _nativeRaw=''; _nativeData=const {}; });
     if(!target){await _readNativeSnapshot(_generation);if(_selected!=null&&_selected==_loadedStageId&&_nativeData['scope']==_selected&&_nativeData['batch']!=true&&_nativeData['restoreDecision']!=true)await _nativeCommand({'action':'init'});}
-  }
-
-  Future<void> _confirmNotebookSchool() async {
-    if (!_signedInPage || !_showOfficial || _loadingPage) return;
-    final confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('مطابقة حساب المدرسة'),
-      content:Text('تحقق من اسم المدرسة والحساب الظاهرين في الموقع الرسمي. هل يخصان المدرسة المحددة في EMIS: '+widget.schoolName+'؟'),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('لم أتحقق')),
-        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('نعم، تحققت')),
-      ],
-    ));
-    if(confirmed!=true||!mounted||!_signedInPage||!_showOfficial)return;
-    await _toggleOfficial();
-    if(mounted&&!_showOfficial) setState(()=>_schoolConfirmed=true);
   }
 
   Future<void> _openOfficialStaff() async {
@@ -1454,12 +1434,12 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
       _message('أنه الدفعة قبل الانتقال إلى الكادر.');return;
     }
     if(!mounted)return;
-    setState((){_showOfficial=true;_schoolConfirmed=false;});
+    setState((){_showOfficial=true;});
     await _open(NotebookPage.staff);
   }
 
   Widget _nativePanel() => NotebookNativePanel(
-    school:widget.schoolName,data:_nativeData,schoolConfirmed:_schoolConfirmed,
+    school:widget.schoolName,data:_nativeData,schoolConfirmed:true,
     stages:[for(final item in _stages) MapEntry(geoOptionId(item),geoOptionLabel(item))],
     selectedStage:_selected,showAll:true,
     loading:_working||_loadingStages||_loadingPage,sending:_nativeSending,
@@ -1921,12 +1901,6 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
             value: _working || _loadProgress <= 0 || _loadProgress >= 100
                 ? null : _loadProgress / 100,
           ),
-        if(_ready&&_signedInPage&&_showOfficial&&!_schoolConfirmed&&_error==null)
-          Padding(padding:const EdgeInsets.fromLTRB(12,8,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Text('تحقق من حساب المدرسة الظاهر أدناه: '+widget.schoolName,textAlign:TextAlign.center),
-            const SizedBox(height:6),
-            FilledButton.icon(onPressed:_working||_loadingPage||_nativeSending||_nativeDialogOpen?null:()=>unawaited(_run(_confirmNotebookSchool)),icon:const Icon(Icons.verified_user_outlined),label:const Text('تأكيد حساب المدرسة والعودة')),
-          ])),
         if (_displayNotice != null && _error == null)
           Padding(
             padding: const EdgeInsets.all(8),
