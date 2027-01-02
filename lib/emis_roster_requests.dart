@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:convert';
 import 'emis_http.dart' as http;
 import 'emis_options.dart';
@@ -68,8 +69,11 @@ class EmisRosterRequests {
       final response = await (loadPage==null?session.get(uri, requestHeaders,
         coalesce: !fresh, maxRetries: 1, timeout: timeout):loadPage(uri,requestHeaders));
       check();
-      final rows = decodeRoster(response);
-      final count = reportedTotal(response);
+      if (response.statusCode != 200) throw EmisRosterRequestFailure(response.statusCode);
+      final raw = await EmisPerformanceEngine.decodeJson(response.bodyBytes);
+      check();
+      final rows = _decodeRosterValue(raw);
+      final count = _reportedTotalValue(raw);
       if (count != null) {
         if (total != null && count != total) {
           throw const FormatException('عدد السجلات تغير أثناء الاستيراد');
@@ -108,7 +112,10 @@ class EmisRosterRequests {
 
   /// Total from the same roster response, never the cached dashboard count.
   static int? reportedTotal(http.Response response) {
-    final raw = jsonDecode(utf8.decode(response.bodyBytes));
+    return _reportedTotalValue(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  static int? _reportedTotalValue(dynamic raw) {
     if (raw is! Map) return null;
     final meta = raw['meta'];
     final count = (meta is Map ? meta['totalCount'] : null) ?? raw['totalCount'];
@@ -122,7 +129,10 @@ class EmisRosterRequests {
 
   static List<Map<String, dynamic>> decodeRoster(http.Response response) {
     if (response.statusCode != 200) throw EmisRosterRequestFailure(response.statusCode);
-    final raw = jsonDecode(utf8.decode(response.bodyBytes));
+    return _decodeRosterValue(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  static List<Map<String, dynamic>> _decodeRosterValue(dynamic raw) {
     if (raw is Map && (raw['success'] == false || raw['isSuccess'] == false)) {
       throw const FormatException('رفض الخادم طلب السجلات');
     }

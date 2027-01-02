@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -59,7 +60,11 @@ Future<void> runEmisBatch({
       }
       if (cancelled() || (control?.cancelled ?? false)) return;
       onProgress(++done, count);
-      if (pace > Duration.zero) await Future<void>.delayed(pace);
+      if (pace > Duration.zero) {
+        await Future<void>.delayed(pace);
+      } else {
+        await EmisPerformanceEngine.yieldToUi();
+      }
     }
   }
   await Future.wait(List.generate(math.min(count, concurrency.clamp(1, 5).toInt()), (_) => worker()));

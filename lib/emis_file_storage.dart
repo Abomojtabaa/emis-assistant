@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:archive/archive.dart';
@@ -20,6 +21,9 @@ class EmisFileStorage {
         return tag.substring(0, position) +
             ' rightToLeft="1" showGridLines="0"' + tag.substring(position);
       });
+
+  static Future<Uint8List> ensureRtlWorkbookAsync(List<int> bytes) =>
+      EmisPerformanceEngine.run(ensureRtlWorkbook, bytes);
 
   static Uint8List ensureRtlWorkbook(List<int> bytes) {
     final input = ZipDecoder().decodeBytes(bytes);

@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -156,7 +157,7 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
     await EmisLoadingLog.record('HTTP بدء: label=$label; GET $safeUri');
     try {
       final response = await _get(uri);
-      final decoded = _decode(response);
+      final decoded = await _decode(response);
       await EmisLoadingLog.record(
         'HTTP نتيجة: label=$label; status=${response.statusCode}; '
         'durationMs=${watch.elapsedMilliseconds}; bytes=${response.bodyBytes.length}; '
@@ -208,11 +209,9 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
     }
   }
 
-  dynamic _decode(http.Response response) {
+  Future<dynamic> _decode(http.Response response) async {
     try {
-      final text = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
-      if (text.isEmpty) return <String, dynamic>{};
-      return jsonDecode(text);
+      return await EmisPerformanceEngine.decodeJson(response.bodyBytes, lenient: true);
     } catch (e) {
       debugPrint('⚠️ تعذر قراءة استجابة JSON من EMIS.');
       return <String, dynamic>{};

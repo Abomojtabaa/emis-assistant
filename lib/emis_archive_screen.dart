@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'emis_page_design.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -767,12 +768,12 @@ class _EmisArchiveScreenState extends State<EmisArchiveScreen> {
           });
         }
       }
-      final bytes = book.encode();
+      final bytes = await EmisPerformanceEngine.run(EmisPerformanceEngine.encodeWorkbook, book);
       if (bytes == null) throw Exception('تعذر إنشاء ملف Excel');
       final saved = await EmisFileStorage.saveBytes(
         dialogTitle: 'اختر مكان حفظ ملف Excel',
         fileName: 'EMIS_Archive_${_entityLabel}_${DateTime.now().millisecondsSinceEpoch}.xlsx',
-        bytes: EmisFileStorage.ensureRtlWorkbook(bytes),
+        bytes: await EmisFileStorage.ensureRtlWorkbookAsync(bytes),
       );
       if (saved == null || saved.trim().isEmpty) {
         _toast('تم إلغاء حفظ ملف Excel.', false);

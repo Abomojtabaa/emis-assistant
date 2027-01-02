@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'emis_page_design.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -10,7 +11,6 @@ import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
 import 'emis_batch_control.dart';
 import 'emis_roster_requests.dart';
-import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
@@ -307,11 +307,7 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
       final r = await http.get(Uri.parse(url), headers: _headers).timeout(const Duration(seconds: 12));
       if (r.statusCode != 200 || r.bodyBytes.length < 200) return null;
       final b = r.bodyBytes;
-      final decoded = img.decodeImage(b);
-      if (decoded == null) return null;
-      // Normalize and resize photos to keep the workbook compact and widely compatible.
-      final resized = img.copyResize(decoded, width: 256);
-      return Uint8List.fromList(img.encodeJpg(resized, quality: 82));
+      return await EmisPerformanceEngine.run(EmisPerformanceEngine.resizePhoto, b);
     } catch (_) { return null; }
   }
 
@@ -406,6 +402,8 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
       sheet.frozenRows = 4;
       final photoIndex = _photos ? 2+(_id?1:0)+(_phone?1:0)+(_dob?1:0) : -1;
       for (var i=0;i<rows.length;i++) {
+        if (i % 4 == 0) await EmisPerformanceEngine.yieldToUi();
+        if (!mounted) throw StateError('Export cancelled');
         final student=rows[i], row=i+4;
         final style=i.isEven?normal:alternate;
         final allValues=<String>[
@@ -440,10 +438,10 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
         });
       }
     }
-    final bytes=book.encode();
+    final bytes = await EmisPerformanceEngine.run(EmisPerformanceEngine.encodeWorkbook, book);
     if (bytes==null||bytes.isEmpty) throw Exception('تعذر إنشاء ملف الشعبة $group');
     final file=File('${dir.path}/${index.toString().padLeft(3,'0')}_${_fileSafe(group)}.xlsx');
-    await EmisFileStorage.writeGeneratedFile(file, EmisFileStorage.ensureRtlWorkbook(bytes));
+    await EmisFileStorage.writeGeneratedFile(file, await EmisFileStorage.ensureRtlWorkbookAsync(bytes));
     return file;
   }
 

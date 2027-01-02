@@ -68,6 +68,7 @@ android {
 
             // Preserve the project's existing R8 setting.
             isMinifyEnabled = true
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

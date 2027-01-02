@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -7,7 +8,6 @@ import 'package:excel_community/excel_community.dart' as xls;
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
 import 'emis_batch_control.dart';
-import 'package:image/image.dart' as img;
 
 import 'app_core.dart';
 import 'emis_dropdown_importer.dart';
@@ -162,10 +162,7 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
             uri.userInfo.isNotEmpty || uri.port != 443) return null;
         bytes = (await _get(uri)).bodyBytes;
       }
-      final image = img.decodeImage(bytes);
-      if (image == null) return null;
-      final resized = img.copyResize(image, width: 256);
-      return Uint8List.fromList(img.encodeJpg(resized,quality:82));
+      return await EmisPerformanceEngine.run(EmisPerformanceEngine.resizePhoto, bytes);
     } catch (_) { return null; }
   }
 
@@ -229,6 +226,7 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
         sheet.frozenRows=3;
         final photoIndex=fields.indexWhere((f)=>f.key=='imageUrl');
         for(var i=0;i<details.length;i++) {
+          if (i % 4 == 0) await EmisPerformanceEngine.yieldToUi();
           if(!mounted) return;
           final row=details[i], r=i+3;
           final style=i.isEven?normal:alt;
@@ -257,11 +255,11 @@ class _StaffExcelExportScreenState extends State<StaffExcelExportScreen> {
           _report('إنشاء الجزء ${p+1} / ${panels.length}: ${i+1} / ${details.length}',.65+.33*(p+(i+1)/details.length)/panels.length);
         }
       }
-      final bytes=book.encode();
+      final bytes = await EmisPerformanceEngine.run(EmisPerformanceEngine.encodeWorkbook, book);
       if(bytes==null||bytes.isEmpty) throw StateError('تعذر إنشاء ملف Excel');
       if (!mounted) return;
       final saved=await EmisFileStorage.saveBytes(dialogTitle:'اختر مكان حفظ كشف $_kind',
-        fileName:'كشف_${_kind}_${DateTime.now().millisecondsSinceEpoch}.xlsx',bytes:EmisFileStorage.ensureRtlWorkbook(bytes));
+        fileName:'كشف_${_kind}_${DateTime.now().millisecondsSinceEpoch}.xlsx',bytes:await EmisFileStorage.ensureRtlWorkbookAsync(bytes));
       if(saved==null||saved.trim().isEmpty) {_toast('تم إلغاء الحفظ.');return;}
       _toast('تم حفظ كشف $_kind بنجاح${missingPhotos>0?'؛ $missingPhotos صورة غير متاحة':''}.');
     } catch (_) {

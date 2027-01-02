@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -106,10 +107,10 @@ class EmisDataEngine {
     reasonPhrase: r.reasonPhrase, isRedirect: r.isRedirect,
     persistentConnection: r.persistentConnection);
 
-  static bool _validRoster(http.Response response) {
+  static Future<bool> _validRoster(http.Response response) async {
     if (response.statusCode != 200 || (response.headers['cache-control'] ?? '').toLowerCase().contains('no-store')) return false;
     try {
-      dynamic raw = jsonDecode(utf8.decode(response.bodyBytes));
+      dynamic raw = await EmisPerformanceEngine.decodeJson(response.bodyBytes);
       for (var i=0; i<4 && raw is Map; i++) {
         if (raw['success'] == false || raw['isSuccess'] == false) return false;
         raw = raw['data'] ?? raw['result'] ?? raw['items'];
@@ -168,7 +169,9 @@ class EmisDataEngine {
     try {
       final response = await future;
       if (_closed || generation != _revision) throw StateError('EMIS roster changed during read');
-      if (_validRoster(response)) {
+      final valid = await _validRoster(response);
+      if (_closed || generation != _revision) throw StateError('EMIS roster changed during read');
+      if (valid) {
         _store(key, _copy(response), response.bodyBytes.length, generation);
       }
       return _copy(response);

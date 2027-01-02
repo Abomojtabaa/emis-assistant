@@ -1,8 +1,8 @@
+import 'emis_performance_engine.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'emis_http.dart' as http;
-import 'package:image/image.dart' as img;
 import 'emis_batch_control.dart';
 
 enum PhotoScanStatus { valid, missing, unknown }
@@ -122,8 +122,7 @@ class EmisPhotoScanner {
     finally { codec?.dispose(); }
     // Independent decoder for image formats supported by the app.
     try {
-      final image = img.decodeImage(data);
-      return image != null && image.width > 0 && image.height > 0;
+      return await EmisPerformanceEngine.run(EmisPerformanceEngine.imageIsValid, data);
     } catch (_) { return false; }
   }
 

@@ -1,3 +1,4 @@
+import 'emis_performance_engine.dart';
 import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -1187,6 +1188,11 @@ class GradeReportExport {
     return ZipEncoder().encodeBytes(output);
   }
 
+  static List<int> _buildInWorker(({List<GradeReportClassroom> classrooms, List<String> terms, bool exemptionsEnabled, GradeReportDesign design, String schoolName, String academicYear, List<Uint8List> assets, String principalName, bool horizontalSubjects}) job) => workbook(job.classrooms, job.terms, exemptionsEnabled: job.exemptionsEnabled,
+      design: job.design, schoolName: job.schoolName, academicYear: job.academicYear,
+      ministryLogo: job.assets[0], frameArtwork: job.assets[1], titleArtwork: job.assets[2],
+      principalName: job.principalName, horizontalSubjects: job.horizontalSubjects);
+
   static Future<bool> save(
     List<GradeReportClassroom> classrooms,
     List<String> terms, {
@@ -1202,10 +1208,10 @@ class GradeReportExport {
       _assetBytes(design.frameAsset),
       _renderTitle(design),
     ]);
-    final bytes = workbook(classrooms, terms, exemptionsEnabled: exemptionsEnabled,
-      design: design, schoolName: schoolName, academicYear: academicYear,
-      ministryLogo: assets[0], frameArtwork: assets[1], titleArtwork: assets[2],
-      principalName: principalName, horizontalSubjects: horizontalSubjects);
+    final bytes = await EmisPerformanceEngine.run(_buildInWorker, (classrooms: classrooms, terms: terms,
+      exemptionsEnabled: exemptionsEnabled, design: design, schoolName: schoolName,
+      academicYear: academicYear, assets: assets, principalName: principalName,
+      horizontalSubjects: horizontalSubjects));
     final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '');
     final termSuffix = horizontalSubjects
         ? '-${terms.single.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '-').trim()}'
