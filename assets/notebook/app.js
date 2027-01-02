@@ -553,10 +553,11 @@ async function prepareUpdate(i){
   const oldMother=str(textFor(4).value),oldMotherFather=str(textFor(5).value);
   const oldYear=selectionLabel('year'),oldSection=selectionLabel('section');
   if(!strictName(oldMother+' '+oldMotherFather,old.mother)||digits(oldYear)!==digits(old.year)||section(oldSection)!==section(old.section))return await deferEdit(i,'بيانات النموذج لا تطابق السجل الذي تم فحصه — لم يتم الحفظ');
-  const wasAff=checkbox().checked;
-  if(wasAff!==(section(old.section)==='ض'))throw Error('حالة الانتساب في نموذج التعديل غير متوافقة مع القائمة؛ لم يتم الحفظ');
-  if(wasAff){affiliated.add(k);officialAffiliated.add(k);}
-  const wanted=isAffiliated(r),target=wanted?'ض':r[8];
+  // The official roster's section is authoritative for existing affiliation.
+  // The edit checkbox can be out of sync with the stored row.
+  const officialAff=section(old.section)==='ض';
+  if(officialAff){affiliated.add(k);officialAffiliated.add(k);}
+  const wanted=officialAff||isAffiliated(r),target=wanted?'ض':r[8];
   const preserved=preservedFormValues(),changes=[];
   if(!strictName(oldMother,r[4]))changes.push(changeNote('اسم الأم',oldMother,r[4]));
   if(!strictName(oldMotherFather,r[5]))changes.push(changeNote('اسم أب الأم',oldMotherFather,r[5]));
@@ -568,8 +569,11 @@ async function prepareUpdate(i){
   if(!strictName(oldMother,r[4]))await fill(4,r[4]);
   if(!strictName(oldMotherFather,r[5]))await fill(5,r[5]);
   if(digits(oldYear)!==digits(r[6]))await choose('year',await resolveField(r,'year'));
-  if(wanted&&!wasAff)await setAffiliation(true);
-  if(!wanted&&section(selectionLabel('section'))!==section(target))await choose('section',await resolveField(r,'section'));
+  if(checkbox().checked!==wanted)await setAffiliation(wanted);
+  if(section(selectionLabel('section'))!==section(target)){
+    if(wanted){const label=findLabel(liveOptions('section'),'ض','section');if(!label)throw Error('لم تظهر شعبة الانتساب بعد مزامنة النموذج؛ لم يتم الحفظ');await choose('section',label);}
+    else await choose('section',await resolveField(r,'section'));
+  }
   await waitFor(()=>{abort();return section(selectionLabel('section'))===section(target)&&checkbox().checked===wanted;},10000);
   const p={rows,old,target,wanted,preserved,changes};
   verifyUpdateForm(r,p);
