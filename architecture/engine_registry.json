@@ -161,19 +161,23 @@
     "lib/loading_data_screen.dart": {
       "engines": [
         "network",
-        "data"
+        "data",
+        "performance"
       ],
       "tests": [
         "test/emis_roster_requests_test.dart",
-        "test/emis_api_client_test.dart"
+        "test/emis_api_client_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_roster_requests.dart",
-        "lib/emis_api_client.dart"
+        "lib/emis_api_client.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
         "EmisRosterRequests.readAll",
-        "_sessionTransport.verifyLogin"
+        "_sessionTransport.verifyLogin",
+        "EmisPerformanceEngine.decodeJson"
       ]
     },
     "lib/dashboard_screen.dart": {
@@ -195,31 +199,69 @@
       "engines": [
         "network",
         "data",
-        "photo"
+        "photo",
+        "performance"
       ],
       "tests": [
         "test/emis_roster_requests_test.dart",
-        "test/emis_photo_scanner_test.dart"
+        "test/emis_photo_scanner_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_roster_requests.dart",
-        "lib/emis_photo_scanner.dart"
+        "lib/emis_photo_scanner.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
-        "EmisRosterRequests.readAll"
+        "EmisRosterRequests.readAll",
+        "EmisPerformanceEngine.run"
       ]
     },
     "lib/exam_card_export.dart": {
-      "engines": ["documents"],
-      "tests": ["test/exam_card_test.dart"],
-      "required_modules": ["lib/emis_file_storage.dart", "lib/oral_exam_models.dart"],
-      "required_calls": ["EmisFileStorage.arabicPdfFontBytes"]
+      "engines": [
+        "documents",
+        "performance"
+      ],
+      "tests": [
+        "test/exam_card_test.dart",
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_file_storage.dart",
+        "lib/oral_exam_models.dart",
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisFileStorage.arabicPdfFontBytes",
+        "EmisPerformanceEngine.run"
+      ]
     },
     "lib/exam_card_screen.dart": {
-      "engines": ["ui", "dropdown", "network", "data", "batch", "documents"],
-      "tests": ["test/exam_card_screen_test.dart", "test/exam_card_test.dart", "test/emis_student_scan_test.dart"],
-      "required_modules": ["lib/emis_page_design.dart", "lib/emis_student_scan.dart", "lib/emis_batch_control.dart", "lib/exam_card_export.dart"],
-      "required_calls": ["StudentScanScope.fromCatalogs", "EmisBatchControl", "EmisStudentScan", "EmisFileStorage.saveBytes"]
+      "engines": [
+        "ui",
+        "dropdown",
+        "network",
+        "data",
+        "batch",
+        "documents"
+      ],
+      "tests": [
+        "test/exam_card_screen_test.dart",
+        "test/exam_card_test.dart",
+        "test/emis_student_scan_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_page_design.dart",
+        "lib/emis_student_scan.dart",
+        "lib/emis_batch_control.dart",
+        "lib/exam_card_export.dart"
+      ],
+      "required_calls": [
+        "StudentScanScope.fromCatalogs",
+        "EmisBatchControl",
+        "EmisStudentScan",
+        "EmisFileStorage.saveBytes"
+      ]
     },
     "lib/oral_exam_screen.dart": {
       "engines": [
@@ -351,23 +393,27 @@
         "data",
         "batch",
         "documents",
-        "excel"
+        "excel",
+        "performance"
       ],
       "tests": [
         "test/emis_roster_requests_test.dart",
         "test/emis_batch_control_test.dart",
         "test/emis_file_storage_test.dart",
-        "test/excel_a4_layout_test.dart"
+        "test/excel_a4_layout_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_roster_requests.dart",
         "lib/emis_batch_control.dart",
         "lib/emis_file_storage.dart",
-        "lib/excel_a4_layout.dart"
+        "lib/excel_a4_layout.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
         "EmisRosterRequests.readAll",
-        "readEmisBatch"
+        "readEmisBatch",
+        "EmisPerformanceEngine.run"
       ]
     },
     "lib/staff_excel_export_screen.dart": {
@@ -376,23 +422,27 @@
         "data",
         "batch",
         "documents",
-        "excel"
+        "excel",
+        "performance"
       ],
       "tests": [
         "test/emis_roster_requests_test.dart",
         "test/emis_batch_control_test.dart",
         "test/emis_file_storage_test.dart",
-        "test/excel_a4_layout_test.dart"
+        "test/excel_a4_layout_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_roster_requests.dart",
         "lib/emis_batch_control.dart",
         "lib/emis_file_storage.dart",
-        "lib/excel_a4_layout.dart"
+        "lib/excel_a4_layout.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
         "EmisRosterRequests.readAll",
-        "readEmisBatch"
+        "readEmisBatch",
+        "EmisPerformanceEngine.run"
       ]
     },
     "lib/emis_archive_screen.dart": {
@@ -401,23 +451,27 @@
         "data",
         "batch",
         "documents",
-        "excel"
+        "excel",
+        "performance"
       ],
       "tests": [
         "test/emis_roster_requests_test.dart",
         "test/emis_batch_control_test.dart",
         "test/emis_file_storage_test.dart",
-        "test/excel_a4_layout_test.dart"
+        "test/excel_a4_layout_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_roster_requests.dart",
         "lib/emis_batch_control.dart",
         "lib/emis_file_storage.dart",
-        "lib/excel_a4_layout.dart"
+        "lib/excel_a4_layout.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
         "EmisRosterRequests.readAll",
-        "readEmisBatch"
+        "readEmisBatch",
+        "EmisPerformanceEngine.run"
       ]
     },
     "lib/official_letters_screen.dart": {
@@ -443,19 +497,23 @@
     "lib/oral_exam_export.dart": {
       "engines": [
         "documents",
-        "excel"
+        "excel",
+        "performance"
       ],
       "tests": [
         "test/emis_file_storage_test.dart",
         "test/oral_exam_test.dart",
-        "test/excel_a4_layout_test.dart"
+        "test/excel_a4_layout_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_file_storage.dart",
-        "lib/excel_a4_layout.dart"
+        "lib/excel_a4_layout.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
-        "EmisFileStorage.arabicPdfFontBytes"
+        "EmisFileStorage.arabicPdfFontBytes",
+        "EmisPerformanceEngine.run"
       ]
     },
     "lib/student_data_auditor_screen.dart": {
@@ -643,33 +701,43 @@
       "engines": [
         "network",
         "photo",
-        "batch"
+        "batch",
+        "performance"
       ],
       "tests": [
         "test/emis_photo_scanner_test.dart",
-        "test/emis_batch_control_test.dart"
+        "test/emis_batch_control_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_photo_scanner.dart",
-        "lib/emis_photo_verification.dart"
+        "lib/emis_photo_verification.dart",
+        "lib/emis_performance_engine.dart"
       ],
-      "required_calls": []
+      "required_calls": [
+        "EmisPerformanceEngine.run"
+      ]
     },
     "lib/batch_teacher_photos_screen.dart": {
       "engines": [
         "network",
         "photo",
-        "batch"
+        "batch",
+        "performance"
       ],
       "tests": [
         "test/emis_photo_scanner_test.dart",
-        "test/emis_batch_control_test.dart"
+        "test/emis_batch_control_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_photo_scanner.dart",
-        "lib/emis_photo_verification.dart"
+        "lib/emis_photo_verification.dart",
+        "lib/emis_performance_engine.dart"
       ],
-      "required_calls": []
+      "required_calls": [
+        "EmisPerformanceEngine.run"
+      ]
     },
     "lib/classroom_management_screen.dart": {
       "engines": [
@@ -798,18 +866,23 @@
     "lib/grade_report_export.dart": {
       "engines": [
         "documents",
-        "excel"
+        "excel",
+        "performance"
       ],
       "tests": [
         "test/grade_report_export_test.dart",
         "test/excel_a4_layout_test.dart",
-        "test/emis_file_storage_test.dart"
+        "test/emis_file_storage_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_file_storage.dart",
-        "lib/excel_a4_layout.dart"
+        "lib/excel_a4_layout.dart",
+        "lib/emis_performance_engine.dart"
       ],
-      "required_calls": []
+      "required_calls": [
+        "EmisPerformanceEngine.run"
+      ]
     },
     "lib/optional_subjects_screen.dart": {
       "engines": [
@@ -1118,21 +1191,25 @@
     "lib/timetable_export.dart": {
       "engines": [
         "documents",
-        "excel"
+        "excel",
+        "performance"
       ],
       "tests": [
         "test/emis_timetable_engine_test.dart",
         "test/emis_file_storage_test.dart",
-        "test/excel_a4_layout_test.dart"
+        "test/excel_a4_layout_test.dart",
+        "test/emis_performance_engine_test.dart"
       ],
       "required_modules": [
         "lib/emis_file_storage.dart",
-        "lib/excel_a4_layout.dart"
+        "lib/excel_a4_layout.dart",
+        "lib/emis_performance_engine.dart"
       ],
       "required_calls": [
         "EmisFileStorage.ensureRtlWorkbook",
         "EmisFileStorage.arabicPdfFontBytes",
-        "ExcelA4Layout.apply"
+        "ExcelA4Layout.apply",
+        "EmisPerformanceEngine.run"
       ]
     },
     "lib/timetable_screen.dart": {
@@ -1198,6 +1275,98 @@
       ],
       "required_calls": [
         "EmisDesign.panelDecoration"
+      ]
+    },
+    "lib/emis_performance_engine.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ]
+    },
+    "lib/emis_batch_control.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisPerformanceEngine.yieldToUi"
+      ]
+    },
+    "lib/emis_data_engine.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisPerformanceEngine.decodeJson"
+      ]
+    },
+    "lib/emis_file_storage.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisPerformanceEngine.run"
+      ]
+    },
+    "lib/emis_photo_scanner.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisPerformanceEngine.run"
+      ]
+    },
+    "lib/emis_roster_requests.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisPerformanceEngine.decodeJson"
+      ]
+    },
+    "lib/emis_student_scan.dart": {
+      "engines": [
+        "performance"
+      ],
+      "tests": [
+        "test/emis_performance_engine_test.dart"
+      ],
+      "required_modules": [
+        "lib/emis_performance_engine.dart"
+      ],
+      "required_calls": [
+        "EmisPerformanceEngine.decodeJson"
       ]
     }
   },
@@ -1323,6 +1492,7 @@
     "lib/emis_timetable_engine.dart": "engine_bound_feature",
     "lib/timetable_export.dart": "engine_bound_feature",
     "lib/timetable_screen.dart": "engine_bound_feature",
-    "lib/notebook_native_panel.dart": "engine_bound_feature"
+    "lib/notebook_native_panel.dart": "engine_bound_feature",
+    "lib/emis_performance_engine.dart": "shared_engine"
   }
 }

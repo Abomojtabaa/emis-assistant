@@ -11,6 +11,7 @@ REGISTRY = ROOT / "architecture" / "engine_registry.json"
 RAW = {"lib/emis_api_client.dart", "lib/emis_data_engine.dart", "lib/emis_http.dart"}
 WEB = {"lib/emis_live_sync.dart", "lib/emis_webview_screen.dart", "lib/settings_screen.dart"}
 ENGINES = {
+    "performance": {"lib/emis_performance_engine.dart"},
     "data": {"lib/emis_data_engine.dart", "lib/emis_api_client.dart", "lib/emis_roster_requests.dart", "lib/emis_http.dart", "lib/emis_student_scan.dart"},
     "network": {"lib/emis_api_client.dart", "lib/emis_http.dart"},
     "batch": {"lib/emis_batch_control.dart", "lib/emis_student_scan.dart", "lib/emis_photo_scanner.dart"},
