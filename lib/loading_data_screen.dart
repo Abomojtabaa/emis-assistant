@@ -12,6 +12,7 @@ import 'dashboard_screen.dart';
 import 'app_core.dart';
 import 'emis_webview_screen.dart';
 import 'emis_options.dart';
+import 'emis_dropdown_importer.dart';
 import 'emis_loading_log.dart';
 
 class LoadingDataScreen extends StatefulWidget {
@@ -728,6 +729,15 @@ class _LoadingDataScreenState extends State<LoadingDataScreen> {
           .trim();
       if (extractedSchoolName.isNotEmpty) schoolName = extractedSchoolName;
 
+      // Start school-scoped form catalog preparation without blocking the
+      // academic startup pipeline. Add forms join this same in-flight job.
+      if (!_isTeacherProfile(userData)) {
+        unawaited(EmisDropdownImporter.prepareSchoolForms(
+          token: _headers['Authorization']!, schoolId: widget.schoolId,
+        ).catchError((Object error) {
+          debugPrint('تعذر تجهيز قوائم الإضافة في الخلفية: ${error.runtimeType}');
+        }));
+      }
       final academicWatch = Stopwatch()..start();
       await _loadAcademicCatalog();
       await EmisLoadingLog.record('انتهت مرحلة البيانات الأكاديمية خلال ${academicWatch.elapsed.inSeconds} ثانية؛ الإخفاقات: ${_academicImportFailures.join(', ')}');

@@ -182,7 +182,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       await AppCore.loadTeacherDropdownOptions(widget.schoolId!);
       final token = widget.token?.trim() ?? '';
       if (token.isNotEmpty) {
-        await EmisDropdownImporter.importForSchool(
+        await EmisDropdownImporter.prepareSchoolForms(
           token: token,
           schoolId: widget.schoolId!,
         );

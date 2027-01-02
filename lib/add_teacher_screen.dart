@@ -1134,7 +1134,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen>
       // Catalog preparation is independent of user-configured default values.
       try {
         await EmisDropdownImporter.ensureForForm(
-          token: widget.token, schoolId: widget.schoolId, student: false,
+          token: widget.token, schoolId: widget.schoolId, student: false, force: retry,
         );
       } catch (_) {
         debugPrint('تعذر تحديث القوائم؛ سيتم استخدام البيانات المحفوظة المتاحة.');

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
+import 'emis_performance_engine.dart';
 
 import 'package:flutter/foundation.dart';
 import 'emis_http.dart' as http;
@@ -31,42 +31,62 @@ class EmisDropdownImporter {
     'countryStructure',
   ];
   static final Map<(EmisApiClient, String), Future<void>> _formImports = {};
+  static (EmisApiClient, String)? _preparedSession;
+  static DateTime? _preparedAt;
+  static bool _preparedWithFailures = false;
 
-  /// The same readiness gate serves every add form; blank default values
-  /// are intentionally not an input. Only missing catalogs trigger a refresh.
-  static Future<void> ensureForForm({
-    required String token, required String schoolId, required bool student,
+  /// A nonempty fallback is not proof that the live school catalog has
+  /// been imported. All entry points share one full refresh per session.
+  /// Failed requests may be retried after a short cooldown.
+  static Future<void> prepareSchoolForms({
+    required String token, required String schoolId, bool force = false,
   }) async {
     final session = EmisApiClient.shared;
     final id = schoolId.trim();
     if (id.isEmpty || token.trim().isEmpty) return;
     await AppCore.loadTeacherDropdownOptions(id);
-    if (!identical(session, EmisApiClient.shared)) return;
+    if (!identical(session, EmisApiClient.shared) ||
+        !AppCore.hasDropdownCatalogForSchool(id)) return;
     session.authorizationFor(token);
     final key = (session, id);
-    final fields = student ? studentFormFields : staffFormFields;
     final active = _formImports[key];
-    if (active != null) await active;
-    if (!identical(session, EmisApiClient.shared) || !AppCore.hasDropdownCatalogForSchool(id)) return;
-    final missing = EmisOptions.missingFormCatalogs(
-      fields, AppCore.getDropdownCatalogSnapshot(),
-    );
-    final lookupFields = missing.where((field) => field != 'stageId').toSet();
-    if (lookupFields.isNotEmpty) {
-      // Only one shared lookup job at a time. A later form may request other
-      // missing fields after the first job has finished.
-      final pending = _formImports[key];
-      if (pending != null && !identical(pending, active)) {
-        await pending;
-      } else {
-        final future = importForSchool(token: token, schoolId: id,
-          includeTransfers: false, requestedFields: lookupFields).then<void>((_) {});
-        _formImports[key] = future;
-        try { await future; }
-        finally { if (identical(_formImports[key], future)) _formImports.remove(key); }
-      }
+    if (active != null) {
+      await active;
+      return;
     }
-    if (student && identical(session, EmisApiClient.shared) &&
+    final preparedAt = _preparedAt;
+    if (!force && _preparedSession == key && preparedAt != null &&
+        (!_preparedWithFailures ||
+            DateTime.now().difference(preparedAt) < const Duration(seconds: 30))) {
+      return;
+    }
+    final future = (() async {
+      final failures = await importForSchool(token: token, schoolId: id,
+        includeTransfers: false);
+      if (identical(session, EmisApiClient.shared) &&
+          AppCore.hasDropdownCatalogForSchool(id)) {
+        _preparedSession = key;
+        _preparedAt = DateTime.now();
+        _preparedWithFailures = failures.isNotEmpty;
+      }
+    })();
+    _formImports[key] = future;
+    try { await future; }
+    finally {
+      if (identical(_formImports[key], future)) _formImports.remove(key);
+    }
+  }
+
+  /// Never depend on the settings screen or on configured default values.
+  static Future<void> ensureForForm({
+    required String token, required String schoolId, required bool student,
+    bool force = false,
+  }) async {
+    final session = EmisApiClient.shared;
+    final id = schoolId.trim();
+    await prepareSchoolForms(token: token, schoolId: id, force: force);
+    if (student && id.isNotEmpty && token.trim().isNotEmpty &&
+        identical(session, EmisApiClient.shared) &&
         AppCore.hasDropdownCatalogForSchool(id)) {
       await _ensureStudentStages(token, id, session);
     }
@@ -140,9 +160,7 @@ class EmisDropdownImporter {
         );
         return null;
       }
-      final body = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
-      if (body.isEmpty) return null;
-      final decoded = jsonDecode(body);
+      final decoded = await EmisPerformanceEngine.decodeJson(response.bodyBytes, lenient: true);
       await EmisLoadingLog.record(
         'استيراد قائمة EMIS: $label؛ نجاح؛ durationMs=${watch.elapsedMilliseconds}',
       );
