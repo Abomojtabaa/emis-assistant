@@ -6,7 +6,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:file_picker/file_picker.dart';
 import 'emis_http.dart' as http;
 import 'emis_roster_requests.dart';
 import 'package:image/image.dart' as img;
@@ -14,7 +13,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'appreciation_certificate_card.dart';
 import 'appreciation_wave_certificate_card.dart';
 import 'student_name_formatter.dart';
@@ -724,7 +722,7 @@ class _AppreciationCardScreenState extends State<AppreciationCardScreen> {
       if (renderObject.debugNeedsPaint) {
         await WidgetsBinding.instance.endOfFrame;
       }
-      if (renderObject.debugNeedsPaint || renderObject.layer == null) {
+      if (renderObject.debugNeedsPaint) {
         throw StateError('لم تُنشأ طبقة الرسم الخاصة بالشهادة بعد.');
       }
 

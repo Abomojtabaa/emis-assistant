@@ -153,8 +153,6 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   dynamic _unwrap(dynamic d) => d is Map && d['data'] != null ? d['data'] : d;
 
-  int _asInt(dynamic value) =>
-      value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
   /// جلب عدد وقائمة الطلاب بنفس منطق ملف قائمة الطلاب (SelectStudentScreen)
   Future<int?> _fetchStudentCountFromListEndpoint() async {

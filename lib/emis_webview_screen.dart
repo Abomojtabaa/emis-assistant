@@ -1,5 +1,4 @@
 import 'emis_student_scan.dart';
-import 'emis_options.dart';
 import 'emis_page_design.dart';
 import 'notebook_native_panel.dart';
 import 'timetable_export.dart';
@@ -1308,6 +1307,8 @@ class _NotebookScreenState extends State<NotebookScreen> with WidgetsBindingObse
     }
   }
 
+  // Retained for the notebook's optional tools entry point.
+  // ignore: unused_element
   Future<void> _toggleTools() async {
     if (!_signedInPage || _loadingPage || _error != null) return;
     final state = await _evaluate("window.emisNotebookToggleTools?.() ?? 'missing'")

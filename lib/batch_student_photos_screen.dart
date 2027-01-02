@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_selfie_segmentation/google_mlkit_selfie_segmentation.dart';
@@ -106,7 +105,6 @@ class _BatchStudentPhotosScreenState extends State<BatchStudentPhotosScreen>
     await _restoreLastSession();
   }
 
-  dynamic _unwrap(dynamic d) => d is Map && d['data'] != null ? d['data'] : d;
 
   Future<void> _fetchAllStudentsFromServer() async {
     if (mounted) setState(() => _loadingAllStudents = true);

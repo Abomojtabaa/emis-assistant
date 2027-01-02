@@ -13,7 +13,6 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'app_core.dart';
 import 'emis_file_storage.dart';
@@ -394,6 +393,8 @@ class _StudentInformationCardScreenState
     };
   }
 
+  // Retain the color selector for alternate card designs.
+  // ignore: unused_element
   PdfColor get _primary {
     switch (_color) {
       case 'blue': return PdfColor.fromInt(0xFF2563EB);
@@ -488,8 +489,8 @@ class _StudentInformationCardScreenState
     late double centerX;
     late double centerY;
     if (faceBox != null) {
-      final faceWidth = faceBox!.width;
-      final faceHeight = faceBox!.height;
+      final faceWidth = faceBox.width;
+      final faceHeight = faceBox.height;
       // 1.9x the face height leaves breathing room above the hairline,
       // below the chin and around both cheeks inside the circular frame.
       cropSide = (faceHeight * 1.9)
@@ -500,8 +501,8 @@ class _StudentInformationCardScreenState
           : faceWidth * 1.65)
           .clamp(1.0, imageWidth < imageHeight ? imageWidth : imageHeight)
           .toDouble();
-      centerX = faceBox!.center.dx;
-      centerY = faceBox!.center.dy - faceHeight * 0.035;
+      centerX = faceBox.center.dx;
+      centerY = faceBox.center.dy - faceHeight * 0.035;
     } else {
       // Safe fallback for unsupported platforms or photos with no detected face.
       cropSide = imageWidth < imageHeight ? imageWidth : imageHeight;
@@ -601,7 +602,6 @@ class _StudentInformationCardScreenState
     final navy = PdfColor.fromInt(0xFF061A3A);
     final deepNavy = PdfColor.fromInt(0xFF09264B);
     final teal = PdfColor.fromInt(0xFF087C68);
-    final tealLight = PdfColor.fromInt(0xFFBDE8DF);
     final ink = PdfColor.fromInt(0xFF071A3B);
     final panel = PdfColor.fromInt(0xFFF4F8FA);
     final rowFill = PdfColor.fromInt(0xFFE9EEF3);

@@ -26,7 +26,6 @@ class StudentSchoolCardScreen extends StatefulWidget {
 }
 
 class _StudentSchoolCardScreenState extends State<StudentSchoolCardScreen> {
-  static const String _base = 'https://emis.moedu.gov.iq/api';
   final TextEditingController _search = TextEditingController();
   List<Map<String, dynamic>> _students = <Map<String, dynamic>>[];
   String? _selectedStage;
@@ -51,7 +50,6 @@ class _StudentSchoolCardScreenState extends State<StudentSchoolCardScreen> {
     super.dispose();
   }
 
-  dynamic _unwrap(dynamic value) => EmisOptions.unwrap(value);
 
   Future<void> _loadStudents() async {
     if (mounted) {

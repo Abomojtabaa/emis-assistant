@@ -262,7 +262,7 @@ class _InfraListState extends State<_InfraList>{
           Text('لم يتأكد حذفها: $failed',style:TextStyle(fontFamily: 'Cairo', color:Theme.of(c).colorScheme.error)),
           Text('لم تُنفذ: $notRun'),
           if(control.cancelled)const Text('أُوقفت العملية بعد إكمال السجل الجاري.'),
-          if(batchError!=null)Text(_error(batchError!)),
+          if(batchError!=null)Text(_error(batchError)),
           if(_failure!=null)const Text('تعذر تحديث القائمة؛ أعد تحميلها قبل أي محاولة جديدة.'),
           if(failed>0)...[
             const SizedBox(height:12),const Text('السجلات التي لم يتأكد حذفها:'),

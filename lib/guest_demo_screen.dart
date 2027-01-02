@@ -149,6 +149,8 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     try { await _saveArchive(); _toast('تمت أرشفة السجل التجريبي محلياً.'); }
     catch(e) { if(mounted)setState(()=>_archived.remove(id)); _toast('تعذر حفظ الأرشيف: '+e.toString(),error:true); }
   }
+  // Retain restoration handler for the optional archived-student action.
+  // ignore: unused_element
   Future<void> _restoreStudent(Map<String,String> s) async {
     final id=s['id']!;
     setState(()=>_archived.remove(id));
@@ -1093,7 +1095,7 @@ class _GuestDemoScreenState extends State<GuestDemoScreen> {
     final file=path.isEmpty?null:File(path);
     final present=file!=null&&file.existsSync();
     return CircleAvatar(radius:radius,backgroundColor:color,
-      foregroundImage:present?FileImage(file!):null,
+      foregroundImage:present?FileImage(file):null,
       child:const Icon(Icons.person,color:Colors.white));
   }
 

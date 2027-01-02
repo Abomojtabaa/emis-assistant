@@ -2,11 +2,9 @@ import 'emis_performance_engine.dart';
 import 'emis_page_design.dart';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:excel_community/excel_community.dart' as xls;
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'emis_http.dart' as http;
 import 'emis_batch_control.dart';
@@ -770,6 +768,8 @@ class _StudentExcelExportScreenState extends State<StudentExcelExportScreen> {
   }
 
 
+  // Retained for the optional explicit, confirmed cleanup action.
+  // ignore: unused_element
   Future<void> _cleanupGeneratedFiles() async {
     if (_exporting || _loading) return;
     final confirmed = await showDialog<bool>(

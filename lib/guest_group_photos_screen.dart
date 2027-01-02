@@ -436,7 +436,7 @@ class _GuestGroupPhotosScreenState extends State<GuestGroupPhotosScreen> {
                           CircleAvatar(
                             backgroundColor: Theme.of(context)
                                 .colorScheme.surfaceContainerHighest,
-                            backgroundImage: hasPhoto ? FileImage(file!) : null,
+                            backgroundImage: hasPhoto ? FileImage(file) : null,
                             child: hasPhoto
                                 ? null
                                 : const Icon(Icons.person_outline),
